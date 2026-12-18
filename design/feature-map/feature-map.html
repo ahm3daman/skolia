@@ -1,0 +1,89 @@
+<title>Feature map</title>
+<meta name="claude:search" content="Feature map of a native Windows PDF reader project: one diagram of how the seven build phases flow, a separate mind map of the features by area, and the task list per phase with each phase gate.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{--bg:#f6f7f9;--fg:#1b2330;--mut:#5b6677;--card:#fff;--line:#d9dee6;--acc:#2f6f5e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14181f;--fg:#e6eaf0;--mut:#9aa5b5;--card:#1c222c;--line:#2d3542;--acc:#6fc3a9;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14181f;--fg:#e6eaf0;--mut:#9aa5b5;--card:#1c222c;--line:#2d3542;--acc:#6fc3a9;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif;padding-block:28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:1040px;margin:0 auto}
+h1{font-size:1.7rem;margin:0 0 4px} h2{margin:36px 0 6px;font-size:1.2rem} .sub{color:var(--mut);margin:0 0 8px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;overflow-x:auto;margin-top:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin-top:12px}
+.ph{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.ph h3{margin:0;font-size:1rem} .ph small{color:var(--mut);font-weight:400} .goal{color:var(--mut);margin:2px 0 6px}
+ul{margin:0;padding-left:18px} li{margin:2px 0} .tag{font-size:.72rem;color:var(--acc);border:1px solid var(--line);border-radius:99px;padding:0 6px;white-space:nowrap}
+.gate{margin:8px 0 0;font-size:.85rem;border-top:1px solid var(--line);padding-top:6px}
+</style>
+<main>
+<h1>Feature map</h1>
+<p class="sub">Working name: My Shelf (a name from the Scholiast family is under discussion). Source of truth in the repo: docs/features.json.</p>
+<h2>1. How the phases work</h2>
+<p class="sub">Seven phases, each ending at a gate you approve. Dotted lines show what a phase hands to a later one.</p>
+<div class="box"><pre class="mermaid">flowchart LR
+  P0["Phase 0<br/>Spikes"]
+  P1["Phase 1<br/>Core viewer"]
+  P2["Phase 2<br/>Annotations"]
+  P3["Phase 3<br/>Pen"]
+  P4["Phase 4<br/>Notes and library"]
+  P5["Phase 5<br/>Reading tools"]
+  P6["Phase 6<br/>Interface"]
+  P0 --> P1 --> P2 --> P3 --> P4 --> P5 --> P6
+  P2 -. annotation model .-> P3
+  P3 -. ink engine .-> P4
+  P1 -. renderer .-> P5</pre></div>
+<p class="sub" style="margin-top:14px">The loop inside every task:</p>
+<div class="box"><pre class="mermaid">flowchart LR
+  A[STATUS.md next task] --> B[Plan mode] --> C[Tests and code] --> D[Hook: cargo fmt]
+  D --> E[clippy and tests] --> F[rust-reviewer] --> G[feature-map skill] --> H[commit skill] --> A</pre></div>
+<h2>2. What the features are</h2>
+<p class="sub">39 features in six areas.</p>
+<div class="box"><pre class="mermaid">mindmap
+  root((My Shelf))
+    Reading
+      F1.1 Workspace and app shell
+      F1.2 Fast page rendering
+      F1.3 Zoom and fit-to-width
+      F1.4 Search
+      F1.5 Outline and thumbnails
+      F1.6 Back/forward and 'Back to page N'
+      F1.7 Reopen position and quick open
+      F1.8 Page modes: paper, sepia, dark, dim
+      F1.9 Rotate a single page
+    Marking up
+      F2.1 Selection with + handle and Shift-click
+      F2.2 Floating selection bar
+      F2.3 Named highlight palette
+      F2.4 Comments and text boxes
+      F2.5 Save as standard PDF annotations
+      F2.6 Area highlight
+    Pen and ink
+      F3.1 Brushes: pen, pencil, marker, eraser; colour, size, opacity
+      F3.2 Pen/mouse auto-switch and barrel-button eraser
+      F3.3 Ink saving
+    Notes and library
+      F4.1 Notes database linked by file hash
+      F4.2 Side-notes panel
+      F4.3 Handwritten notes
+      F4.4 LaTeX in notes
+      F4.5 Notes filters
+      F4.6 Library
+      F4.7 Big notebook: resizable panel, own tab, side by side
+    Research tools
+      F5.1 Hover previews of references, equations and figures
+      F5.2 Marks
+      F5.3 Right-click search
+      F5.4 Split view
+      F5.5 Reading ruler
+      F5.6 OCR for scanned PDFs
+      F5.7 Equation to LaTeX
+    Make it yours
+      F6.1 Collapsible panes and focus mode
+      F6.2 Command palette
+      F6.3 Remappable hotkeys
+      F6.4 Four layouts x light/dark themes
+      F6.5 Interface fonts
+</pre></div>
+<h2>3. Tasks and gates by phase</h2>
+<div class="grid"><section class='ph'><h3>Phase 0 · Spikes <small>2 tasks</small></h3><p class='goal'>Prove the two risky parts before building on them.</p><ul><li><b>S1</b> Pen pressure spike (egui window + Windows pointer events) <span class='tag'>Spikes</span></li><li><b>S2</b> Pdfium round-trip spike (open, highlight, save) <span class='tag'>Spikes</span></li></ul><p class='gate'><b>Gate:</b> Both spikes have a written finding in docs/spikes/ and a go / change-plan decision recorded as an ADR.</p></section><section class='ph'><h3>Phase 1 · Core viewer <small>9 tasks</small></h3><p class='goal'>Open, render and move around PDFs fast.</p><ul><li><b>F1.1</b> Workspace and app shell <span class='tag'>Reading</span></li><li><b>F1.2</b> Fast page rendering (visible pages only, cache) <span class='tag'>Reading</span></li><li><b>F1.3</b> Zoom and fit-to-width <span class='tag'>Reading</span></li><li><b>F1.4</b> Search <span class='tag'>Reading</span></li><li><b>F1.5</b> Outline and thumbnails <span class='tag'>Reading</span></li><li><b>F1.6</b> Back/forward and &#x27;Back to page N&#x27; <span class='tag'>Reading</span></li><li><b>F1.7</b> Reopen position and quick open <span class='tag'>Reading</span></li><li><b>F1.8</b> Page modes: paper, sepia, dark, dim <span class='tag'>Reading</span></li><li><b>F1.9</b> Rotate a single page <span class='tag'>Reading</span></li></ul><p class='gate'><b>Gate:</b> A 500-page paper opens in under 1 s, scrolls smoothly at 60 fps on your laptop, and reopens where you left it.</p></section><section class='ph'><h3>Phase 2 · Annotations <small>6 tasks</small></h3><p class='goal'>Select, highlight, comment, and save it all inside the PDF.</p><ul><li><b>F2.1</b> Selection with + handle and Shift-click <span class='tag'>Marking up</span></li><li><b>F2.2</b> Floating selection bar <span class='tag'>Marking up</span></li><li><b>F2.3</b> Named highlight palette <span class='tag'>Marking up</span></li><li><b>F2.4</b> Comments and text boxes <span class='tag'>Marking up</span></li><li><b>F2.5</b> Save as standard PDF annotations <span class='tag'>Marking up</span></li><li><b>F2.6</b> Area highlight <span class='tag'>Marking up</span></li></ul><p class='gate'><b>Gate:</b> Highlights, comments and text boxes made here open correctly in Acrobat or SumatraPDF, and survive a save/close/reopen.</p></section><section class='ph'><h3>Phase 3 · Pen <small>3 tasks</small></h3><p class='goal'>Write and draw with pressure from the Huion pen.</p><ul><li><b>F3.1</b> Brushes: pen, pencil, marker, eraser; colour, size, opacity <span class='tag'>Pen and ink</span></li><li><b>F3.2</b> Pen/mouse auto-switch and barrel-button eraser <span class='tag'>Pen and ink</span></li><li><b>F3.3</b> Ink saving (PDF ink + raw strokes in SQLite) <span class='tag'>Pen and ink</span></li></ul><p class='gate'><b>Gate:</b> Strokes follow pressure with no visible lag, the barrel button erases, and ink shows in other readers.</p></section><section class='ph'><h3>Phase 4 · Notes and library <small>7 tasks</small></h3><p class='goal'>Side notes and a handwriting notebook linked to each PDF, plus a library.</p><ul><li><b>F4.1</b> Notes database linked by file hash <span class='tag'>Notes and library</span></li><li><b>F4.2</b> Side-notes panel <span class='tag'>Notes and library</span></li><li><b>F4.3</b> Handwritten notes <span class='tag'>Notes and library</span></li><li><b>F4.4</b> LaTeX in notes <span class='tag'>Notes and library</span></li><li><b>F4.5</b> Notes filters <span class='tag'>Notes and library</span></li><li><b>F4.6</b> Library <span class='tag'>Notes and library</span></li><li><b>F4.7</b> Big notebook: resizable panel, own tab, side by side <span class='tag'>Notes and library</span></li></ul><p class='gate'><b>Gate:</b> Moving or renaming a PDF keeps its notes; the notebook works as panel, tab and side by side.</p></section><section class='ph'><h3>Phase 5 · Reading tools <small>7 tasks</small></h3><p class='goal'>Previews, marks, OCR, equation-to-LaTeX and other research helpers.</p><ul><li><b>F5.1</b> Hover previews of references, equations and figures <span class='tag'>Research tools</span></li><li><b>F5.2</b> Marks (M + letter, &#x27; + letter) <span class='tag'>Research tools</span></li><li><b>F5.3</b> Right-click search (arXiv, Scholar, Wikipedia) <span class='tag'>Research tools</span></li><li><b>F5.4</b> Split view <span class='tag'>Research tools</span></li><li><b>F5.5</b> Reading ruler <span class='tag'>Research tools</span></li><li><b>F5.6</b> OCR for scanned PDFs <span class='tag'>Research tools</span></li><li><b>F5.7</b> Equation to LaTeX <span class='tag'>Research tools</span></li></ul><p class='gate'><b>Gate:</b> A scanned book becomes searchable; a boxed equation returns usable LaTeX in under 1 s on CPU.</p></section><section class='ph'><h3>Phase 6 · Interface <small>5 tasks</small></h3><p class='goal'>Command palette, hotkeys, layouts, themes and fonts.</p><ul><li><b>F6.1</b> Collapsible panes and focus mode <span class='tag'>Make it yours</span></li><li><b>F6.2</b> Command palette <span class='tag'>Make it yours</span></li><li><b>F6.3</b> Remappable hotkeys <span class='tag'>Make it yours</span></li><li><b>F6.4</b> Four layouts x light/dark themes <span class='tag'>Make it yours</span></li><li><b>F6.5</b> Interface fonts <span class='tag'>Make it yours</span></li></ul><p class='gate'><b>Gate:</b> Every action is reachable from Ctrl K and remappable; 4 layouts x light/dark and 5 fonts switch live.</p></section></div>
+</main>

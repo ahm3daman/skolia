@@ -1,0 +1,22 @@
+Skolia Free-Use License (source-available, no redistribution)
+
+Copyright (c) 2026 <YOUR NAME>. All rights reserved.
+
+1. You may download, build and run Skolia, free of charge, for your own personal or
+   academic use, and you may read the source code.
+2. You may NOT redistribute Skolia, its source code, or any build of it, in whole or in part,
+   modified or unmodified, by any means, and you may not sell it, rent it, or include it in a
+   product or service. The only official place to get it is the original repository and
+   releases page published by the copyright holder.
+3. You may make modifications for your own private use only. Modified versions may not be shared.
+4. Contributions: if you send a patch or pull request, you grant the copyright holder a
+   perpetual, free, unrestricted licence to use it in Skolia. You keep your own copyright in it.
+5. Third-party components (for example Pdfium, egui, SQLite) keep their own licences; see
+   THIRD_PARTY_LICENSES.md. This licence does not change them.
+6. No warranty. The software is provided "as is"; the copyright holder is not liable for any
+   damage arising from its use.
+7. Rights not granted here are reserved. This licence ends automatically if you break it.
+
+Note: hosting this repository publicly on GitHub lets GitHub users view and fork it under
+GitHub's Terms of Service; that does not give anyone the right to redistribute outside GitHub's
+own features.

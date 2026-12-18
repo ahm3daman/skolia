@@ -1,0 +1,8 @@
+/target
+/vendor/pdfium/
+/vendor/models/
+CLAUDE.local.md
+.claude/settings.local.json
+graphify-out/
+*.tmp.pdf
+.env*

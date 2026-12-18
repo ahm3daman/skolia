@@ -1,0 +1,31 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Get Pdfium
+        shell: pwsh
+        run: ./scripts/get-pdfium.ps1
+      - run: cargo build --release -p app
+      - name: Package
+        shell: pwsh
+        run: |
+          $d = "dist/skolia-${{ github.ref_name }}-windows-x64"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item target/release/app.exe "$d/skolia.exe"
+          Copy-Item vendor/pdfium/bin/pdfium.dll $d
+          Copy-Item README.md, LICENSE $d
+          Compress-Archive -Path $d -DestinationPath "$d.zip"
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/*.zip --generate-notes --title "${{ github.ref_name }}"

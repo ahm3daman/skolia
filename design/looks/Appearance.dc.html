@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Appearance Picker</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=Nunito:wght@500;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap">
+<style>
+body{margin:0}
+.kbd{font:500 11px 'JetBrains Mono',monospace;color:#5A6475;border:1px solid #C3C9D5;border-radius:5px;padding:2px 6px;background:#fff}
+.seg{display:flex;border:1px solid #BCC3D0;border-radius:8px;overflow:hidden;background:#fff}
+.seg span{padding:9px 18px;font:500 14px 'IBM Plex Sans',sans-serif;color:#3F4756}
+.seg span.on{background:#0B7C99;color:#fff}
+.lbl{font:600 12px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#667085}
+</style>
+</helmet>
+<div style="width:1280px;height:800px;background:#F4F5F8;font-family:'IBM Plex Sans',sans-serif;color:#1B1F28;padding:44px 64px;box-sizing:border-box;overflow:hidden">
+  <div style="font:600 28px 'IBM Plex Sans',sans-serif">Appearance</div>
+  <div style="font-size:15px;color:#5A6475;margin-top:6px">Pick a layout and a theme separately. Any layout works with either theme, and you can change both at any time.</div>
+  <div style="display:flex;gap:40px;margin-top:26px;align-items:flex-end">
+    <div><div class="lbl" style="margin-bottom:10px">LAYOUT</div><div class="seg"><span>Paper Desk</span><span class="on">Night Lab</span><span>Sketchbook</span><span>Focus</span></div></div>
+    <div><div class="lbl" style="margin-bottom:10px">THEME</div><div class="seg"><span class="on">Dark</span><span>Light</span><span>Follow Windows</span></div></div>
+    <div style="flex:1"></div>
+    <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:#3F4756">
+      <div style="display:flex;align-items:center;justify-content:space-between;width:270px"><span>Toggle light / dark</span><span class="kbd">Ctrl Alt D</span></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;width:270px"><span>Next layout</span><span class="kbd">Ctrl Alt Y</span></div>
+    </div>
+  </div>
+  <div class="lbl" style="margin:30px 0 14px">ALL EIGHT COMBINATIONS</div>
+  <div style="display:flex;gap:24px;margin-bottom:22px"><div style="width:262px"><div style="width:262px;height:150px;background:#EFEBE3;border:1px solid #BCC3D0;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;"><div style="height:12px;background:#E4DED3"></div><div style="height:14px;border-bottom:1px solid #DDD5C8"></div><div style="flex:1;display:flex"><div style="width:40px;border-right:1px solid #DDD5C8"></div><div style="flex:1;background:#E8E3D9;display:flex;justify-content:center;padding-top:8px"><div style="width:84px;background:#FFFDF8"></div></div><div style="width:48px;border-left:1px solid #DDD5C8"></div></div></div><div style="font:700 14px Nunito,sans-serif;color:#1B1F28;margin-top:8px">Paper Desk · Light</div></div><div style="width:262px"><div style="width:262px;height:150px;background:#F4F5F8;border:1px solid #BCC3D0;border-radius:10px;overflow:hidden;display:flex;"><div style="width:14px;background:#E9ECF2;border-right:1px solid #C3C9D5"></div><div style="width:42px;background:#EEF0F5;border-right:1px solid #C3C9D5"></div><div style="flex:1;background:#E4E7EE;display:flex;justify-content:center;padding-top:10px"><div style="width:84px;background:#FFFFFF;border:1px solid #C3C9D5"></div></div></div><div style="font:700 14px Nunito,sans-serif;color:#1B1F28;margin-top:8px">Night Lab · Light</div></div><div style="width:262px"><div style="width:262px;height:150px;background:#FFF6E9;border:1px solid #BCC3D0;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;"><div style="display:flex;gap:5px;padding:6px"><span style="width:34px;height:10px;background:#CDEFE0;border:2px solid #2D2A32"></span><span style="width:24px;height:10px;background:#FFF0B3;border:2px solid #2D2A32;border-radius:255px 8px 225px 8px/8px 225px 8px 255px;"></span></div><div style="flex:1;display:flex;gap:6px;padding:0 6px 6px"><div style="width:34px;background:#FFF0B3;border:2px solid #2D2A32;border-radius:255px 8px 225px 8px/8px 225px 8px 255px;"></div><div style="flex:1;background:#FFFFFF;border:2px solid #2D2A32;box-shadow:3px 3px 0 #2D2A32"></div><div style="width:40px;background:#CDEFE0;border:2px solid #2D2A32;border-radius:255px 8px 225px 8px/8px 225px 8px 255px;"></div></div></div><div style="font:700 14px Nunito,sans-serif;color:#1B1F28;margin-top:8px">Sketchbook · Light</div></div><div style="width:262px"><div style="width:262px;height:150px;background:#F4F4F1;border:1px solid #BCC3D0;border-radius:10px;overflow:hidden;position:relative;"><div style="position:absolute;left:50%;top:7px;transform:translateX(-50%);width:70px;height:10px;border-radius:6px;background:#FFFFFF;border:1px solid #E3E3DE"></div><div style="position:absolute;left:78px;top:24px;width:96px;height:140px;background:#FFFFFF;border:1px solid #E3E3DE"></div><div style="position:absolute;left:182px;top:40px;width:56px;height:22px;border-radius:4px;background:#FFFFFF;border:1px solid #E3E3DE"></div><div style="position:absolute;left:182px;top:76px;width:56px;height:22px;border-radius:4px;background:#FFFFFF;border:1px solid #E3E3DE"></div></div><div style="font:700 14px Nunito,sans-serif;color:#1B1F28;margin-top:8px">Focus · Light</div></div></div><div style="display:flex;gap:24px;margin-bottom:22px"><div style="width:262px"><div style="width:262px;height:150px;background:#24211D;border:1px solid #BCC3D0;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;"><div style="height:12px;background:#1B1815"></div><div style="height:14px;border-bottom:1px solid #3A342D"></div><div style="flex:1;display:flex"><div style="width:40px;border-right:1px solid #3A342D"></div><div style="flex:1;background:#1C1A17;display:flex;justify-content:center;padding-top:8px"><div style="width:84px;background:#2E2A25"></div></div><div style="width:48px;border-left:1px solid #3A342D"></div></div></div><div style="font:700 14px Nunito,sans-serif;color:#1B1F28;margin-top:8px">Paper Desk · Dark</div></div><div style="width:262px"><div style="width:262px;height:150px;background:#15171C;border:1px solid #BCC3D0;border-radius:10px;overflow:hidden;display:flex;outline:3px solid #0B7C99;outline-offset:3px;"><div style="width:14px;background:#101216;border-right:1px solid #2A2F3A"></div><div style="width:42px;background:#1A1D23;border-right:1px solid #2A2F3A"></div><div style="flex:1;background:#121418;display:flex;justify-content:center;padding-top:10px"><div style="width:84px;background:#1E2128;border:1px solid #2A2F3A"></div></div></div><div style="font:700 14px Nunito,sans-serif;color:#1B1F28;margin-top:8px">Night Lab · Dark</div></div><div style="width:262px"><div style="width:262px;height:150px;background:#1F1B26;border:1px solid #BCC3D0;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;"><div style="display:flex;gap:5px;padding:6px"><span style="width:34px;height:10px;background:#2F5A4B;border:2px solid #F3EBDD"></span><span style="width:24px;height:10px;background:#5C4D1A;border:2px solid #F3EBDD;border-radius:255px 8px 225px 8px/8px 225px 8px 255px;"></span></div><div style="flex:1;display:flex;gap:6px;padding:0 6px 6px"><div style="width:34px;background:#5C4D1A;border:2px solid #F3EBDD;border-radius:255px 8px 225px 8px/8px 225px 8px 255px;"></div><div style="flex:1;background:#2B2634;border:2px solid #F3EBDD;box-shadow:3px 3px 0 #0E0C13"></div><div style="width:40px;background:#2F5A4B;border:2px solid #F3EBDD;border-radius:255px 8px 225px 8px/8px 225px 8px 255px;"></div></div></div><div style="font:700 14px Nunito,sans-serif;color:#1B1F28;margin-top:8px">Sketchbook · Dark</div></div><div style="width:262px"><div style="width:262px;height:150px;background:#16171A;border:1px solid #BCC3D0;border-radius:10px;overflow:hidden;position:relative;"><div style="position:absolute;left:50%;top:7px;transform:translateX(-50%);width:70px;height:10px;border-radius:6px;background:#1F2024;border:1px solid #34353B"></div><div style="position:absolute;left:78px;top:24px;width:96px;height:140px;background:#1F2024;border:1px solid #34353B"></div><div style="position:absolute;left:182px;top:40px;width:56px;height:22px;border-radius:4px;background:#1F2024;border:1px solid #34353B"></div><div style="position:absolute;left:182px;top:76px;width:56px;height:22px;border-radius:4px;background:#1F2024;border:1px solid #34353B"></div></div><div style="font:700 14px Nunito,sans-serif;color:#1B1F28;margin-top:8px">Focus · Dark</div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

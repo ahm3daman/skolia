@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night Lab Light</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Source+Serif+4:ital,wght@0,400;1,400&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0B7C99}a:hover{color:#0A6A84}
+.ib{width:36px;height:36px;border-radius:8px;border:none;background:transparent;color:#5A6475;display:flex;align-items:center;justify-content:center;font:500 12px 'JetBrains Mono',monospace;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace}
+.row{display:flex;align-items:center;justify-content:space-between;padding:9px 14px;border-radius:8px;font-size:14px;color:#1B1F28}
+.kbd{font:500 11px 'JetBrains Mono',monospace;color:#5A6475;border:1px solid #C3C9D5;border-radius:5px;padding:2px 6px}
+.p{margin:0 0 14px;font:16px/1.62 'Source Serif 4',serif;color:#2A2F3A}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; display: flex; background: #F4F5F8; font-family: 'IBM Plex Sans', sans-serif; color: #1B1F28; overflow: hidden; position: relative">
+  <div style="width: 56px; background: #E9ECF2; border-right: 1px solid #D5D9E2; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 14px">
+    <button class="ib" aria-label="Library" style="background: #DCE3EE; color: #0B7C99">LIB</button>
+    <button class="ib" aria-label="Outline">TOC</button>
+    <button class="ib" aria-label="Search">FND</button>
+    <button class="ib" aria-label="Marks">MRK</button>
+    <div style="flex: 1"></div>
+    <button class="ib" aria-label="Settings" style="margin-bottom: 14px">SET</button>
+  </div>
+  <div style="width: 248px; background: #EEF0F5; border-right: 1px solid #D5D9E2; padding: 14px 10px; display: flex; flex-direction: column; gap: 4px">
+    <div class="mono" style="font-size: 11px; color: #667085; padding: 0 8px 8px; letter-spacing: .06em">LIBRARY / RQI</div>
+    <div style="padding: 8px; border-radius: 6px; background: #DDE3EE; font-size: 13px">entanglement-harvesting.pdf</div>
+    <div style="padding: 8px; font-size: 13px; color: #3F4756">unruh-detectors-review.pdf</div>
+    <div style="padding: 8px; font-size: 13px; color: #3F4756">qft-curved-spacetime.pdf</div>
+    <div style="padding: 8px; font-size: 13px; color: #3F4756">nielsen-chuang-ch9.pdf</div>
+    <div class="mono" style="font-size: 11px; color: #667085; padding: 18px 8px 8px; letter-spacing: .06em">TAGS</div>
+    <div style="display: flex; gap: 6px; flex-wrap: wrap; padding: 0 8px">
+      <span class="mono" style="font-size: 11px; padding: 3px 8px; border-radius: 4px; background: #D5EEF5; color: #0A6A84">#rqi</span>
+      <span class="mono" style="font-size: 11px; padding: 3px 8px; border-radius: 4px; background: #F7E7C6; color: #8A5A00">#to-read</span>
+      <span class="mono" style="font-size: 11px; padding: 3px 8px; border-radius: 4px; background: #E6DDF8; color: #5B34B0">#thesis</span>
+    </div>
+  </div>
+  <div style="flex: 1; display: flex; flex-direction: column; min-width: 0">
+    <div style="height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid #D5D9E2; background: #FFFFFF">
+      <div style="font-size: 13px; font-weight: 500">entanglement-harvesting.pdf</div>
+      <div class="mono" style="font-size: 12px; color: #667085">p.4/18 · 125%</div>
+      <div style="flex: 1"></div>
+      <div style="display: flex; gap: 4px; align-items: center">
+        <span style="width: 14px; height: 14px; border-radius: 3px; background: #E9C46A"></span>
+        <span style="width: 14px; height: 14px; border-radius: 3px; background: #63C29B"></span>
+        <span style="width: 14px; height: 14px; border-radius: 3px; background: #E07A8B"></span>
+        <span style="width: 14px; height: 14px; border-radius: 3px; background: #6FA8E8"></span>
+      </div>
+      <span class="kbd">Ctrl K</span>
+    </div>
+    <div style="flex: 1; display: flex; justify-content: center; padding-top: 22px; background: #E4E7EE; overflow: hidden">
+      <div style="width: 580px; height: 760px; background: #FFFFFF; padding: 52px 60px; box-sizing: border-box; border: 1px solid #E1E4EB">
+        <div style="font: 600 20px/1.3 'Source Serif 4', serif; color: #14171F; margin-bottom: 18px">3  Harvesting protocol</div>
+        <p class="p">Two detectors <i>A</i> and <i>B</i> couple to the field for a finite time. <span style="background: rgba(233,196,106,.5); box-shadow: inset 0 -2px #E9C46A">Tracing out the field gives the reduced state of the pair.</span></p>
+        <div style="text-align: center; font: italic 18px 'Source Serif 4', serif; color: #14171F; margin: 4px 0 18px; padding: 10px; outline: 2px solid #0B7C99; border-radius: 4px">ρ<sub>AB</sub> = Tr<sub>φ</sub>[ U |0⟩⟨0| U<sup>†</sup> ]          (12)</div>
+        <p class="p">The entanglement is measured by the negativity, <span style="background: rgba(99,194,155,.35); box-shadow: inset 0 -2px #63C29B">non-zero only when the non-local term beats the local noise.</span></p>
+        <p class="p" style="color: #667085">Reading ruler and inverted page colours keep long sessions easy on the eyes.</p>
+      </div>
+    </div>
+  </div>
+  <div style="position: absolute; left: 470px; top: 120px; width: 520px; background: #FFFFFF; border: 1px solid #CBD1DC; border-radius: 12px; box-shadow: 0 24px 60px rgba(20,30,50,.18); padding: 8px; display: flex; flex-direction: column; gap: 2px">
+    <div style="height: 44px; display: flex; align-items: center; padding: 0 12px; gap: 10px; border-bottom: 1px solid #E1E4EB; margin-bottom: 6px">
+      <span class="mono" style="color: #0B7C99; font-size: 14px">›</span>
+      <span style="font-size: 15px; color: #1B1F28">latex</span>
+    </div>
+    <div class="row" style="background: #DCEEF4"><span>Copy selected equation as LaTeX</span><span class="kbd">Ctrl Shift L</span></div>
+    <div class="row"><span>Insert LaTeX into side note</span><span class="kbd">Ctrl Alt L</span></div>
+    <div class="row"><span>Preview reference under cursor</span><span class="kbd">Space</span></div>
+    <div class="row"><span>Set mark</span><span class="kbd">M</span></div>
+    <div class="row"><span>Edit hotkeys…</span><span class="kbd">Ctrl ,</span></div>
+    <div style="margin-top: 6px; padding: 10px 14px; border-top: 1px solid #E1E4EB">
+      <div class="mono" style="font-size: 11px; color: #667085; margin-bottom: 6px">RESULT · COPIED</div>
+      <div class="mono" style="font-size: 13px; color: #0A6A84">\rho_{AB} = \mathrm{Tr}_{\phi}\left[ U |0\rangle\langle 0| U^{\dagger} \right]</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

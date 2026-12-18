@@ -1,0 +1,370 @@
+{
+ "app_name": "Skolia",
+ "groups": {
+  "read": "Reading",
+  "mark": "Marking up",
+  "pen": "Pen and ink",
+  "notes": "Notes and library",
+  "tools": "Research tools",
+  "you": "Make it yours",
+  "spike": "Spikes"
+ },
+ "phases": [
+  {
+   "n": 0,
+   "name": "Spikes",
+   "goal": "Prove the two risky parts before building on them.",
+   "gate": "Both spikes have a written finding in docs/spikes/ and a go / change-plan decision recorded as an ADR."
+  },
+  {
+   "n": 1,
+   "name": "Core viewer",
+   "goal": "Open, render and move around PDFs fast.",
+   "gate": "A 500-page paper opens in under 1 s, scrolls smoothly at 60 fps on your laptop, and reopens where you left it."
+  },
+  {
+   "n": 2,
+   "name": "Annotations",
+   "goal": "Select, highlight, comment, and save it all inside the PDF.",
+   "gate": "Highlights, comments and text boxes made here open correctly in Acrobat or SumatraPDF, and survive a save/close/reopen."
+  },
+  {
+   "n": 3,
+   "name": "Pen",
+   "goal": "Write and draw with pressure from the Huion pen.",
+   "gate": "Strokes follow pressure with no visible lag, the barrel button erases, and ink shows in other readers."
+  },
+  {
+   "n": 4,
+   "name": "Notes and library",
+   "goal": "Side notes and a handwriting notebook linked to each PDF, plus a library.",
+   "gate": "Moving or renaming a PDF keeps its notes; the notebook works as panel, tab and side by side."
+  },
+  {
+   "n": 5,
+   "name": "Reading tools",
+   "goal": "Previews, marks, OCR, equation-to-LaTeX and other research helpers.",
+   "gate": "A scanned book becomes searchable; a boxed equation returns usable LaTeX in under 1 s on CPU."
+  },
+  {
+   "n": 6,
+   "name": "Interface",
+   "goal": "Command palette, hotkeys, layouts, themes and fonts.",
+   "gate": "Every action is reachable from Ctrl K and remappable; 4 layouts x light/dark and 5 fonts switch live."
+  }
+ ],
+ "features": [
+  {
+   "id": "S1",
+   "name": "Pen pressure spike (egui window + Windows pointer events)",
+   "group": "spike",
+   "phase": 0,
+   "done_when": "A test window draws strokes whose width follows Huion pressure; latency feels immediate; barrel button detected. Also repeat the test with a plain mouse and a trackpad to confirm the fallback input path works.",
+   "status": "planned"
+  },
+  {
+   "id": "S2",
+   "name": "Pdfium round-trip spike (open, highlight, save)",
+   "group": "spike",
+   "phase": 0,
+   "done_when": "Add a highlight with pdfium-render, save, and see it in Acrobat/SumatraPDF and a browser.",
+   "status": "planned"
+  },
+  {
+   "id": "F1.1",
+   "name": "Workspace and app shell",
+   "group": "read",
+   "phase": 1,
+   "done_when": "Cargo workspace with crates from ARCHITECTURE.md; `cargo run -p app -- file.pdf` opens a window; CI-style check script passes.",
+   "status": "planned"
+  },
+  {
+   "id": "F1.2",
+   "name": "Fast page rendering (visible pages only, cache)",
+   "group": "read",
+   "phase": 1,
+   "done_when": "Only visible pages render; tiles cached; 500-page PDF scrolls at 60 fps; memory stays bounded.",
+   "status": "planned"
+  },
+  {
+   "id": "F1.3",
+   "name": "Zoom and fit-to-width",
+   "group": "read",
+   "phase": 1,
+   "done_when": "Ctrl +/-, Ctrl 0, fit width, fit page; zoom keeps the point under the cursor fixed.",
+   "status": "planned"
+  },
+  {
+   "id": "F1.4",
+   "name": "Search",
+   "group": "read",
+   "phase": 1,
+   "done_when": "Ctrl F finds all hits with highlights and next/prev; runs off the UI thread.",
+   "status": "planned"
+  },
+  {
+   "id": "F1.5",
+   "name": "Outline and thumbnails",
+   "group": "read",
+   "phase": 1,
+   "done_when": "Bookmarks tree and page thumbnails; clicking jumps; current section highlighted.",
+   "status": "planned"
+  },
+  {
+   "id": "F1.6",
+   "name": "Back/forward and 'Back to page N'",
+   "group": "read",
+   "phase": 1,
+   "done_when": "Every jump is recorded; Alt Left/Right work; a floating 'Back to page N' appears after a link jump.",
+   "status": "planned"
+  },
+  {
+   "id": "F1.7",
+   "name": "Reopen position and quick open",
+   "group": "read",
+   "phase": 1,
+   "done_when": "Files reopen at last page and zoom; Ctrl P fuzzy-finds library files.",
+   "status": "planned"
+  },
+  {
+   "id": "F1.8",
+   "name": "Page modes: paper, sepia, dark, dim",
+   "group": "read",
+   "phase": 1,
+   "done_when": "Modes switch live without re-rendering stalls; images keep sensible colours in dark mode.",
+   "status": "planned"
+  },
+  {
+   "id": "F1.9",
+   "name": "Rotate a single page",
+   "group": "read",
+   "phase": 1,
+   "done_when": "Rotate one page (view or saved), others untouched.",
+   "status": "planned"
+  },
+  {
+   "id": "F2.1",
+   "name": "Selection with + handle and Shift-click",
+   "group": "mark",
+   "phase": 2,
+   "done_when": "Drag selects text by character boxes; a + handle at the end extends it; Shift-click extends too.",
+   "status": "planned"
+  },
+  {
+   "id": "F2.2",
+   "name": "Floating selection bar",
+   "group": "mark",
+   "phase": 2,
+   "done_when": "Bar appears above a selection: colours, comment, copy, LaTeX, search.",
+   "status": "planned"
+  },
+  {
+   "id": "F2.3",
+   "name": "Named highlight palette",
+   "group": "mark",
+   "phase": 2,
+   "done_when": "User-named colours (definition, result, doubt...), keys 1-9 apply them.",
+   "status": "planned"
+  },
+  {
+   "id": "F2.4",
+   "name": "Comments and text boxes",
+   "group": "mark",
+   "phase": 2,
+   "done_when": "Sticky comments and free text boxes placed anywhere; editable and movable.",
+   "status": "planned"
+  },
+  {
+   "id": "F2.5",
+   "name": "Save as standard PDF annotations",
+   "group": "mark",
+   "phase": 2,
+   "done_when": "All marks are standard annotations; verified in two other readers by the round-trip test.",
+   "status": "planned"
+  },
+  {
+   "id": "F2.6",
+   "name": "Area highlight",
+   "group": "mark",
+   "phase": 2,
+   "done_when": "Drag a rectangle to highlight regions (figures, scans) with no text layer.",
+   "status": "planned"
+  },
+  {
+   "id": "F3.1",
+   "name": "Brushes: pen, pencil, marker, eraser; colour, size, opacity",
+   "group": "pen",
+   "phase": 3,
+   "done_when": "Brush panel sets type, colour, size and opacity; marker is translucent and stays under text.",
+   "status": "planned"
+  },
+  {
+   "id": "F3.2",
+   "name": "Pen/mouse auto-switch and barrel-button eraser",
+   "group": "pen",
+   "phase": 3,
+   "done_when": "Pen draws, mouse selects, no mode switching; barrel button erases while held.",
+   "status": "planned"
+  },
+  {
+   "id": "F3.3",
+   "name": "Ink saving (PDF ink + raw strokes in SQLite)",
+   "group": "pen",
+   "phase": 3,
+   "done_when": "Ink appears in other readers; raw points and pressure kept for re-editing.",
+   "status": "planned"
+  },
+  {
+   "id": "F4.1",
+   "name": "Notes database linked by file hash",
+   "group": "notes",
+   "phase": 4,
+   "done_when": "Notes follow a PDF across rename/move; one SQLite file in the app data folder.",
+   "status": "planned"
+  },
+  {
+   "id": "F4.2",
+   "name": "Side-notes panel",
+   "group": "notes",
+   "phase": 4,
+   "done_when": "Typed notes tied to page/selection; click a note to jump to its place.",
+   "status": "planned"
+  },
+  {
+   "id": "F4.3",
+   "name": "Handwritten notes",
+   "group": "notes",
+   "phase": 4,
+   "done_when": "Pen notes in the notebook with the same brushes as page ink.",
+   "status": "planned"
+  },
+  {
+   "id": "F4.4",
+   "name": "LaTeX in notes",
+   "group": "notes",
+   "phase": 4,
+   "done_when": "$...$ renders inline in notes; source stays editable.",
+   "status": "planned"
+  },
+  {
+   "id": "F4.5",
+   "name": "Notes filters",
+   "group": "notes",
+   "phase": 4,
+   "done_when": "Filter notes by colour/tag/page; filters persist per file.",
+   "status": "planned"
+  },
+  {
+   "id": "F4.6",
+   "name": "Library",
+   "group": "notes",
+   "phase": 4,
+   "done_when": "Folders and tags, recent files, search across titles and notes.",
+   "status": "planned"
+  },
+  {
+   "id": "F4.7",
+   "name": "Big notebook: resizable panel, own tab, side by side",
+   "group": "notes",
+   "phase": 4,
+   "done_when": "Panel drags from slim to >50% width; opens as a tab; splits 50/50 or to a 2nd monitor; equations dragged in keep a link to their page.",
+   "status": "planned"
+  },
+  {
+   "id": "F5.1",
+   "name": "Hover previews of references, equations and figures",
+   "group": "tools",
+   "phase": 5,
+   "done_when": "Hover or right-click a link shows the target in a card without moving.",
+   "status": "planned"
+  },
+  {
+   "id": "F5.2",
+   "name": "Marks (M + letter, ' + letter)",
+   "group": "tools",
+   "phase": 5,
+   "done_when": "Set and jump to lettered marks across the document.",
+   "status": "planned"
+  },
+  {
+   "id": "F5.3",
+   "name": "Right-click search (arXiv, Scholar, Wikipedia)",
+   "group": "tools",
+   "phase": 5,
+   "done_when": "Selection context menu opens the search in the default browser.",
+   "status": "planned"
+  },
+  {
+   "id": "F5.4",
+   "name": "Split view",
+   "group": "tools",
+   "phase": 5,
+   "done_when": "Two places in one PDF (or two PDFs) side by side, each with its own position.",
+   "status": "planned"
+  },
+  {
+   "id": "F5.5",
+   "name": "Reading ruler",
+   "group": "tools",
+   "phase": 5,
+   "done_when": "A band follows the current line and dims the rest; keyboard and pen friendly.",
+   "status": "planned"
+  },
+  {
+   "id": "F5.6",
+   "name": "OCR for scanned PDFs",
+   "group": "tools",
+   "phase": 5,
+   "done_when": "Invisible text layer added via Windows OCR (Tesseract fallback); scans become selectable and searchable.",
+   "status": "planned"
+  },
+  {
+   "id": "F5.7",
+   "name": "Equation to LaTeX",
+   "group": "tools",
+   "phase": 5,
+   "done_when": "Box an equation, Ctrl Shift L, LaTeX on the clipboard from a local ONNX model; works on scans.",
+   "status": "planned"
+  },
+  {
+   "id": "F6.1",
+   "name": "Collapsible panes and focus mode",
+   "group": "you",
+   "phase": 6,
+   "done_when": "Every pane collapses; Esc toggles focus mode.",
+   "status": "planned"
+  },
+  {
+   "id": "F6.2",
+   "name": "Command palette",
+   "group": "you",
+   "phase": 6,
+   "done_when": "Ctrl K runs any named action and shows its shortcut.",
+   "status": "planned"
+  },
+  {
+   "id": "F6.3",
+   "name": "Remappable hotkeys",
+   "group": "you",
+   "phase": 6,
+   "done_when": "Named actions, keybindings.toml, a settings page; conflicts are flagged.",
+   "status": "planned"
+  },
+  {
+   "id": "F6.4",
+   "name": "Four layouts x light/dark themes",
+   "group": "you",
+   "phase": 6,
+   "done_when": "Paper Desk, Night Lab, Sketchbook, Focus; light, dark, follow Windows; switch live (Ctrl Alt Y / D).",
+   "status": "planned"
+  },
+  {
+   "id": "F6.5",
+   "name": "Interface fonts",
+   "group": "you",
+   "phase": 6,
+   "done_when": "Nunito, Inter, IBM Plex Sans, Atkinson Hyperlegible, Lexend or any Windows font; separate typed-note hand font; text size.",
+   "status": "planned"
+  }
+ ]
+}

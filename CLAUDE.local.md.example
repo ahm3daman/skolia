@@ -1,0 +1,4 @@
+# Personal notes for Claude (copy to CLAUDE.local.md; it is gitignored)
+- My test PDFs live in: C:/Users/<me>/Documents/Papers (read-only; copy before testing)
+- Pen: Huion HS64, Windows Ink enabled in HuionTablet driver. Barrel button = eraser.
+- I am learning Rust while building this: explain non-obvious Rust (lifetimes, Send/Sync, async) in one or two lines when you use it.

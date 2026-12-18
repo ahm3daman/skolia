@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Paper Desk</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#9C4A2F}a:hover{color:#7A3720}
+.tb{height:34px;padding:0 12px;border:1px solid transparent;border-radius:8px;background:transparent;font:500 13px Inter,sans-serif;color:#3A332D;display:flex;align-items:center;gap:6px;cursor:pointer}
+.dot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(0,0,0,.15)}
+.ol{font:13px/1.3 Inter,sans-serif;color:#3A332D;padding:6px 10px;border-radius:6px}
+.p{margin:0 0 14px;font:16px/1.62 'Source Serif 4',serif;color:#2B2622}
+.card{background:#FFFDF8;border:1px solid #DDD5C8;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.meta{font:500 11px Inter,sans-serif;color:#6E655C;letter-spacing:.04em;text-transform:uppercase}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; display: flex; flex-direction: column; background: #EFEBE3; font-family: Inter, sans-serif; overflow: hidden">
+  <div style="height: 40px; display: flex; align-items: flex-end; gap: 2px; padding: 0 12px; background: #E4DED3">
+    <div style="height: 32px; padding: 0 16px; display: flex; align-items: center; gap: 8px; background: #EFEBE3; border-radius: 8px 8px 0 0; font-size: 13px; font-weight: 500; color: #2B2622">entanglement-harvesting.pdf</div>
+    <div style="height: 32px; padding: 0 16px; display: flex; align-items: center; font-size: 13px; color: #5E564E">nielsen-chuang-ch9.pdf</div>
+    <div style="height: 32px; padding: 0 16px; display: flex; align-items: center; font-size: 13px; color: #5E564E">wald-qft-curved.pdf</div>
+  </div>
+  <div style="height: 52px; display: flex; align-items: center; gap: 4px; padding: 0 12px; border-bottom: 1px solid #DDD5C8">
+    <button class="tb" style="background: #FFFDF8; border-color: #DDD5C8">Select</button>
+    <button class="tb">Highlight
+      <span class="dot" style="background: #F6E27A"></span><span class="dot" style="background: #BFE3C0"></span><span class="dot" style="background: #F4C2C2"></span><span class="dot" style="background: #C8D8F4"></span>
+    </button>
+    <button class="tb">Pen</button>
+    <button class="tb">Text box</button>
+    <button class="tb">Comment</button>
+    <div style="flex: 1"></div>
+    <div style="font-size: 13px; color: #5E564E">Page 4 of 18</div>
+    <div style="width: 1px; height: 20px; background: #DDD5C8; margin: 0 8px"></div>
+    <button class="tb">−</button><div style="font-size: 13px; color: #3A332D">125%</div><button class="tb">+</button>
+    <div style="width: 220px; height: 32px; margin-left: 8px; border: 1px solid #DDD5C8; border-radius: 8px; background: #FFFDF8; display: flex; align-items: center; padding: 0 10px; font-size: 13px; color: #6E655C">Search in document</div>
+  </div>
+  <div style="flex: 1; display: flex; min-height: 0">
+    <div style="width: 232px; border-right: 1px solid #DDD5C8; padding: 16px 10px; display: flex; flex-direction: column; gap: 2px">
+      <div class="meta" style="padding: 0 10px 8px">Outline</div>
+      <div class="ol">1 Introduction</div>
+      <div class="ol">2 Detector model</div>
+      <div class="ol" style="background: #E2DACC; font-weight: 600">3 Harvesting protocol</div>
+      <div class="ol" style="padding-left: 24px">3.1 Reduced state</div>
+      <div class="ol" style="padding-left: 24px">3.2 Negativity</div>
+      <div class="ol">4 Curved backgrounds</div>
+      <div class="ol">5 Discussion</div>
+      <div class="ol">References</div>
+      <div class="meta" style="padding: 20px 10px 8px">Marks</div>
+      <div class="ol"><b style="color: #9C4A2F">a</b>  Eq. (12), p. 4</div>
+      <div class="ol"><b style="color: #9C4A2F">d</b>  Definition, p. 2</div>
+    </div>
+    <div style="flex: 1; position: relative; display: flex; justify-content: center; padding-top: 24px; overflow: hidden; background: #E8E3D9">
+      <div style="width: 600px; height: 760px; background: #FFFDF8; box-shadow: 0 1px 3px rgba(60,45,30,.15); padding: 56px 64px; box-sizing: border-box; position: relative">
+        <div style="font: 600 20px/1.3 'Source Serif 4', serif; color: #2B2622; margin-bottom: 18px">3  Harvesting protocol</div>
+        <p class="p">Two detectors <i>A</i> and <i>B</i> couple to the field for a finite time. Starting in their ground states, the joint state after the interaction is found by tracing out the field, <span style="background: #F6E27A">which gives the reduced density matrix of the detector pair</span>.</p>
+        <div style="text-align: center; font: italic 18px 'Source Serif 4', serif; color: #2B2622; margin: 6px 0 18px; padding: 8px; border: 1.5px dashed #9C4A2F; border-radius: 6px">ρ<sub>AB</sub> = Tr<sub>φ</sub>[ U |0⟩⟨0| U<sup>†</sup> ]          (12)</div>
+        <p class="p">The entanglement is quantified by the negativity, <span style="background: #BFE3C0">which is non-zero only when the non-local term dominates the local noise terms</span>. We return to this condition in Section 4.</p>
+        <p class="p" style="color: #5E564E">In flat spacetime the switching function controls how much entanglement can be extracted, while the separation of the detectors sets its decay.</p>
+        <svg aria-hidden="true" width="190" height="30" viewBox="0 0 190 30" style="position: absolute; left: 330px; top: 352px"><path d="M4 18 C40 8, 90 26, 130 14 S 175 10, 186 16" fill="none" stroke="#C0392B" stroke-width="2.6" stroke-linecap="round"/></svg>
+      </div>
+      <div style="position: absolute; left: 20px; bottom: 20px; height: 36px; padding: 0 14px; border-radius: 18px; background: #2B2622; color: #FFFDF8; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500">← Back to page 2</div>
+      <div style="position: absolute; left: 50%; top: 178px; transform: translateX(-50%); margin-left: 60px; display: flex; gap: 4px; padding: 6px; background: #2B2622; border-radius: 10px">
+        <span class="dot" style="background: #F6E27A; width: 18px; height: 18px"></span><span class="dot" style="background: #BFE3C0; width: 18px; height: 18px"></span><span class="dot" style="background: #F4C2C2; width: 18px; height: 18px"></span>
+        <span style="color: #FFFDF8; font-size: 12px; padding: 0 6px; line-height: 18px">Comment · Copy · LaTeX · Search</span>
+      </div>
+    </div>
+    <div style="width: 300px; border-left: 1px solid #DDD5C8; padding: 16px 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden">
+      <div style="display: flex; align-items: center; justify-content: space-between"><div class="meta">Side notes</div><div style="font-size: 12px; color: #6E655C">Type · Write</div></div>
+      <div class="card">
+        <div class="meta" style="color: #9C4A2F">p. 4 · Eq. (12)</div>
+        <div style="font-size: 13px; line-height: 1.5; color: #2B2622">Check whether the trace over φ assumes the vacuum stays Gaussian here.</div>
+        <div style="font: italic 15px 'Source Serif 4', serif; color: #2B2622">𝒩 = max(0, |X| − √(P<sub>A</sub>P<sub>B</sub>))</div>
+      </div>
+      <div class="card">
+        <div class="meta" style="color: #3F7A4A">p. 4 · Result</div>
+        <div style="font-size: 13px; line-height: 1.5; color: #2B2622">Condition for harvesting: non-local term beats local noise.</div>
+      </div>
+      <div class="card">
+        <div class="meta">p. 3 · Handwritten</div>
+        <svg role="img" aria-label="Handwritten note" width="250" height="54" viewBox="0 0 250 54"><path d="M6 30 c10-18 18 10 26-6 s14-14 20 4 c6 14 14-16 24-4 s12 12 22-2 m14 6 c8-12 16 4 24-4 s10-6 18 2 M10 46 c30-4 70 2 110-2" fill="none" stroke="#2B2622" stroke-width="2" stroke-linecap="round"/></svg>
+      </div>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+        <div style="font-size: 12px; padding: 4px 8px; border-radius: 6px; background: #F6E27A; color: #2B2622">Definition</div>
+        <div style="font-size: 12px; padding: 4px 8px; border-radius: 6px; background: #BFE3C0; color: #2B2622">Result</div>
+        <div style="font-size: 12px; padding: 4px 8px; border-radius: 6px; background: #F4C2C2; color: #2B2622">Doubt</div>
+        <div style="font-size: 12px; padding: 4px 8px; border-radius: 6px; background: #C8D8F4; color: #2B2622">Follow up</div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
