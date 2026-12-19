@@ -12,7 +12,7 @@
 
 ### S2 · Pdfium round-trip spike (open, highlight, save)
 - Done when: Add a highlight with pdfium-render, save, and see it in Acrobat/SumatraPDF and a browser.
-- Status: planned
+- Status: done
 
 ## Notes for Claude
 

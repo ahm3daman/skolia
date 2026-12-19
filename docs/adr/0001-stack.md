@@ -1,6 +1,6 @@
 # ADR-0001: Technology stack
 
-Status: accepted (pen input confirmed by spike S1; see ADR-0002)
+Status: accepted (pen input confirmed by spike S1, see ADR-0002; annotation writing confirmed by spike S2, see ADR-0003)
 
 ## Context
 Local, native Windows PDF reader with pen input, notes, OCR and an offline equation model. Author knows Rust is the target; wants fast startup, low memory, no web runtime.

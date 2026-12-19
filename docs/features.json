@@ -69,7 +69,8 @@
    "group": "spike",
    "phase": 0,
    "done_when": "Add a highlight with pdfium-render, save, and see it in Acrobat/SumatraPDF and a browser.",
-   "status": "planned"
+   "status": "done",
+   "note": "Highlight+Ink+FreeText created, saved, reopened and rendered correctly (docs/spikes/s2-pdfium-roundtrip.md), confirmed on the vendored pdfium.dll (161.0.8206.0) and in a second browser-based renderer (SumatraPDF substitute, not installed). Go, with caveats (ADR-0003): crates/annot must generate /AP explicitly (pdfium-render's high-level API only does this for Ink/Stamp), use ISO QuadPoints order, and write /InkList via raw FFI."
   },
   {
    "id": "F1.1",

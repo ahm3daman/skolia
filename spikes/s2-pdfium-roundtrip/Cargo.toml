@@ -1,0 +1,8 @@
+[package]
+name = "s2-pdfium-roundtrip"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+pdfium-render = "0.9.7"
