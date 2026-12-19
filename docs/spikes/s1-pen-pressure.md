@@ -241,9 +241,17 @@ two side buttons), a plain mouse, and a trackpad (separately). 43,320 rows lande
    every coalesced sample. A real ink implementation should read the full history
    (`GetPointerPenInfoHistory`), not just the latest sample, to avoid losing fine-grained pressure
    data between UI frames.
-7. **Latency: well within budget.** Computed from `latency.csv`'s `wm_pointer` rows (7,366
-   samples): **p50 ≈ 3.3 ms, p95 ≈ 6.7 ms**, max ≈ 9 ms. Comfortably under the 16 ms budget in
-   `.claude/rules/ink-and-pen.md`.
+7. **Latency: a lower bound, not the full pipeline, and that lower bound is well under budget.**
+   Computed from `latency.csv`'s `wm_pointer` rows (7,366 samples): **p50 ≈ 3.3 ms, p95 ≈ 6.7 ms**,
+   max ≈ 9 ms, measured from `Instant::now()` at the top of the subclass proc to the end of that
+   frame's `update()` call. This excludes digitizer-to-message-queue time, egui's own
+   tessellation, and the wgpu submit/present and display scan-out that happen after `update()`
+   returns — stages this spike's instrumentation does not reach. So "p95 ≈ 6.7 ms" is a floor on
+   real event-to-pixels latency, not the whole of it; the true number is this plus whatever those
+   later stages cost. Treat it as a strong signal (there is at least 9+ ms of headroom to the 16 ms
+   budget in `.claude/rules/ink-and-pen.md` before the parts this spike didn't measure), not as
+   proof the full pipeline meets the budget — `crates/ink`/`crates/app` should re-measure
+   end-to-end (event to presented frame) once a real render pipeline exists.
 8. **Mouse: works, no pressure, no crash.** 627 samples, `in_contact` tracks the left button held
    down, `pressure`/`tilt` columns blank throughout (as coded — `width_from_pressure(None)`).
 9. **Trackpad: tested separately, but indistinguishable from mouse in the data** — no distinct
@@ -266,10 +274,12 @@ two side buttons), a plain mouse, and a trackpad (separately). 43,320 rows lande
 ## Recommendation: go, with two scoped caveats
 
 **Go** — proceed with `egui`/`eframe` + the `windows` crate's `WM_POINTER`/`GetPointerPenInfo` path
-for Phase 3 (`crates/ink`). Pressure fidelity and latency (p50 3.3 ms / p95 6.7 ms, well under the
-16 ms budget) are proven on the real target hardware, hover-gating works, and mouse/trackpad
-fall back with zero extra code (trackpad *is* mouse input here). Nothing here overturns ADR-0001's
-stack choice.
+for Phase 3 (`crates/ink`). Pressure fidelity is proven on the real target hardware, hover-gating
+works, and mouse/trackpad fall back with zero extra code (trackpad *is* mouse input here). The
+measured partial latency (p50 3.3 ms / p95 6.7 ms, against a 16 ms budget — see finding 7 above
+for exactly what this does and doesn't cover) leaves enough headroom that the full pipeline is
+likely to fit, but that full-pipeline number still needs measuring once rendering is real. Nothing
+here overturns ADR-0001's stack choice.
 
 Two things don't fully meet phase-0's literal "barrel button detected" criterion, and need a
 product decision before `crates/ink` is built, not a toolkit change:

@@ -22,8 +22,8 @@ naive high-level API:
 1. Generate `/AP` appearance streams explicitly at write time for every annotation type (the
    high-level `objects_mut()` only works for Ink/Stamp; Highlight/FreeText/Underline/StrikeOut/
    Squiggly/Square/Text/Popup need a raw-FFI-built Form XObject, not Pdfium's undocumented lazy
-   generation, which never fires for FreeText until a save and is unverified across Pdfium
-   versions).
+   generation, which only triggers on a full page render (a plain load+save does nothing) and is
+   unverified across Pdfium versions).
 2. Use the ISO 32000-1 Table 179 `QuadPoints` order (top-left, top-right, bottom-left,
    bottom-right) for Highlight/Underline/StrikeOut/Squiggly — not the order `pdfium-render`'s own
    doc comment describes, which produces a degenerate, invisible appearance in Pdfium itself.

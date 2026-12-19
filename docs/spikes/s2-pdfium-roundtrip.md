@@ -62,14 +62,20 @@ cargo run
 Uses `PDFIUM_DLL_PATH` if set, otherwise defaults to the absolute path given for this task
 (`C:\Users\Ahmed Aman\Downloads\claude code\Skolia\vendor\pdfium\bin\pdfium.dll`), since
 `vendor/` is gitignored and won't exist in a different checkout. Writes
-`output/annotated.pdf` and `output/resaved.pdf` (both gitignored).
+`output/annotated.pdf`, `output/resaved.pdf`, `output/resaved_no_render.pdf` and
+`output/resaved_iterate_no_render.pdf` (all gitignored).
 
 ## What worked
 
 `cargo build` compiled clean on the first attempt — 0 errors, 0 warnings, no fixes needed — after
 reading the crate source for every API signature used above (the later additions below needed
 one small, expected fix: see "QuadPoints order" below). `cargo run` output (current code, with
-the corrected QuadPoints order):
+the corrected QuadPoints order, the RGBA pixel-format fix, the wider FreeText scan, and a
+three-way isolated resave check — see the two sections below "What the raw bytes show" for why
+each of those four changed after review, twice in the pixel-format and /AP-trigger cases: the
+first review pass caught the original mistake, and checking that first fix against
+`pdfium-render`'s own source rather than against output that merely "looked right" caught a second
+one):
 
 ```
 Wrote output\annotated.pdf
@@ -79,13 +85,16 @@ annotation count on page 0: 3
   [1] type=Ink bounds=Ok(PdfRect { bottom: 500.0, left: 72.0, top: 600.0, right: 220.0 }) contents=None
   [2] type=FreeText bounds=Ok(PdfRect { bottom: 400.0, left: 72.0, top: 440.0, right: 250.0 }) contents=Some("Spike note: S2")
 
-rendered-pixel sample (B,G,R,A), page @ 2x:
+bitmap.format() reports: Ok(BGRA)
+as_raw_bytes() vs as_rgba_bytes() at the ink vertex, identical because FPDF_REVERSE_BYTE_ORDER is on by default: (0, 0, 255, 255) vs (0, 0, 255, 255)
+
+rendered-pixel sample (R,G,B,A), page @ 2x:
   inside highlight rect (150,710): (255, 255, 127, 255)
   on the ink stroke vertex (120,560): (0, 0, 255, 255)
-  inside freetext rect (150,420): (255, 255, 255, 255)
+  freetext rect (72-250,400-440) has any non-background pixel: true
   page background (10,10): (255, 255, 255, 255)
 
-/AP occurrences in annotated.pdf: 1, in resaved.pdf: 3
+/AP occurrences -- annotated.pdf: 1, resaved_no_render.pdf (load+save): 1, resaved_iterate_no_render.pdf (load+iterate+save, no render): 1, resaved.pdf (load+iterate+render+save): 3
 ```
 
 All three annotation types were created, saved, and read back with the right subtype, bounds and
@@ -130,20 +139,37 @@ redundant leading `m` plus three `l`s, `S` to stroke). The Highlight has `/QuadP
 (color) and `/CA` (opacity) set but no `/AP`. The FreeText annotation has no `/AP`, no `/DA`
 (default appearance string), and no font resource — nothing but `/Contents` and `/Rect`.
 
-## The central finding: Pdfium generates missing `/AP`s itself, lazily — and the Highlight one was silently broken until the QuadPoints order was fixed
+## The central finding: rendering, not saving, triggers Pdfium's lazy `/AP` generation — and the Highlight one was silently broken until the QuadPoints order was fixed
 
 This is the one finding in this spike that overturns the first draft's conclusion, so it's
-written up in full rather than summarized.
+written up in full rather than summarized. **The first pass of this section mis-attributed the
+cause, and review caught it; the first fix was still incomplete, and a second review pass caught
+that too.**
 
-**Pdfium's own save path fills in missing appearance streams.** Loading `annotated.pdf` and
-immediately saving it again — `reopened.save_to_file("output/resaved.pdf")`, with *no* code
-touching any annotation in between — changes the file: `/AP` count goes from 1 to 3. Every
-annotation dictionary in `resaved.pdf` now has `/AP`, and each generated one carries a private,
-non-standard marker key Pdfium writes itself: `/PDFIUM_HasGeneratedAP true`. So Pdfium does have
-an internal default-appearance generator (this matches Pdfium's own `CPDF_GenerateAP` C++ class,
-referenced by that key's name) — it's just not exposed by `pdfium-render`, and it only runs as a
-side effect of loading+saving (and, per the pixel test below, of rendering), never at the moment
-`create_highlight_annotation()`/`create_free_text_annotation()` is called.
+**Corrected finding: `page.render()` triggers Pdfium's internal `/AP` generator; neither loading,
+saving, nor reading an annotation's properties does.** The original version of this spike called
+`page.render()` (for the pixel-sample check) *after* iterating and printing the document's
+annotations, and *then* resaved that same, already-rendered document — so a `/AP` count rising
+from 1 to 3 across that resave couldn't tell you whether the render or the earlier annotation
+access caused it, let alone rule out the save itself. Fixed with three isolated files, each from
+its own fresh `load_pdf_from_file`, that each add exactly one more step than the last:
+
+```
+/AP occurrences -- annotated.pdf: 1, resaved_no_render.pdf (load+save): 1,
+resaved_iterate_no_render.pdf (load+iterate+save, no render): 1,
+resaved.pdf (load+iterate+render+save): 3
+```
+
+A plain load+save does nothing (stays at 1). Adding the annotation-iteration loop (reading each
+annotation's type, bounds and contents, same as step 4 above) still does nothing (stays at 1).
+Only adding a `page.render()` call before the save produces the jump to 3. So **rendering is the
+trigger; loading, saving, and reading annotation properties are not** — Pdfium's internal
+default-appearance generator (this matches Pdfium's own `CPDF_GenerateAP` C++ class, confirmed by
+the non-standard `/PDFIUM_HasGeneratedAP true` marker key it writes onto each one it generates)
+runs as a side effect of **rendering the page**, and that in-memory generation is what a
+subsequent `save()` then persists to disk — not something `save()` does on its own. This is not
+exposed by `pdfium-render`, and never runs at the moment `create_highlight_annotation()`/
+`create_free_text_annotation()` is called.
 
 **The first version of this QuadPoints call used the order `pdfium-render`'s own doc comment on
 `PdfQuadPoints::new_from_values` describes** (counter-clockwise: bottom-left, bottom-right,
@@ -160,30 +186,85 @@ clockwise ordering, it's two same-side pairs) fixed it completely. With that ord
   `72 720 m 300 720 l 300 700 l 72 700 l h f` — a correct rectangle, filled yellow at `.502`
   opacity with a `Multiply` blend mode.
 - Rendering the page (`page.render()`, *before* any resave) at `(150, 710)` — a point inside the
-  highlight rect — now samples `(255, 255, 127, 255)` in BGRA, i.e. a yellow tint over white,
-  instead of pure white. Pdfium's in-memory renderer generates and uses the correct appearance
-  immediately, without ever having been asked to or having written anything back to the loaded
-  `PdfDocument` that this spike's code could see directly.
+  highlight rect — now samples `(255, 255, 127, 255)` **in RGBA** (corrected from an earlier,
+  mislabeled "(B,G,R,A)" — see "Pixel format correction" below), i.e. a yellow tint over white,
+  instead of pure white. Pdfium's in-memory renderer generates the correct appearance immediately
+  and *does* write it back into the loaded `PdfDocument` — confirmed by the three-arm `/AP` count
+  below, where only the render-then-save arm persists it to disk — but `pdfium-render` gives this
+  spike's code no API to see that write happen directly; only its effect on a later save is
+  observable.
 
 This means the ordering convention documented in `pdfium-render`'s own source
 (`quad_points.rs:16-26`) does not match what Pdfium's C++ generator expects for a correctly
 rendered Highlight, at least with the `pdfium_8179` feature that `cargo add pdfium-render`
 enabled by default here (confirmed directly from its own output: `+ pdfium_8179` was listed among
-the enabled default features when the dependency was added — see "Pending" below for cross-checking
-this against the actual `vendor/pdfium/bin/pdfium.dll` build the rest of the project uses).
+the enabled default features when the dependency was added — see "Independent verification"
+above for cross-checking this against the actual `vendor/pdfium/bin/pdfium.dll` build the rest
+of the project uses).
 **Any code in
 `crates/annot` that writes Highlight (or Underline/StrikeOut/Squiggly, which share the same
 `QuadPoints` mechanism) must use the ISO-spec order, not the order in this crate's own doc
 comment, or the annotation will silently fail to render correctly in Pdfium itself** — independent
 of whatever a second reader like Acrobat does with the same bytes.
 
-**FreeText did not get a generated appearance at render time** — the pixel sample inside its rect
-stayed pure white in both runs — but **did** get one on resave: `resaved.pdf`'s object 8 gained
-`/AP<</N 12 0 R>>` and `/PDFIUM_HasGeneratedAP true`, and object 12 decompresses to a real content
-stream that draws a white-filled rect background and the actual text (`/Helv 12 Tf (Spike note:
-S2) Tj`) using an auto-added `/Helv` font resource. So the generator exists for FreeText too, but
-is on a different trigger than Highlight's (save-time only, not render-time, in this crate's call
-path) — worth confirming with pdfium's own source/changelog rather than inferring further here.
+**FreeText also gets a render-time generated appearance — the first version of this test missed
+it by sampling a single point.** A single pixel sample inside the FreeText rect (`(150, 420)`)
+stayed pure white, which the first pass read as "no render-time generation for FreeText, save-time
+only." Review correctly flagged that one point is uninformative — it can land on blank space
+between glyphs regardless of whether anything rendered. Scanning a grid across the whole rect
+instead (step 2px, both axes) finds **at least one non-background pixel at render time, before any
+resave**: `freetext rect (72-250,400-440) has any non-background pixel: true`. So Highlight and
+FreeText both get a render-time-generated appearance; the earlier claim of a timing difference
+between them was an artifact of under-sampling, not a real behavioral difference. (`resaved.pdf`'s
+object 8 does still gain `/AP<</N 12 0 R>>` and `/PDFIUM_HasGeneratedAP true` on disk, with a
+content stream that draws a white-filled rect background and the actual text (`/Helv 12 Tf
+(Spike note: S2) Tj`) using an auto-added `/Helv` font resource — that part of the original
+finding was correct, just the "only on save" framing wasn't.)
+
+## Pixel format correction: two passes, because the first fix was right by coincidence
+
+The first version of this spike read `bitmap.as_raw_bytes()` and labeled the four-byte tuples
+`(B,G,R,A)`. Review pointed out the labeled values don't make sense as BGRA: a fully-opaque
+pure-blue ink stroke (`PdfColor::BLUE`) sampled as `(0, 0, 255, 255)` — read as BGRA that's
+B=0,G=0,R=255, i.e. pure **red**, not blue.
+
+The first fix (switching to `pdfium-render`'s `as_rgba_bytes()` instead of `as_raw_bytes()`, on
+the reasoning "the bitmap's declared format is BGRA, and `as_rgba_bytes()` is the crate's own
+channel-normalizing accessor") produced the right-looking numbers, but checking it against the
+crate's actual source rather than against output that merely looked plausible turned up a second,
+more interesting bug in the reasoning: `as_raw_bytes()` and `as_rgba_bytes()` print **byte-for-byte
+identical** output at the same pixel (confirmed directly: `(0, 0, 255, 255) vs (0, 0, 255, 255)`
+at the ink vertex). If `as_rgba_bytes()` were genuinely converting a BGRA buffer, those two calls
+could not agree.
+
+**The real mechanism**: `page.render()` builds its `PdfRenderConfig` via `PdfRenderConfig::new()`,
+whose *default* sets `FPDF_REVERSE_BYTE_ORDER` (`pdfium-render`'s own `render_config.rs:112-116` —
+added upstream specifically so `image::DynamicImage` conversion comes out right). With that flag
+on, Pdfium's C++ renderer itself writes already-RGBA-ordered bytes into the buffer during
+rendering — `bitmap.format()` still correctly reports the buffer's nominal/declared pixel format
+(`Ok(BGRA)`), because that's separate, stride-level metadata the render flag doesn't change; only
+the *content* Pdfium actually writes is affected. `pdfium-render`'s `as_rgba_bytes()`
+(`bitmap.rs:294-323`) checks an internal `was_byte_order_reversed_during_rendering` flag and, when
+it's set, correctly returns the bytes unchanged rather than re-swapping already-correct data — so
+on this exact call path (`page.render()`'s default config), `as_raw_bytes()` happens to give
+already-correct RGBA too, purely because of that default flag, not because BGRA and RGBA are
+somehow the same thing.
+
+That distinction matters even though both calls happen to agree here: `as_raw_bytes()`'s actual
+channel order depends on which render config flags produced the bitmap (reversed here only
+because `page.render()`'s *default* config happens to set it — a caller using
+`render_with_config()` with that flag turned off would get real BGRA from `as_raw_bytes()`, with
+no change in what `bitmap.format()` reports). `as_rgba_bytes()` is correct regardless of which
+path produced the bitmap, so that's what every sample in this doc now uses, and it's what
+`crates/engine` should use too when it needs pixel data (Phase 1) — never `as_raw_bytes()` with an
+assumed channel order, and never treat `bitmap.format()` as answering what the raw bytes actually
+contain after rendering.
+
+With `as_rgba_bytes()`, the ink stroke reads `(0, 0, 255, 255)` **as RGBA** (R=0, G=0, B=255 — pure
+blue, matching `PdfColor::BLUE`), and the highlight reads `(255, 255, 127, 255)` as RGBA (pale
+yellow over white, matching `PdfColor::YELLOW` at ~50% opacity). The sampled values themselves
+were never wrong in either pass; what was wrong, twice, was the explanation of why they're
+trustworthy.
 
 ## Why the crate's own high-level API can't create any of this directly
 
@@ -289,10 +370,13 @@ This also resolves the three open items from the first pass:
   (`vendor/pdfium/VERSION`) — at or above the `pdfium_8179` feature set `pdfium-render` 0.9.7
   enabled by default, so the API surface used here matches what the rest of the project will
   actually ship against. Not "whatever was installed" — the real vendored DLL.
+- The FreeText-render-vs-save AP-generation-timing question is now resolved (see "The central
+  finding" above, "FreeText also gets a render-time generated appearance"): both Highlight and
+  FreeText generate on render; the earlier "save-time only" claim for FreeText was an artifact of
+  sampling a single pixel that happened to miss the glyph ink.
 - `/InkList`'s real-world consequence (does a real editor refuse to reshape a stroke without it)
-  and the FreeText-render-vs-save AP-generation-timing question remain open; neither blocks the
-  go/change-plan/stop call below, and both are narrow enough to revisit if they matter once
-  `crates/ink`/`crates/annot` are being built.
+  remains open; it doesn't block the go/change-plan/stop call below, and is narrow enough to
+  revisit if it matters once `crates/ink`/`crates/annot` are being built.
 
 ## What surprised me
 
@@ -306,11 +390,13 @@ This also resolves the three open items from the first pass:
   `create_free_text_annotation`) signals this — both read exactly like `create_ink_annotation`.
 - The far bigger surprise, found only because the advisor pushed for an actual render/resave
   measurement instead of stopping at "no `/AP` in the file": **Pdfium quietly generates missing
-  appearance streams itself**, as a side effect of rendering and of loading+saving, marking what
-  it generated with its own private `/PDFIUM_HasGeneratedAP` key. The first version of this spike
+  appearance streams itself**, as a side effect of rendering the page (confirmed, after review
+  caught the first version's confound, to be rendering specifically — not loading, saving, or
+  reading annotation properties), marking what it generated with its own private
+  `/PDFIUM_HasGeneratedAP` key. The first version of this spike
   nearly reported "Highlight and FreeText never get an appearance, full stop" — true of the file
-  `pdfium-render` initially writes, false of what actually happens the moment anything touches
-  that file with Pdfium again.
+  `pdfium-render` initially writes, false of what actually happens the moment Pdfium renders that
+  page again.
 - And inside that: the QuadPoints ordering `pdfium-render`'s own source documents does not match
   what Pdfium's generator needs to produce a non-degenerate Highlight appearance. Getting this
   wrong doesn't error, doesn't warn, and doesn't fail any check this spike had before the pixel
@@ -333,8 +419,11 @@ concrete and solvable, not toolkit blockers:
 
 - **Generate `/AP` explicitly at write time for every annotation type**, not just rely on
   `pdfium-render`'s `objects_mut()` (which only exists for Ink/Stamp) or on Pdfium's undocumented
-  lazy generation (confirmed real, but untested across Pdfium versions, and it never fires for
-  FreeText until a save — see above). Likely path: use `pdfium-render`'s low-level raw FFI bindings
+  lazy generation. That generation is confirmed to need a full page **render** to trigger (a plain
+  load+save does nothing — see "The central finding" above), which rules out "load and resave" as
+  a practical workaround even if it were otherwise acceptable to depend on undocumented behavior:
+  it would mean paying for a full render pass just to force an appearance stream into existence.
+  Likely path: use `pdfium-render`'s low-level raw FFI bindings
   (`FPDFAnnot_SetAP` or by constructing the Form XObject content stream directly and attaching it),
   since the high-level API has no public way to do this for Highlight/FreeText/Underline/
   StrikeOut/Squiggly/Square/Text/Popup. This also means `crates/annot`'s round-trip tests (required

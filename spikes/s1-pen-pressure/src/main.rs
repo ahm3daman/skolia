@@ -343,7 +343,7 @@ impl eframe::App for App {
                     pos, phase, force, ..
                 } = ev
                 {
-                    let pressure = force.map(|f| f as f32);
+                    let pressure = *force;
                     match phase {
                         egui::TouchPhase::Start => {
                             self.other_strokes.push(Stroke { points: Vec::new() });
@@ -416,29 +416,27 @@ impl eframe::App for App {
                         );
                         pending_latency.push((frame_start, "egui_mouse"));
                     }
-                    egui::Event::PointerMoved(pos) => {
-                        if self.mouse_drawing {
-                            if let Some(stroke) = self.other_strokes.last_mut() {
-                                stroke.points.push((*pos, width_from_pressure(None)));
-                            }
-                            let t_ms = self.elapsed_ms();
-                            self.log_sample(
-                                t_ms,
-                                "mouse",
-                                None,
-                                None,
-                                None,
-                                false,
-                                pos.x * ppp,
-                                pos.y * ppp,
-                                "egui",
-                                true,
-                                0,
-                                0,
-                                0,
-                            );
-                            pending_latency.push((frame_start, "egui_mouse"));
+                    egui::Event::PointerMoved(pos) if self.mouse_drawing => {
+                        if let Some(stroke) = self.other_strokes.last_mut() {
+                            stroke.points.push((*pos, width_from_pressure(None)));
                         }
+                        let t_ms = self.elapsed_ms();
+                        self.log_sample(
+                            t_ms,
+                            "mouse",
+                            None,
+                            None,
+                            None,
+                            false,
+                            pos.x * ppp,
+                            pos.y * ppp,
+                            "egui",
+                            true,
+                            0,
+                            0,
+                            0,
+                        );
+                        pending_latency.push((frame_start, "egui_mouse"));
                     }
                     _ => {}
                 }

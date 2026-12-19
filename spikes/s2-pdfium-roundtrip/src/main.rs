@@ -125,42 +125,106 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (page_height_pts * SCALE) as i32,
         None,
     )?;
-    let bytes = bitmap.as_raw_bytes(); // BGRA, 4 bytes/pixel, no row padding (PdfBitmap::empty)
+    // Review caught a mislabel here, and a second, wrong explanation when the first fix was
+    // checked against pdfium-render's own source rather than just against colors that "looked
+    // right": `page.render()` builds its `PdfRenderConfig` with `PdfRenderConfig::new()`, whose
+    // *default* sets `FPDF_REVERSE_BYTE_ORDER` (`render_config.rs:112-116`, added upstream so
+    // `image::DynamicImage` conversion works -- see the comment there). With that flag on,
+    // Pdfium's own renderer writes already-RGBA-ordered bytes into the buffer, even though the
+    // buffer's *declared* pixel format (what `bitmap.format()` reports, i.e. `FPDFBitmap_GetFormat`)
+    // is still nominally BGRA -- the two are unrelated: one is the buffer's stride/layout
+    // metadata, the other is what Pdfium actually wrote into it, and only the render flag decides
+    // the second one. `as_rgba_bytes()` (`bitmap.rs:294-323`) checks `was_byte_order_reversed_
+    // during_rendering` and, when it's set, returns the already-RGBA bytes unchanged -- so on
+    // this call path `as_raw_bytes()` and `as_rgba_bytes()` give byte-identical output (confirmed
+    // directly below). Printed anyway, because relying on that coincidence would be wrong: call
+    // `as_rgba_bytes()`, never `as_raw_bytes()`, so the result is correct regardless of which
+    // render path or render-config flags produced the bitmap.
+    println!("\nbitmap.format() reports: {:?}", bitmap.format());
     let width = bitmap.width() as usize;
-    let sample_bgra = |pdf_x: f32, pdf_y: f32| -> (u8, u8, u8, u8) {
+    let sample = |buf: &[u8], pdf_x: f32, pdf_y: f32| -> (u8, u8, u8, u8) {
         let px = (pdf_x * SCALE) as usize;
         let py = ((page_height_pts - pdf_y) * SCALE) as usize; // PDF y is bottom-up, bitmap is top-down
         let idx = (py * width + px) * 4;
-        (bytes[idx], bytes[idx + 1], bytes[idx + 2], bytes[idx + 3])
+        (buf[idx], buf[idx + 1], buf[idx + 2], buf[idx + 3])
     };
-    println!("\nrendered-pixel sample (B,G,R,A), page @ {SCALE}x:");
+    let raw = bitmap.as_raw_bytes();
+    let bytes = bitmap.as_rgba_bytes(); // normalized RGBA, 4 bytes/pixel
+    println!(
+        "as_raw_bytes() vs as_rgba_bytes() at the ink vertex, identical because \
+FPDF_REVERSE_BYTE_ORDER is on by default: {:?} vs {:?}",
+        sample(&raw, 120.0, 560.0),
+        sample(&bytes, 120.0, 560.0)
+    );
+    let sample_rgba = |pdf_x: f32, pdf_y: f32| sample(&bytes, pdf_x, pdf_y);
+    let bg = sample_rgba(10.0, 10.0);
+    println!("\nrendered-pixel sample (R,G,B,A), page @ {SCALE}x:");
     println!(
         "  inside highlight rect (150,710): {:?}",
-        sample_bgra(150.0, 710.0)
+        sample_rgba(150.0, 710.0)
     );
     println!(
         "  on the ink stroke vertex (120,560): {:?}",
-        sample_bgra(120.0, 560.0)
+        sample_rgba(120.0, 560.0)
     );
-    println!(
-        "  inside freetext rect (150,420): {:?}",
-        sample_bgra(150.0, 420.0)
-    );
-    println!("  page background (10,10): {:?}", sample_bgra(10.0, 10.0));
+    // A single point inside the FreeText rect is uninformative (it may land on
+    // background between glyphs either way). Scan a strip across the rect instead and report
+    // whether *any* pixel differs from the page background -- that's the only question this
+    // sample can actually answer (review flagged the single-point version as misleading).
+    let freetext_any_ink = (80..240).step_by(2).any(|x| {
+        (402..438)
+            .step_by(2)
+            .any(|y| sample_rgba(x as f32, y as f32) != bg)
+    });
+    println!("  freetext rect (72-250,400-440) has any non-background pixel: {freetext_any_ink}");
+    println!("  page background (10,10): {bg:?}");
 
-    // --- 6. Does loading + re-saving (not touching the annotations at all) cause Pdfium to
-    // generate /AP streams for Highlight/FreeText as a side effect?
-    let resaved_path = out_dir.join("resaved.pdf");
-    reopened.save_to_file(&resaved_path)?;
-    let ap_before = std::fs::read(&out_path)?
-        .windows(3)
-        .filter(|w| w == b"/AP")
-        .count();
-    let ap_after = std::fs::read(&resaved_path)?
-        .windows(3)
-        .filter(|w| w == b"/AP")
-        .count();
-    println!("\n/AP occurrences in annotated.pdf: {ap_before}, in resaved.pdf: {ap_after}");
+    // --- 6. Isolate what actually triggers Pdfium's lazy /AP generation. The arm that renders
+    // (`reopened`, used for the pixel samples above) also iterated/printed its annotations
+    // first (step 4) -- so a bare render+save test alone can't tell render and iteration apart.
+    // Review flagged exactly that. Three arms, each starting from its own fresh `load_pdf_from_file`,
+    // isolate each candidate cause on its own:
+    let count_ap = |path: &std::path::Path| -> std::io::Result<usize> {
+        Ok(std::fs::read(path)?
+            .windows(3)
+            .filter(|w| w == b"/AP")
+            .count())
+    };
+
+    // 6a. Load, save immediately: no iteration, no render.
+    let fresh_a = pdfium.load_pdf_from_file(&out_path, None)?;
+    let path_a = out_dir.join("resaved_no_render.pdf");
+    fresh_a.save_to_file(&path_a)?;
+
+    // 6b. Load, iterate/print annotations (same as step 4), save: iteration, but no render.
+    // Keeps `page_b` open and calls the same three accessors as step 4, so this arm differs
+    // from 6c below by exactly one thing: whether `page.render()` was called.
+    let fresh_b = pdfium.load_pdf_from_file(&out_path, None)?;
+    let page_b = fresh_b.pages().get(0)?;
+    for i in 0..page_b.annotations().len() {
+        let annotation = page_b.annotations().get(i)?;
+        let _ = (
+            annotation.annotation_type(),
+            annotation.bounds(),
+            annotation.contents(),
+        );
+    }
+    let path_b = out_dir.join("resaved_iterate_no_render.pdf");
+    fresh_b.save_to_file(&path_b)?;
+
+    // 6c. The `reopened` document used for the pixel samples above: iteration + render, then save.
+    let path_c = out_dir.join("resaved.pdf");
+    reopened.save_to_file(&path_c)?;
+
+    let ap_before = count_ap(&out_path)?;
+    let ap_no_render = count_ap(&path_a)?;
+    let ap_iterate_no_render = count_ap(&path_b)?;
+    let ap_after = count_ap(&path_c)?;
+    println!(
+        "\n/AP occurrences -- annotated.pdf: {ap_before}, resaved_no_render.pdf (load+save): \
+{ap_no_render}, resaved_iterate_no_render.pdf (load+iterate+save, no render): \
+{ap_iterate_no_render}, resaved.pdf (load+iterate+render+save): {ap_after}"
+    );
 
     println!(
         "\nLIMITATION: pdfium-render's public API has no way to ask \"does this annotation \

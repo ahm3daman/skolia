@@ -20,9 +20,11 @@ and real-hardware data are in `docs/spikes/s1-pen-pressure.md`.
 ## Decision
 **Go.** Use egui's own pointer/touch path for pressure (proven: full 0–0.999 range, hover-gating
 correct) and the `WM_POINTER`/`GetPointerPenInfo` subclass fallback for anything egui doesn't
-expose. Event-to-paint latency measured on real hardware: p50 ≈ 3.3 ms, p95 ≈ 6.7 ms, well under
-the 16 ms budget in `.claude/rules/ink-and-pen.md`. Mouse and trackpad need no separate code path —
-the trackpad was confirmed to emulate mouse input at the OS level.
+expose. Partial event-to-paint latency (event received to end of `update()`, not the full pipeline
+to presented pixels) measured on real hardware: p50 ≈ 3.3 ms, p95 ≈ 6.7 ms, against a 16 ms budget
+in `.claude/rules/ink-and-pen.md` — enough headroom to expect the full pipeline fits, not proof
+that it does; re-measure end-to-end once rendering is real. Mouse and trackpad need no separate
+code path — the trackpad was confirmed to emulate mouse input at the OS level.
 
 Two scoped product caveats for `crates/ink` (Phase 3), not a change to this stack decision:
 - **Tilt is not usable** on the Huion HS64 under Windows Ink — the driver advertises the
