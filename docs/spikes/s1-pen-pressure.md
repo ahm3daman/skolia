@@ -33,7 +33,9 @@ been read correctly from the crate source. `S1_AUTO_CLOSE_SECS=5 cargo run` laun
 runs the event loop for 5 seconds with no panic, and exits with code 0; `samples.csv`/
 `latency.csv` are created with the correct headers and no data rows (no pointer input occurred,
 as expected for an unattended run with no device). See "Build and smoke-test result" below for
-the full detail; this replaces the "unverified by a compiler" status from the first pass.
+the full detail; this replaces the "unverified by a compiler" status from the first pass. A real
+pen/mouse/trackpad session followed that; see "Real hardware test result" and "Recommendation"
+below for the actual numbers and the go/change-plan/stop call.
 
 ## What egui's own API exposes — and what it does not
 
@@ -128,7 +130,8 @@ Two latency paths, logged separately because they measure different things:
   duration, not a real input latency, and the UI/doc both label it that way. Treat only the
   `wm_pointer` p50/p95 as meaningful.
 
-No numbers are reported here — see "Pending" below.
+Real numbers from the hardware session: `wm_pointer` p50 ≈ 3.3 ms, p95 ≈ 6.7 ms, max ≈ 9 ms — see
+"Real hardware test result" below.
 
 ## Mouse and trackpad fallback
 
@@ -139,7 +142,9 @@ means mouse input never touches the fallback path — it draws exclusively via e
 `PointerButton`/`PointerMoved`, with no pressure/tilt/barrel and no code path that could panic on
 their absence (`Option<f32>`/`None` throughout). A touchpad that emulates `WM_POINTER` with
 `PT_TOUCHPAD`/`PT_TOUCH` would also fall through the pen branch untouched and reach egui as a
-touch (handled, pressure likely `None`). This was not run on real hardware; see "Pending".
+touch. **Confirmed on real hardware**: the trackpad never produced any touch/`PT_TOUCHPAD` rows at
+all — it emulated a plain mouse at the OS level, so it went through the exact same path as the
+physical mouse, with no separate handling needed. See "Real hardware test result" below.
 
 ## Environment blocker — now resolved
 
@@ -182,8 +187,8 @@ The window launched, ran its event loop for 5 seconds with no pointer input, and
 cleanly (exit code `0`, no panic). `samples.csv` and `latency.csv` were created in
 `spikes/s1-pen-pressure/` with the correct headers and zero data rows — exactly what's expected
 when no pointer device touches the window. This is the smoke test described in the task
-("confirm it builds and runs without crashing immediately"); it does not exercise real pointer
-input, which is still the "Pending" work below.
+("confirm it builds and runs without crashing immediately"); the real pointer-input session that
+followed is covered in "Real hardware test result" below.
 
 ## How to run it
 
@@ -205,43 +210,87 @@ ran its event loop, and closed cleanly. It does not exercise real pointer input.
 `samples.csv` and `latency.csv` are written into `spikes/s1-pen-pressure/` (the crate root when
 run via `cargo run`), truncated at the start of each run.
 
-## Pending — needs a human with the Huion HS64
+## Real hardware test result (Huion HS64, session on 2026-12-19)
 
-The build/launch smoke test is done (see above). Everything below still needs real hardware;
-none of it was measured in this session.
+The user ran `cargo run` interactively: drew with the pen (tilting it noticeably and pressing its
+two side buttons), a plain mouse, and a trackpad (separately). 43,320 rows landed in
+`samples.csv`/`latency.csv`. Analysis below is computed directly from that real data, not guessed.
 
-1. **Turn on Windows Ink in the Huion driver first.** If Windows Ink is off, the pen arrives as
-   WinTab or plain mouse input, and *neither* path (egui's `Touch` nor the `WM_POINTER` fallback)
-   will see pressure at all. Confirm this setting before concluding either path "doesn't work".
-2. **Draw with the pen** and watch the blue strokes (wm_pointer path): width should visibly track
-   pressure. Watch the overlay line `last: source=... pressure=... tilt=... barrel=...` — confirm
-   `tilt` becomes `Some((x,y))` rather than staying `None` (the HS64's tilt support is unconfirmed;
-   `penMask` must have the tilt bits set for this to populate at all — if it stays `None`, that's
-   itself a finding about the HS64/driver, not a bug in the spike).
-3. **Test the barrel button**, held while drawing and while just hovering. Check whether it shows
-   up as `barrel=true` in the overlay/CSV (`PEN_FLAG_BARREL`), or whether the Huion driver instead
-   maps it to a synthesized right-click (which would show up as a `mouse`/`PointerButton`
-   `Secondary` event in `samples.csv` instead, not as `barrel=true`). Check the Huion driver's own
-   barrel-button mapping setting if results look wrong.
-4. **Confirm hover doesn't draw a stroke**: move the pen just above the tablet without touching.
-   `samples.csv` should show `in_contact=0` rows with no corresponding mark on screen.
-5. **Check the `history_count` column** in `samples.csv` for pen rows — if it's often `>1`, note
-   it; it means the fallback path here is under-sampling relative to what winit itself reads
-   internally (for pressure only).
-6. **Collect `latency.csv` for a few minutes of normal drawing** and read the overlay's
-   `wm_pointer latency p50=.../p95=...` line (the `egui update()-only` number next to it is not
-   real latency — see above). Report both numbers here once collected.
-7. **Test a plain mouse** (no pen): confirm green strokes draw via the egui path, no pressure
-   logged (blank `pressure` column), no panic.
-8. **Test a trackpad**, if available: confirm it either draws via the egui `Touch` path or is
-   ignored gracefully; note whether Windows ever routes it through `PT_TOUCHPAD`/`PT_TOUCH` at
-   all on this hardware, and whether pressure/force comes through.
-9. Rename or copy `samples.csv`/`latency.csv` out of `spikes/s1-pen-pressure/` before each new
-   `cargo run`, since each run truncates them.
+1. **Windows Ink was on** (data exists at all, so this is implicitly confirmed).
+2. **Pressure: works well.** 7,366 pen samples via `wm_pointer`, split 3,876 `in_contact=1`
+   (actually touching) vs 3,490 `in_contact=0` (hovering) — the hover-gating fix holds on real
+   hardware. Pressure values span the full range, finely graded, from `0` up to `0.999`.
+3. **Barrel button: never detected via `PEN_FLAG_BARREL`** (`barrel_button` is `0` on every one of
+   7,366 rows) — **but the user confirms they did press the pen's two side buttons.** The reason:
+   the Huion driver has those buttons mapped to keyboard shortcuts (Ctrl+Z / Ctrl+Y) in its own
+   tablet-driver software, so it consumes the press itself and never forwards it as pointer data —
+   not as `PEN_FLAG_BARREL`, not even as a synthesized mouse click. `GetPointerPenInfo` is reading
+   the right field correctly; there is simply nothing in it to read, because the driver never lets
+   the press reach the OS pointer API at all under this (default) driver configuration.
+4. **Tilt: the user confirms they did tilt the pen noticeably — and it still reads exactly `0` on
+   every sample**, despite `penMask` reporting the tilt-X/tilt-Y capability bits as present
+   (`pen_mask_raw=13` on 7,351 of 7,366 pen rows — bits for pressure + tiltX + tiltY). This is a
+   real, confirmed hardware/driver limitation, not a spike bug: the HS64/Huion driver advertises
+   tilt support but never actually populates a nonzero value through Windows Ink on this machine.
+5. **Hover vs. touch: confirmed working** — see point 2's `in_contact` split; no stray strokes
+   from hover-only movement (visually confirmed by the user: hover didn't draw).
+6. **`history_count` is frequently >1**: only 1,038 of 7,366 pen rows (14%) have `history_count=1`;
+   the rest range 2–14 (most commonly 4–5). This confirms the predicted under-sampling: this
+   subclass path reads only the latest coalesced `WM_POINTER` sample per message via
+   `GetPointerPenInfo`, while winit's own internal path calls `GetPointerFrameInfoHistory` to read
+   every coalesced sample. A real ink implementation should read the full history
+   (`GetPointerPenInfoHistory`), not just the latest sample, to avoid losing fine-grained pressure
+   data between UI frames.
+7. **Latency: well within budget.** Computed from `latency.csv`'s `wm_pointer` rows (7,366
+   samples): **p50 ≈ 3.3 ms, p95 ≈ 6.7 ms**, max ≈ 9 ms. Comfortably under the 16 ms budget in
+   `.claude/rules/ink-and-pen.md`.
+8. **Mouse: works, no pressure, no crash.** 627 samples, `in_contact` tracks the left button held
+   down, `pressure`/`tilt` columns blank throughout (as coded — `width_from_pressure(None)`).
+9. **Trackpad: tested separately, but indistinguishable from mouse in the data** — no distinct
+   `touch`/`PT_TOUCHPAD` rows appear anywhere in `samples.csv`; the trackpad produced ordinary
+   `WM_MOUSEMOVE`/`WM_LBUTTONDOWN` input, routed through the exact same `mouse`/egui path as the
+   physical mouse. This is a real finding, not a gap in the logging: on this machine, a
+   single-finger drag on the trackpad is emulated as mouse movement at the OS level before it ever
+   reaches the app, so "trackpad fallback" needs no separate code path — it already *is* the mouse
+   path.
+10. **Confirmed by the user, independent of the CSVs: drawing with the pen produced both a blue
+    stroke (the `wm_pointer` fallback path) and a green stroke (the egui path) at once**, which is
+    direct visual, real-hardware confirmation of this doc's main finding above
+    ("What egui's own API exposes") — pen input really does reach egui's own API too, disguised as
+    `Event::Touch`, simultaneously with the `WM_POINTER` fallback. This is expected (both paths log
+    and draw independently, by design, to allow this exact comparison) but the overlay's own label
+    text ("blue = WM_POINTER fallback, or mouse/trackpad (green = egui path)") is misleading — it
+    reads as if green only happens with mouse/trackpad, when a pen produces both. Worth fixing if
+    this spike code is ever reused, not worth a new commit for a throwaway spike.
 
-No go/change-plan/stop recommendation is made here, per the task. Build and launch are now
-verified (see above); the recommendation follows once the real hardware behavior above is
-verified too.
+## Recommendation: go, with two scoped caveats
+
+**Go** — proceed with `egui`/`eframe` + the `windows` crate's `WM_POINTER`/`GetPointerPenInfo` path
+for Phase 3 (`crates/ink`). Pressure fidelity and latency (p50 3.3 ms / p95 6.7 ms, well under the
+16 ms budget) are proven on the real target hardware, hover-gating works, and mouse/trackpad
+fall back with zero extra code (trackpad *is* mouse input here). Nothing here overturns ADR-0001's
+stack choice.
+
+Two things don't fully meet phase-0's literal "barrel button detected" criterion, and need a
+product decision before `crates/ink` is built, not a toolkit change:
+
+- **Tilt is not usable** on this hardware/driver combination — any tilt-based brush behavior
+  (e.g. calligraphy-style angle) should not be built as a planned feature against this device.
+- **The barrel button is not detectable via the OS pointer API** under the Huion driver's default
+  configuration, because the driver intercepts it for its own shortcut mapping before it reaches
+  Windows. Two options, untested: (a) the user remaps the two pen buttons in Huion's own tablet
+  software away from Ctrl+Z/Ctrl+Y to "no action"/"pass through", which might then surface as
+  `PEN_FLAG_BARREL` or a synthesized mouse click — unconfirmed; or (b) the app treats "pen button"
+  as something the user maps to a keyboard shortcut *in the Huion driver itself* (e.g. keep
+  Ctrl+Z/Ctrl+Y mapped, and make sure the app's own undo/redo already listens on those same
+  shortcuts) rather than relying on in-app barrel-button detection at all. Recommend option (b) as
+  the default design assumption, since it needs no driver reconfiguration from the user.
+- Also worth carrying into `crates/ink`: read `GetPointerPenInfoHistory` (full coalesced samples),
+  not just the latest `GetPointerPenInfo` sample per message (finding 6 above), to not lose
+  pressure resolution between frames.
+
+Also worth fixing in a real implementation, not just a spike compromise: the throwaway `Rc<RefCell<Shared>>`
+leaked into the subclass's `dwRefData` (acceptable for a spike, flagged already above).
 
 ## What surprised me
 

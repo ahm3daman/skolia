@@ -60,8 +60,8 @@
    "group": "spike",
    "phase": 0,
    "done_when": "A test window draws strokes whose width follows Huion pressure; latency feels immediate; barrel button detected. Also repeat the test with a plain mouse and a trackpad to confirm the fallback input path works.",
-   "status": "doing",
-   "note": "Code builds and smoke-tests clean (docs/spikes/s1-pen-pressure.md). egui exposes pen pressure only, via Event::Touch; no tilt/barrel/device-type. WM_POINTER fallback (GetPointerPenInfo) built for those. Still needs a human pen/mouse/trackpad session before done."
+   "status": "done",
+   "note": "Real hardware session (docs/spikes/s1-pen-pressure.md): pressure full range 0-0.999, hover-gating correct, wm_pointer latency p50=3.3ms/p95=6.7ms (budget 16ms), mouse/trackpad fall back with no extra code. Barrel button and tilt not detectable on this Huion HS64/driver (driver intercepts barrel for its own shortcuts; tilt never nonzero despite advertised capability) -- go decision with caveats, see ADR-0002."
   },
   {
    "id": "S2",

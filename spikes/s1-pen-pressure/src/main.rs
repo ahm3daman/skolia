@@ -81,8 +81,7 @@ unsafe extern "system" fn subclass_proc(
                 let tilt_x = (mask & PEN_MASK_TILT_X != 0).then_some(info.tiltX);
                 let tilt_y = (mask & PEN_MASK_TILT_Y != 0).then_some(info.tiltY);
                 let barrel = info.penFlags & PEN_FLAG_BARREL != 0;
-                let in_contact =
-                    info.pointerInfo.pointerFlags.0 & POINTER_FLAG_INCONTACT.0 != 0;
+                let in_contact = info.pointerInfo.pointerFlags.0 & POINTER_FLAG_INCONTACT.0 != 0;
 
                 let mut b = shared.borrow_mut();
                 let elapsed_ms = b.start.elapsed().as_secs_f64() * 1000.0;
@@ -243,7 +242,11 @@ impl App {
             barrel as u8,
             in_contact as u8
         );
-        self.last_source = if source == "wm_pointer" { "wm_pointer" } else { "egui" };
+        self.last_source = if source == "wm_pointer" {
+            "wm_pointer"
+        } else {
+            "egui"
+        };
         self.last_pressure = pressure;
         self.last_tilt = match (tilt_x, tilt_y) {
             (Some(a), Some(b)) => Some((a, b)),
@@ -299,7 +302,11 @@ impl eframe::App for App {
                 }
                 self.pen_active = true;
                 let width = width_from_pressure(s.pressure);
-                self.pen_strokes.last_mut().unwrap().points.push((pos, width));
+                self.pen_strokes
+                    .last_mut()
+                    .unwrap()
+                    .points
+                    .push((pos, width));
             }
             if s.up {
                 self.pen_active = false;
@@ -326,11 +333,16 @@ impl eframe::App for App {
         // pen pressure via Event::Touch{force}, because winit forwards WM_POINTER pen
         // frames as synthetic Touch events -- see the doc for exactly what's missing). ---
         let events = ctx.input(|i| i.events.clone());
-        let has_touch = events.iter().any(|e| matches!(e, egui::Event::Touch { .. }));
+        let has_touch = events
+            .iter()
+            .any(|e| matches!(e, egui::Event::Touch { .. }));
 
         if has_touch {
             for ev in &events {
-                if let egui::Event::Touch { pos, phase, force, .. } = ev {
+                if let egui::Event::Touch {
+                    pos, phase, force, ..
+                } = ev
+                {
                     let pressure = force.map(|f| f as f32);
                     match phase {
                         egui::TouchPhase::Start => {
@@ -388,8 +400,19 @@ impl eframe::App for App {
                         }
                         let t_ms = self.elapsed_ms();
                         self.log_sample(
-                            t_ms, "mouse", None, None, None, false, pos.x * ppp, pos.y * ppp,
-                            "egui", self.mouse_drawing, 0, 0, 0,
+                            t_ms,
+                            "mouse",
+                            None,
+                            None,
+                            None,
+                            false,
+                            pos.x * ppp,
+                            pos.y * ppp,
+                            "egui",
+                            self.mouse_drawing,
+                            0,
+                            0,
+                            0,
                         );
                         pending_latency.push((frame_start, "egui_mouse"));
                     }
@@ -400,8 +423,19 @@ impl eframe::App for App {
                             }
                             let t_ms = self.elapsed_ms();
                             self.log_sample(
-                                t_ms, "mouse", None, None, None, false, pos.x * ppp,
-                                pos.y * ppp, "egui", true, 0, 0, 0,
+                                t_ms,
+                                "mouse",
+                                None,
+                                None,
+                                None,
+                                false,
+                                pos.x * ppp,
+                                pos.y * ppp,
+                                "egui",
+                                true,
+                                0,
+                                0,
+                                0,
                             );
                             pending_latency.push((frame_start, "egui_mouse"));
                         }
