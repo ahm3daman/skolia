@@ -78,7 +78,8 @@
    "group": "read",
    "phase": 1,
    "done_when": "Cargo workspace with crates from ARCHITECTURE.md; `cargo run -p app -- file.pdf` opens a window; CI-style check script passes.",
-   "status": "planned"
+   "status": "done",
+   "note": "All 8 crates from ARCHITECTURE.md in the workspace (engine wired for F1.1; keymap has a minimal action table; notes, theme, annot, ink, tools are empty stubs until their own phase/task — notes' real logic arrives with F1.7). `cargo run -p app -- spikes/s2-pdfium-roundtrip/output/annotated.pdf` opens a window titled Skolia showing the file path and page count read through the engine thread, confirmed by screenshot. `scripts/check.ps1` (fmt --check, clippy -D warnings, cargo test --workspace) passes clean. rust-reviewer pass: no blockers; caught that notes had been built out ahead of F1.7, fixed by reverting it to a stub."
   },
   {
    "id": "F1.2",

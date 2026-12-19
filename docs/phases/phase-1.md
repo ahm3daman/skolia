@@ -8,7 +8,7 @@
 
 ### F1.1 · Workspace and app shell
 - Done when: Cargo workspace with crates from ARCHITECTURE.md; `cargo run -p app -- file.pdf` opens a window; CI-style check script passes.
-- Status: planned
+- Status: done
 
 ### F1.2 · Fast page rendering (visible pages only, cache)
 - Done when: Only visible pages render; tiles cached; 500-page PDF scrolls at 60 fps; memory stays bounded.
@@ -31,16 +31,18 @@
 - Status: planned
 
 ### F1.7 · Reopen position and quick open
-- Done when: Files reopen at last page and zoom; Ctrl P fuzzy-finds library files.
+- Done when: Files reopen at last page and zoom; Ctrl P fuzzy-finds previously opened files.
 - Status: planned
+- Note: brings in a minimal `notes` crate early (one migration, a `positions` table keyed by content hash); "library" here means files opened before, not the full Phase 4 library.
 
 ### F1.8 · Page modes: paper, sepia, dark, dim
 - Done when: Modes switch live without re-rendering stalls; images keep sensible colours in dark mode.
 - Status: planned
 
 ### F1.9 · Rotate a single page
-- Done when: Rotate one page (view or saved), others untouched.
+- Done when: Rotate one page in the view, others untouched; the rotation is remembered per document (reading-position style, not a saved PDF edit).
 - Status: planned
+- Note: saved rotation (writing the edit into the PDF) is Phase 2 (`annot`) work, not this task.
 
 ## Notes for Claude
 

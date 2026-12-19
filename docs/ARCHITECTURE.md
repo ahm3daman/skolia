@@ -22,11 +22,11 @@ engine     Pdfium owner thread: open, render tiles, text boxes, search
 
 ## Data
 - In the PDF: standard annotations (highlight, underline, strike, text note, free text, ink, square).
-- In SQLite (`%APPDATA%/<App>/library.db`): library folders and tags, side notes, notebook pages (vector strokes and typed blocks), raw ink with pressure, marks, bookmarks, reading positions, hotkey and theme settings.
+- In SQLite (`%APPDATA%/Skolia/skolia.db`): library folders and tags, side notes, notebook pages (vector strokes and typed blocks), raw ink with pressure, marks, bookmarks, reading positions, hotkey and theme settings.
 - Document key: SHA-256 of first and last MB plus size; the path is just the last-seen location.
 
 ## Threads
 UI thread: layout and paint only. Engine thread: Pdfium. Worker pool: OCR, inference, indexing, thumbnails. Ink input is handled on the UI thread's event loop and handed to the stroke model without locks held across frames.
 
 ## Phases to crates
-Phase 1: engine, app. Phase 2: annot. Phase 3: ink. Phase 4: notes. Phase 5: tools. Phase 6: theme, keymap (the crate exists from phase 1 with a minimal table).
+Phase 1: engine, app, keymap (minimal table), notes (minimal: reading positions only, for F1.7). Phase 2: annot. Phase 3: ink. Phase 4: notes (library, side notes, notebook, marks). Phase 5: tools. Phase 6: theme.
