@@ -87,7 +87,8 @@
    "group": "read",
    "phase": 1,
    "done_when": "Only visible pages render; tiles cached; 500-page PDF scrolls at 60 fps; memory stays bounded.",
-   "status": "planned"
+   "status": "done",
+   "note": "engine keeps documents open on its owner thread and renders pages on request (non-blocking, cancellable via an Arc<AtomicBool>). app's viewer uses egui's show_viewport to render only the visible range plus one screen ahead; a DPI-aware, width-bucketed LRU TileCache (512MB cap, test: evicts_the_least_recently_used_page_once_over_the_cap) holds decoded textures. Perf test opens + renders page 1 of a synthetic 500-page doc in ~15-18ms (budget 1s, both debug and release). Verified live: scrolled a real 30-page PDF in the running app and watched pages render on demand (screenshot-checked before and after a rust-reviewer round that caught two real bugs, now fixed and tested: stale/wrong-DPI textures on resize, and an unbounded retry spinner if the engine thread dies). 60fps itself is not machine-verified — no headless frame-time harness yet — so that part of the gate is an owner check during a real scroll, same caveat as the phase-kickoff plan noted."
   },
   {
    "id": "F1.3",

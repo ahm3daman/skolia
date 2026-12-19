@@ -1,0 +1,120 @@
+//! LRU cache of rendered page textures, capped by estimated GPU memory.
+//! performance.md: tile cache capped (default 512 MB), LRU eviction.
+
+use std::collections::{HashMap, VecDeque};
+
+use eframe::egui::{self, TextureHandle};
+
+/// Default cap from `performance.md`.
+pub const DEFAULT_CAP_BYTES: usize = 512 * 1024 * 1024;
+
+/// A cached tile's key: page index and the device-pixel width it was rendered at, so a
+/// window resize or a DPI change invalidates the old tile instead of stretching it.
+pub type TileKey = (u32, u32);
+
+/// One page's cached texture plus the memory it counts for against the cap.
+struct Entry {
+    texture: TextureHandle,
+    bytes: usize,
+}
+
+/// Caches decoded page textures by [`TileKey`], evicting the least-recently-used entry once
+/// `cap_bytes` is exceeded.
+pub struct TileCache {
+    cap_bytes: usize,
+    used_bytes: usize,
+    entries: HashMap<TileKey, Entry>,
+    recency: VecDeque<TileKey>, // least-recently-used at the front
+}
+
+impl TileCache {
+    pub fn new(cap_bytes: usize) -> Self {
+        Self {
+            cap_bytes,
+            used_bytes: 0,
+            entries: HashMap::new(),
+            recency: VecDeque::new(),
+        }
+    }
+
+    /// The texture for `key`, if cached. Marks it most-recently-used.
+    pub fn get(&mut self, key: TileKey) -> Option<&TextureHandle> {
+        if self.entries.contains_key(&key) {
+            self.touch(key);
+        }
+        self.entries.get(&key).map(|e| &e.texture)
+    }
+
+    /// Uploads `image` as the texture for `key`, evicting older entries if needed.
+    pub fn insert(&mut self, ctx: &egui::Context, key: TileKey, image: egui::ColorImage) {
+        let bytes = image.width() * image.height() * 4;
+        let texture = ctx.load_texture(
+            format!("page-{}-{}", key.0, key.1),
+            image,
+            egui::TextureOptions::LINEAR,
+        );
+
+        if let Some(old) = self.entries.insert(key, Entry { texture, bytes }) {
+            self.used_bytes = self.used_bytes.saturating_sub(old.bytes);
+        }
+        self.used_bytes += bytes;
+        self.touch(key);
+        self.evict_over_cap();
+    }
+
+    #[cfg(test)]
+    pub fn contains(&self, key: TileKey) -> bool {
+        self.entries.contains_key(&key)
+    }
+
+    fn touch(&mut self, key: TileKey) {
+        self.recency.retain(|&k| k != key);
+        self.recency.push_back(key);
+    }
+
+    fn evict_over_cap(&mut self) {
+        while self.used_bytes > self.cap_bytes {
+            let Some(oldest) = self.recency.pop_front() else {
+                break;
+            };
+            if let Some(entry) = self.entries.remove(&oldest) {
+                self.used_bytes = self.used_bytes.saturating_sub(entry.bytes);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn image(size: usize) -> egui::ColorImage {
+        egui::ColorImage::new([size, size], egui::Color32::BLACK)
+    }
+
+    #[test]
+    fn evicts_the_least_recently_used_page_once_over_the_cap() {
+        let ctx = egui::Context::default();
+        // Each 10x10 image is 400 bytes; cap fits two.
+        let mut cache = TileCache::new(800);
+
+        cache.insert(&ctx, (0, 400), image(10));
+        cache.insert(&ctx, (1, 400), image(10));
+        assert!(cache.contains((0, 400)));
+        assert!(cache.contains((1, 400)));
+
+        // Touch page 0 so page 1 becomes the least recently used.
+        cache.get((0, 400));
+        cache.insert(&ctx, (2, 400), image(10));
+
+        assert!(
+            cache.contains((0, 400)),
+            "recently touched page should survive eviction"
+        );
+        assert!(
+            !cache.contains((1, 400)),
+            "least-recently-used page should be evicted"
+        );
+        assert!(cache.contains((2, 400)));
+    }
+}

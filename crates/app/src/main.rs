@@ -1,11 +1,12 @@
 //! Skolia: entry point. Locates pdfium, starts the engine thread, opens the window.
 
 mod app;
+mod cache;
 mod ui;
 
 use std::path::{Path, PathBuf};
 
-use app::SkoliaApp;
+use app::{OpenedFile, SkoliaApp};
 
 /// Finds `pdfium.dll` next to the running executable (release layout) or, failing that,
 /// in `vendor/pdfium/bin` relative to the workspace root (dev: `cargo run`).
@@ -35,18 +36,20 @@ fn main() -> anyhow::Result<()> {
     let dll_path = find_pdfium_dll()?;
     let engine = engine::EngineHandle::spawn(&dll_path)?;
 
-    // TODO(F1.2): this blocks the window from appearing until the file opens; move opening
-    // (and later, rendering) onto the engine's own thread with results delivered by channel.
+    // TODO: opening blocks the window from appearing until the file is read; move it onto a
+    // worker once a real "opening…" state is worth showing for large or slow files.
     let opened = file_arg.map(|path| {
-        let result = engine.open(path.clone());
-        (path, result)
+        let doc = engine
+            .open(path.clone())
+            .map(|(handle, info)| (handle, info.page_sizes));
+        OpenedFile { path, doc }
     });
 
     let native_options = eframe::NativeOptions::default();
     eframe::run_native(
         "Skolia",
         native_options,
-        Box::new(move |_cc| Ok(Box::new(SkoliaApp::new(opened)))),
+        Box::new(move |_cc| Ok(Box::new(SkoliaApp::new(engine, opened)))),
     )
     .map_err(|e| anyhow::anyhow!("eframe failed: {e}"))
 }

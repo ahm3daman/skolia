@@ -12,7 +12,7 @@
 
 ### F1.2 · Fast page rendering (visible pages only, cache)
 - Done when: Only visible pages render; tiles cached; 500-page PDF scrolls at 60 fps; memory stays bounded.
-- Status: planned
+- Status: done
 
 ### F1.3 · Zoom and fit-to-width
 - Done when: Ctrl +/-, Ctrl 0, fit width, fit page; zoom keeps the point under the cursor fixed.

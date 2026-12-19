@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 1 — Core viewer
-- Next task: F1.2 Fast page rendering (visible pages only, cache)
+- Next task: F1.3 Zoom and fit-to-width
 - Blocked on: nothing
 - Last updated: 2026-12-19
 
 ## Recent log (newest first, one line each)
+- 2026-12-19: F1.2 done — visible-pages-only rendering with a capped LRU tile cache; 500-page open+first-render ~15-18ms (budget 1s). rust-reviewer caught a resize/DPI texture bug and a dead-engine-thread retry loop, both fixed; its page-rotation claim was backwards (Pdfium already handles /Rotate), caught by writing the test it asked for.
 - 2026-12-19: F1.1 done — workspace with all 8 crates, app shell opens a window (confirmed by screenshot), `scripts/check.ps1` passes.
 - 2026-12-19: Phase 1 kicked off; plan approved. F1.7 brings in a minimal `notes` crate early (reading positions only); F1.9 rotation is view-only, saved rotation deferred to Phase 2; SQLite path fixed to `%APPDATA%/Skolia/skolia.db` in ARCHITECTURE.md. Started F1.1.
 - 2026-12-19: Tagged `phase-0-done` (local only, not pushed) on the review commit. Model routing: owner declined the Opus switch for now, staying on Sonnet main / Opus advisor.
