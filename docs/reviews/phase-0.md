@@ -113,4 +113,4 @@ carried into `crates/`, called out here so Phase 3 doesn't repeat them):
 
 ## Result
 
-**Pass.** Phase 0's gate is met. Tag `phase-0-done`?
+**Pass.** Phase 0's gate is met. Tagged `phase-0-done` (local only, not pushed) on the owner's go-ahead.
