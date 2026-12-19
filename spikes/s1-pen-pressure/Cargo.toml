@@ -1,0 +1,22 @@
+[workspace]
+
+[package]
+name = "s1-pen-pressure"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license-file = "../../LICENSE"
+
+[dependencies]
+eframe = { version = "0.29", default-features = false, features = ["wgpu", "default_fonts"] }
+egui = "0.29"
+raw-window-handle = "0.6"
+
+# Windows-only: this spike is for the Windows/Huion pen path; no non-Windows target is supported.
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_Pointer",
+    "Win32_UI_Shell",
+    "Win32_Graphics_Gdi",
+] }

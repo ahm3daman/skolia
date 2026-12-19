@@ -87,7 +87,7 @@ mindmap
 ### Phase 0 — Spikes
 _Gate: Both spikes have a written finding in docs/spikes/ and a go / change-plan decision recorded as an ADR._
 
-- [ ] **S1** Pen pressure spike (egui window + Windows pointer events) — `planned` · Spikes
+- [ ] **S1** Pen pressure spike (egui window + Windows pointer events) — `doing` · Spikes — Code builds and smoke-tests clean (docs/spikes/s1-pen-pressure.md). egui exposes pen pressure only, via Event::Touch; no tilt/barrel/device-type. WM_POINTER fallback (GetPointerPenInfo) built for those. Still needs a human pen/mouse/trackpad session before done.
 - [ ] **S2** Pdfium round-trip spike (open, highlight, save) — `planned` · Spikes
 
 ### Phase 1 — Core viewer
