@@ -5,13 +5,23 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ActionId {
     FileOpen,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
+    FitWidth,
+    FitPage,
 }
 
 impl ActionId {
-    /// The shortcut shown in menus until Phase 6 adds remapping.
+    /// The shortcut shown in menus until Phase 6 adds remapping. Empty for an action with no
+    /// default key yet (reachable only from a button, until a menu/palette exists).
     pub fn default_shortcut(self) -> &'static str {
         match self {
             ActionId::FileOpen => "Ctrl+O",
+            ActionId::ZoomIn => "Ctrl++",
+            ActionId::ZoomOut => "Ctrl+-",
+            ActionId::ZoomReset => "Ctrl+0",
+            ActionId::FitWidth | ActionId::FitPage => "",
         }
     }
 
@@ -19,6 +29,11 @@ impl ActionId {
     pub fn label(self) -> &'static str {
         match self {
             ActionId::FileOpen => "Open file…",
+            ActionId::ZoomIn => "Zoom in",
+            ActionId::ZoomOut => "Zoom out",
+            ActionId::ZoomReset => "Actual size",
+            ActionId::FitWidth => "Fit width",
+            ActionId::FitPage => "Fit page",
         }
     }
 }

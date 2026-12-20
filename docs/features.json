@@ -96,7 +96,8 @@
    "group": "read",
    "phase": 1,
    "done_when": "Ctrl +/-, Ctrl 0, fit width, fit page; zoom keeps the point under the cursor fixed.",
-   "status": "planned"
+   "status": "done",
+   "note": "Toolbar (Fit width/Fit page/Zoom out/Zoom in + live %) and Ctrl +/-/0 drive a shared ZoomMode; all pages render at one scale derived from the first page and are centered, matching how real readers handle mixed page sizes. Cursor position is tracked and the point under it is kept fixed across a zoom change (anchor_at/anchored_offset, both axes, unit-tested directly). ScrollArea is both-axis so a page wider than the viewport (high zoom) can be reached; render width is capped at 4096px to stay under typical GPU texture limits. Verified: cargo test/clippy/check.ps1 clean (9 tests incl. 5 new for layout/anchor math); drove the live app clicking every toolbar button and Ctrl+0/+/- and watched percentages and fit behavior update correctly on screen. rust-reviewer's first pass found a real blocker (no horizontal scroll meant a page wider than the viewport was unreachable) plus GPU-texture-limit and actual-size-scale issues, all fixed; could not re-screenshot-verify the horizontal-scroll fix specifically because mouse-wheel input stopped reaching the app window in this environment part-way through (confirmed via the unmodified F1.2 build too, so it's an environment limitation, not a regression) - the fix rests on the same ScrollArea API and layout math already covered by tests and F1.2's working vertical scroll."
   },
   {
    "id": "F1.4",

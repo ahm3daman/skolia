@@ -17,6 +17,22 @@ pub struct PendingRender {
     pub cancel: Arc<AtomicBool>,
 }
 
+/// How the current page scale is chosen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ZoomMode {
+    /// Scale so the reference page's width fills the viewport.
+    FitWidth,
+    /// Scale so the reference page's whole height (and no more than its width) fits the
+    /// viewport.
+    FitPage,
+    /// A fixed scale: 1.0 is actual size (one PDF point per logical pixel).
+    Custom(f32),
+}
+
+pub const ZOOM_STEP: f32 = 1.25;
+pub const ZOOM_MIN: f32 = 0.1;
+pub const ZOOM_MAX: f32 = 8.0;
+
 /// The document opened at startup (if any), and everything the viewer needs to scroll it.
 pub struct State {
     pub engine: EngineHandle,
@@ -26,6 +42,10 @@ pub struct State {
     /// Pages whose last render attempt failed outright (e.g. the engine thread is gone),
     /// so the viewer stops endlessly retrying them.
     pub failed: std::collections::HashSet<TileKey>,
+    pub zoom: ZoomMode,
+    /// The scroll area's offset as of the end of the last frame, so a zoom change can anchor
+    /// the point under the cursor using where the view actually was.
+    pub scroll_offset: eframe::egui::Vec2,
 }
 
 pub struct OpenedFile {
@@ -34,12 +54,13 @@ pub struct OpenedFile {
 }
 
 impl State {
-    /// Cancels and drops any pending render request for a tile no longer worth rendering:
-    /// its page has scrolled out of the visible range, or the width it was requested at is
-    /// stale (the viewport resized or the display's DPI changed).
-    pub fn cancel_outside(&mut self, visible: std::ops::Range<u32>, current_width: u32) {
-        self.pending.retain(|&(page, width), pending| {
-            let keep = visible.contains(&page) && width == current_width;
+    /// Cancels and drops any pending render request for a tile no longer worth rendering, and
+    /// forgets any recorded failure for it, as judged by `is_still_wanted`: its page may have
+    /// scrolled out of the visible range, or the width it was requested at may be stale (the
+    /// viewport resized, the zoom changed, or the display's DPI changed).
+    pub fn retain_tiles(&mut self, is_still_wanted: impl Fn(TileKey) -> bool) {
+        self.pending.retain(|&key, pending| {
+            let keep = is_still_wanted(key);
             if !keep {
                 pending
                     .cancel
@@ -47,6 +68,7 @@ impl State {
             }
             keep
         });
+        self.failed.retain(|&key| is_still_wanted(key));
     }
 }
 
@@ -63,6 +85,8 @@ impl SkoliaApp {
                 cache: TileCache::new(crate::cache::DEFAULT_CAP_BYTES),
                 pending: HashMap::new(),
                 failed: std::collections::HashSet::new(),
+                zoom: ZoomMode::FitWidth,
+                scroll_offset: eframe::egui::Vec2::ZERO,
             },
         }
     }

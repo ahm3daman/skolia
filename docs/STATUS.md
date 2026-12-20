@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 1 — Core viewer
-- Next task: F1.3 Zoom and fit-to-width
+- Next task: F1.4 Search
 - Blocked on: nothing
-- Last updated: 2026-12-19
+- Last updated: 2026-12-20
 
 ## Recent log (newest first, one line each)
+- 2026-12-20: F1.3 done — zoom toolbar (fit width/page, zoom in/out, live %) plus Ctrl +/-/0; one shared scale per document (centered if a page is narrower), cursor-anchored zoom on both axes. rust-reviewer caught a real blocker (no horizontal scroll, so a page wider than the viewport was unreachable) and a GPU-texture-limit risk at high zoom, both fixed; actual-size scale corrected too. Mouse-wheel input stopped reaching the app partway through manual verification in this environment (confirmed on the unmodified F1.2 build too, so not a regression) — the horizontal-scroll fix rests on tests plus the same API F1.2's working vertical scroll already used.
 - 2026-12-19: F1.2 done — visible-pages-only rendering with a capped LRU tile cache; 500-page open+first-render ~15-18ms (budget 1s). rust-reviewer caught a resize/DPI texture bug and a dead-engine-thread retry loop, both fixed; its page-rotation claim was backwards (Pdfium already handles /Rotate), caught by writing the test it asked for.
 - 2026-12-19: F1.1 done — workspace with all 8 crates, app shell opens a window (confirmed by screenshot), `scripts/check.ps1` passes.
 - 2026-12-19: Phase 1 kicked off; plan approved. F1.7 brings in a minimal `notes` crate early (reading positions only); F1.9 rotation is view-only, saved rotation deferred to Phase 2; SQLite path fixed to `%APPDATA%/Skolia/skolia.db` in ARCHITECTURE.md. Started F1.1.

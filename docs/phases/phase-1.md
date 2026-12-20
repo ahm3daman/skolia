@@ -16,7 +16,7 @@
 
 ### F1.3 · Zoom and fit-to-width
 - Done when: Ctrl +/-, Ctrl 0, fit width, fit page; zoom keeps the point under the cursor fixed.
-- Status: planned
+- Status: done
 
 ### F1.4 · Search
 - Done when: Ctrl F finds all hits with highlights and next/prev; runs off the UI thread.
