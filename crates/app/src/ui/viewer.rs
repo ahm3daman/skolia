@@ -12,8 +12,18 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Context, Key, Modifiers, Ui, Vec2};
 
-use crate::app::{PendingRender, State, ZoomMode, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP};
+use crate::app::{PendingRender, SearchState, State, ZoomMode, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP};
 use crate::cache::TileKey;
+
+/// Highlight fill for a search hit that isn't the current one.
+fn hit_fill() -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(255, 210, 0, 90)
+}
+
+/// Highlight fill for the current search hit.
+fn current_hit_fill() -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(255, 140, 0, 150)
+}
 
 const PAGE_GAP: f32 = 8.0;
 /// Render-width tiles are cached at, rounded to this many logical points, so a sub-pixel
@@ -133,6 +143,25 @@ fn bucketed_render_width(width_px: f32, pixels_per_point: f32) -> u32 {
     (((device_px / bucket).ceil() * bucket).max(1.0) as u32).min(MAX_RENDER_WIDTH_PX)
 }
 
+/// The scroll offset that brings the current search hit into view, roughly a third of the way
+/// down the viewport, or `None` if there's no current hit (or it names a page this layout
+/// doesn't have).
+fn jump_to_hit_offset(
+    layout: &Layout,
+    search: &SearchState,
+    page_sizes: &[(f32, f32)],
+    current_offset: Vec2,
+    viewport_h: f32,
+) -> Option<Vec2> {
+    let hit = search.hits.get(search.current?)?;
+    let page = hit.page_index as usize;
+    let top_pt = hit.rects.first()?.3;
+    let (_, page_h) = *page_sizes.get(page)?;
+    let y = layout.offsets_y.get(page)? + (page_h - top_pt).max(0.0) * layout.scale;
+    let target_y = (y - viewport_h * 0.3).clamp(0.0, (layout.total_height - viewport_h).max(0.0));
+    Some(Vec2::new(current_offset.x, target_y))
+}
+
 /// Paints the viewer pane for the current state.
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     let Some(opened) = &state.opened else {
@@ -155,11 +184,13 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         return;
     }
 
+    state.search.poll();
+
     let area_rect = ui.available_rect_before_wrap();
     let viewport_w = area_rect.width().max(1.0);
-    // shortcut: includes the toolbar row drawn below, so fit-page and the cursor anchor are
-    // off by about one toolbar row's height; upgrade by reading the rect again once the
-    // toolbar is drawn, if that drift ever becomes noticeable.
+    // shortcut: includes the toolbar row (and the find bar, when open) drawn below, so fit-page
+    // and the cursor anchor are off by about that much height; upgrade by reading the rect again
+    // once those rows are drawn, if that drift ever becomes noticeable.
     let viewport_h = ui.available_height().max(1.0);
     let viewport = Vec2::new(viewport_w, viewport_h);
 
@@ -209,6 +240,67 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         new_zoom = toolbar_zoom;
     }
 
+    let (find_next, find_prev) = ctx.input_mut(|i| {
+        (
+            i.consume_key(Modifiers::NONE, Key::F3),
+            i.consume_key(Modifiers::SHIFT, Key::F3),
+        )
+    });
+    if find_next {
+        state.search.go_next();
+    }
+    if find_prev {
+        state.search.go_previous();
+    }
+    if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::F)) {
+        state.search.open = true;
+        state.search.request_focus = true;
+    }
+    if state.search.open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        state.search.close();
+    }
+
+    if state.search.open {
+        ui.horizontal(|ui| {
+            ui.label(keymap::ActionId::Find.label());
+            let response = ui.text_edit_singleline(&mut state.search.query);
+            if state.search.request_focus {
+                response.request_focus();
+                state.search.request_focus = false;
+            }
+            if response.changed() {
+                let query = state.search.query.clone();
+                state.search.start_search(&state.engine, doc, query);
+            }
+            let submitted = response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+
+            let status = if state.search.query.is_empty() {
+                String::new()
+            } else if state.search.is_searching() && state.search.hits.is_empty() {
+                "Searching…".to_string()
+            } else if state.search.hits.is_empty() {
+                "No results".to_string()
+            } else {
+                format!(
+                    "{}/{}",
+                    state.search.current.map(|c| c + 1).unwrap_or(0),
+                    state.search.hits.len()
+                )
+            };
+            ui.label(status);
+
+            if ui.button(keymap::ActionId::FindPrevious.label()).clicked() {
+                state.search.go_previous();
+            }
+            if ui.button(keymap::ActionId::FindNext.label()).clicked() || submitted {
+                state.search.go_next();
+            }
+            if ui.button(keymap::ActionId::FindClose.label()).clicked() {
+                state.search.close();
+            }
+        });
+    }
+
     let layout = if let Some(zoom) = new_zoom {
         state.zoom = zoom;
         compute_layout(state.zoom, viewport_w, viewport_h, &page_sizes)
@@ -216,7 +308,21 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         old_layout
     };
 
-    let forced_offset = new_zoom.map(|_| anchored_offset(&layout, anchor, cursor_rel, viewport));
+    let mut forced_offset =
+        new_zoom.map(|_| anchored_offset(&layout, anchor, cursor_rel, viewport));
+
+    if state.search.jump_to_hit {
+        state.search.jump_to_hit = false;
+        if let Some(offset) = jump_to_hit_offset(
+            &layout,
+            &state.search,
+            &page_sizes,
+            state.scroll_offset,
+            viewport_h,
+        ) {
+            forced_offset = Some(offset);
+        }
+    }
 
     let mut scroll_area = egui::ScrollArea::both();
     if let Some(offset) = forced_offset {
@@ -227,6 +333,9 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     let output = scroll_area.show_viewport(ui, |ui, viewport_rect| {
         ui.set_width(layout.content_width);
         ui.set_height(layout.total_height);
+        // Page rects are in content space (origin at the document's top-left); this ui's own
+        // origin already accounts for the current scroll, so every page rect is built from it.
+        let origin = ui.max_rect().min;
 
         let screen_height = viewport_rect.height().max(1.0);
         let lo = viewport_rect.min.y;
@@ -243,13 +352,18 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
 
         for page in first..last {
             let rect = egui::Rect::from_min_size(
-                egui::pos2(layout.x_offsets[page], layout.offsets_y[page]),
+                origin + egui::vec2(layout.x_offsets[page], layout.offsets_y[page]),
                 egui::vec2(layout.widths[page], layout.heights[page]),
             );
             let render_width = bucketed_render_width(layout.widths[page], ctx.pixels_per_point());
             visible_keys.insert((page as u32, render_width));
+            let geom = PageGeom {
+                rect,
+                height_pts: page_sizes[page].1,
+                scale: layout.scale,
+            };
             ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect), |ui| {
-                show_page(ui, ctx, state, doc, page as u32, render_width, rect);
+                show_page(ui, ctx, state, doc, page as u32, render_width, geom);
             });
         }
     });
@@ -257,9 +371,16 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     state.scroll_offset = output.state.offset;
     state.retain_tiles(|key| visible_keys.contains(&key));
 
-    if !state.pending.is_empty() {
+    if !state.pending.is_empty() || state.search.is_searching() {
         ctx.request_repaint();
     }
+}
+
+/// A page's on-screen rect and the facts needed to place a PDF-point coordinate within it.
+struct PageGeom {
+    rect: egui::Rect,
+    height_pts: f32,
+    scale: f32,
 }
 
 fn show_page(
@@ -269,8 +390,9 @@ fn show_page(
     doc: engine::DocHandle,
     page: u32,
     render_width: u32,
-    rect: egui::Rect,
+    geom: PageGeom,
 ) {
+    let rect = geom.rect;
     let key: TileKey = (page, render_width);
 
     if let Some(pending) = state.pending.get(&key) {
@@ -298,22 +420,45 @@ fn show_page(
 
     if let Some(texture) = state.cache.get(key) {
         ui.add(egui::Image::new(texture).fit_to_exact_size(rect.size()));
-        return;
-    }
-
-    if state.failed.contains(&key) {
+    } else if state.failed.contains(&key) {
         ui.centered_and_justified(|ui| ui.label("Could not render this page."));
-        return;
+    } else {
+        ui.centered_and_justified(|ui| ui.spinner());
+        if !state.pending.contains_key(&key) {
+            let cancel = Arc::new(AtomicBool::new(false));
+            let rx = state
+                .engine
+                .request_render(doc, page, render_width, cancel.clone());
+            state.pending.insert(key, PendingRender { rx, cancel });
+        }
     }
 
-    ui.centered_and_justified(|ui| ui.spinner());
+    draw_search_highlights(ui, &state.search, page, &geom);
+}
 
-    if !state.pending.contains_key(&key) {
-        let cancel = Arc::new(AtomicBool::new(false));
-        let rx = state
-            .engine
-            .request_render(doc, page, render_width, cancel.clone());
-        state.pending.insert(key, PendingRender { rx, cancel });
+/// Paints a translucent box over each search hit on `page`, brighter for the current one.
+fn draw_search_highlights(ui: &Ui, search: &SearchState, page: u32, geom: &PageGeom) {
+    if !search.open || search.hits.is_empty() {
+        return;
+    }
+    let painter = ui.painter();
+    for (i, hit) in search.hits.iter().enumerate() {
+        if hit.page_index != page {
+            continue;
+        }
+        let color = if Some(i) == search.current {
+            current_hit_fill()
+        } else {
+            hit_fill()
+        };
+        for &(left, bottom, right, top) in &hit.rects {
+            let hit_rect = egui::Rect::from_min_max(
+                geom.rect.min + egui::vec2(left * geom.scale, (geom.height_pts - top) * geom.scale),
+                geom.rect.min
+                    + egui::vec2(right * geom.scale, (geom.height_pts - bottom) * geom.scale),
+            );
+            painter.rect_filled(hit_rect, 0.0, color);
+        }
     }
 }
 
@@ -406,5 +551,33 @@ mod tests {
     #[test]
     fn render_width_is_capped_for_very_high_zoom() {
         assert!(bucketed_render_width(100_000.0, 2.0) <= MAX_RENDER_WIDTH_PX);
+    }
+
+    #[test]
+    fn jump_to_hit_offset_scrolls_down_to_the_current_hits_page() {
+        let page_sizes = sizes(3, 200.0, 260.0);
+        let layout = compute_layout(ZoomMode::Custom(1.0), 300.0, 300.0, &page_sizes);
+        let mut search = SearchState::new();
+        search.hits.push(engine::SearchHit {
+            page_index: 1,
+            rects: vec![(10.0, 200.0, 50.0, 230.0)], // (left, bottom, right, top)
+        });
+        search.current = Some(0);
+
+        let offset = jump_to_hit_offset(&layout, &search, &page_sizes, Vec2::ZERO, 300.0)
+            .expect("a current hit should produce an offset");
+
+        // Page 1 starts at content-y 268 (page 0's 260 + the 8pt gap); the hit's top is 30pts
+        // below the page's own top (260 - 230), landing at content-y 298. The target keeps the
+        // hit a third of the way down the 300pt-tall viewport, i.e. 90pts from the top.
+        assert!((offset.y - (298.0 - 90.0)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn jump_to_hit_offset_is_none_without_a_current_hit() {
+        let page_sizes = sizes(1, 200.0, 260.0);
+        let layout = compute_layout(ZoomMode::Custom(1.0), 300.0, 300.0, &page_sizes);
+        let search = SearchState::new();
+        assert!(jump_to_hit_offset(&layout, &search, &page_sizes, Vec2::ZERO, 300.0).is_none());
     }
 }

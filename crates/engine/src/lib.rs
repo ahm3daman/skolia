@@ -43,6 +43,22 @@ pub struct RenderedPage {
     pub rgba: Vec<u8>,
 }
 
+/// One match's location: the page it's on, and the rect(s) it covers in that page's PDF-point
+/// space (origin bottom-left, as `(left, bottom, right, top)`) — more than one rect when the
+/// match spans a line break.
+#[derive(Debug, Clone)]
+pub struct SearchHit {
+    pub page_index: u32,
+    pub rects: Vec<(f32, f32, f32, f32)>,
+}
+
+/// One message from a streaming search (performance.md: results stream in, never all at once).
+pub enum SearchUpdate {
+    Hit(SearchHit),
+    /// The search reached the end of the document (or was cancelled).
+    Done,
+}
+
 enum Request {
     Open {
         path: PathBuf,
@@ -54,6 +70,12 @@ enum Request {
         target_width: u32,
         cancel: Arc<AtomicBool>,
         reply: Sender<Result<RenderedPage, EngineError>>,
+    },
+    Search {
+        doc: DocHandle,
+        query: String,
+        cancel: Arc<AtomicBool>,
+        reply: Sender<SearchUpdate>,
     },
     CloseDocument {
         doc: DocHandle,
@@ -127,6 +149,14 @@ impl EngineHandle {
                                 let _ = reply.send(result);
                             }
                         }
+                        Request::Search {
+                            doc,
+                            query,
+                            cancel,
+                            reply,
+                        } => {
+                            search_document(&documents, doc, &query, &cancel, &reply);
+                        }
                         Request::CloseDocument { doc } => {
                             documents.remove(&doc);
                         }
@@ -176,6 +206,95 @@ impl EngineHandle {
         });
         result_rx
     }
+
+    /// Submits a search request and returns immediately; hits arrive one at a time on the
+    /// returned receiver (performance.md: results stream in), followed by `SearchUpdate::Done`.
+    /// Setting `cancel` stops the search, e.g. because the query changed again.
+    pub fn request_search(
+        &self,
+        doc: DocHandle,
+        query: String,
+        cancel: Arc<AtomicBool>,
+    ) -> Receiver<SearchUpdate> {
+        let (reply, result_rx) = mpsc::channel();
+        let _ = self.tx.send(Request::Search {
+            doc,
+            query,
+            cancel,
+            reply,
+        });
+        result_rx
+    }
+}
+
+/// Searches every page of `doc` for `query`, sending each hit as it's found and then `Done`.
+/// Stops early if `cancel` is set or the receiving end has gone away.
+///
+/// shortcut: runs to completion (or cancellation) on the engine thread before the next queued
+/// request (e.g. a render for the page the first hit just jumped to) is served, so a search on
+/// a very large document can delay rendering until it finishes; the UI thread itself never
+/// blocks. Upgrade by having the engine thread poll for waiting render requests between pages,
+/// if a document large enough to make this noticeable shows up.
+fn search_document(
+    documents: &HashMap<DocHandle, PdfDocument>,
+    doc: DocHandle,
+    query: &str,
+    cancel: &AtomicBool,
+    reply: &Sender<SearchUpdate>,
+) {
+    let Some(document) = documents.get(&doc) else {
+        let _ = reply.send(SearchUpdate::Done);
+        return;
+    };
+    if query.is_empty() {
+        let _ = reply.send(SearchUpdate::Done);
+        return;
+    }
+
+    let options = PdfSearchOptions::new();
+    for (page_index, page) in document.pages().iter().enumerate() {
+        // No `Done` is sent on a cancelled return: dropping `reply` closes the channel, and
+        // `SearchState::poll`'s `Disconnected` arm treats that the same as a cancel-ack.
+        if cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        let Ok(text) = page.text() else { continue };
+        let Ok(search) = text.search(query, &options) else {
+            continue;
+        };
+        for segments in search.iter(PdfSearchDirection::SearchForward) {
+            if cancel.load(Ordering::Relaxed) {
+                return;
+            }
+            // shortcut: these rects are in the page's own content-stream space, which stays
+            // the same regardless of a /Rotate entry (confirmed by
+            // search_hit_rect_on_a_rotated_page_is_in_the_pages_own_unrotated_space) — unlike
+            // DocInfo.page_sizes/the rendered bitmap, which pdfium already rotates. A PDF with
+            // an embedded /Rotate will therefore get mis-placed highlights until this is made
+            // rotation-aware; upgrade when F1.9 (view rotation) teaches the viewer the general
+            // raw-to-display transform it will need anyway.
+            let rects = segments
+                .iter()
+                .map(|segment| {
+                    let b = segment.bounds();
+                    (
+                        b.left().value,
+                        b.bottom().value,
+                        b.right().value,
+                        b.top().value,
+                    )
+                })
+                .collect();
+            let hit = SearchHit {
+                page_index: page_index as u32,
+                rects,
+            };
+            if reply.send(SearchUpdate::Hit(hit)).is_err() {
+                return;
+            }
+        }
+    }
+    let _ = reply.send(SearchUpdate::Done);
 }
 
 fn render_page(
@@ -284,6 +403,72 @@ mod tests {
         build_pdf(&[dict])
     }
 
+    /// A single Letter-size page whose content stream prints "hello world" in a base-14 font
+    /// (no embedding needed), for exercising text search.
+    fn text_pdf() -> Vec<u8> {
+        text_pdf_rotated(0)
+    }
+
+    /// `text_pdf`, with the page additionally carrying a `/Rotate` entry — for checking whether
+    /// a search hit's rect is reported in the page's own (unrotated) content-stream space or
+    /// already rotated to match the displayed orientation.
+    fn text_pdf_rotated(rotate_degrees: u32) -> Vec<u8> {
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = vec![0usize];
+
+        let push_object = |out: &mut Vec<u8>, offsets: &mut Vec<usize>, body: &str| {
+            let id = offsets.len();
+            offsets.push(out.len());
+            out.extend(format!("{id} 0 obj\n{body}\nendobj\n").into_bytes());
+        };
+
+        let content = "BT /F1 24 Tf 72 700 Td (hello world) Tj ET";
+        push_object(&mut out, &mut offsets, "<< /Type /Catalog /Pages 2 0 R >>");
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        );
+        push_object(
+            &mut out,
+            &mut offsets,
+            &format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate {rotate_degrees} \
+                 /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+            ),
+        );
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        );
+        push_object(
+            &mut out,
+            &mut offsets,
+            &format!(
+                "<< /Length {} >>\nstream\n{content}\nendstream",
+                content.len()
+            ),
+        );
+
+        let xref_offset = out.len();
+        out.extend(format!("xref\n0 {}\n", offsets.len()).into_bytes());
+        out.extend(b"0000000000 65535 f \n");
+        for &offset in &offsets[1..] {
+            out.extend(format!("{offset:010} 00000 n \n").into_bytes());
+        }
+        out.extend(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF",
+                offsets.len(),
+                xref_offset
+            )
+            .into_bytes(),
+        );
+
+        out
+    }
+
     fn pdfium_dll_path() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/pdfium/bin/pdfium.dll")
     }
@@ -385,5 +570,94 @@ mod tests {
             elapsed < Duration::from_secs(1),
             "open + first page render took {elapsed:?}, budget is 1s"
         );
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn search_finds_text_and_reports_its_page_and_rect() {
+        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let file = write_fixture(&text_pdf());
+        let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        let rx = handle.request_search(doc, "world".to_string(), cancel);
+
+        let mut hits = Vec::new();
+        while let SearchUpdate::Hit(hit) = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("should receive a search update")
+        {
+            hits.push(hit);
+        }
+
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].page_index, 0);
+        assert_eq!(hits[0].rects.len(), 1);
+        let (left, bottom, right, top) = hits[0].rects[0];
+        assert!(right > left, "match should have positive width");
+        assert!(top > bottom, "match should have positive height");
+        // The content stream places the baseline at y=700 with `BT /F1 24 Tf 72 700 Td`, and
+        // "world" starts only after "hello " (about 57pt at 24pt Helvetica), so a correct rect
+        // sits close to that baseline and well clear of the left margin.
+        assert!(
+            (680.0..=715.0).contains(&bottom),
+            "bottom {bottom} should be near the y=700 baseline"
+        );
+        assert!(
+            left > 72.0 + 40.0,
+            "left {left} should start after \"hello \", not at the line's own left margin"
+        );
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn search_hit_rect_on_a_rotated_page_is_in_the_pages_own_unrotated_space() {
+        // A content stream's text position is defined in the page's own default user space;
+        // /Rotate is a display-only transform applied on top, not baked into Tj's coordinates.
+        // This pins that down so the viewer knows which space a hit's rect is already in.
+        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let unrotated = write_fixture(&text_pdf_rotated(0));
+        let rotated = write_fixture(&text_pdf_rotated(90));
+
+        let (doc_a, _) = handle
+            .open(unrotated.path().to_owned())
+            .expect("should open");
+        let (doc_b, _) = handle.open(rotated.path().to_owned()).expect("should open");
+
+        let find = |doc: DocHandle| {
+            let cancel = Arc::new(AtomicBool::new(false));
+            let rx = handle.request_search(doc, "world".to_string(), cancel);
+            let mut hits = Vec::new();
+            while let SearchUpdate::Hit(hit) = rx
+                .recv_timeout(Duration::from_secs(5))
+                .expect("should receive a search update")
+            {
+                hits.push(hit);
+            }
+            hits
+        };
+
+        let unrotated_hits = find(doc_a);
+        let rotated_hits = find(doc_b);
+
+        assert_eq!(unrotated_hits.len(), 1);
+        assert_eq!(rotated_hits.len(), 1);
+        // Same content stream, same /Rotate-independent coordinates: the rect must match
+        // regardless of the page's /Rotate entry.
+        assert_eq!(unrotated_hits[0].rects, rotated_hits[0].rects);
+    }
+
+    #[test]
+    fn search_on_an_unknown_document_sends_done_immediately() {
+        let handle = match EngineHandle::spawn(&pdfium_dll_path()) {
+            Ok(h) => h,
+            Err(_) => return, // pdfium.dll not present in this environment
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let rx = handle.request_search(999, "anything".to_string(), cancel); // never opened
+        let update = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("should reply");
+        assert!(matches!(update, SearchUpdate::Done));
     }
 }

@@ -20,7 +20,7 @@
 
 ### F1.4 · Search
 - Done when: Ctrl F finds all hits with highlights and next/prev; runs off the UI thread.
-- Status: planned
+- Status: done
 
 ### F1.5 · Outline and thumbnails
 - Done when: Bookmarks tree and page thumbnails; clicking jumps; current section highlighted.

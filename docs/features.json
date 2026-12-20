@@ -105,7 +105,8 @@
    "group": "read",
    "phase": 1,
    "done_when": "Ctrl F finds all hits with highlights and next/prev; runs off the UI thread.",
-   "status": "planned"
+   "status": "done",
+   "note": "engine streams SearchHit results off its owner thread via a cancellable Request::Search (a changed query flips an AtomicBool checked per page/match, so a stale scan stops promptly and never blocks the UI thread); app's SearchState tracks query/hits/current and app.rs/viewer.rs wire Ctrl+F, F3/Shift+F3, Enter and buttons to go_next/go_previous with tested wraparound. Verified live end to end on a 3-page fixture (search_test.pdf): Ctrl+F opens the bar, 'apple' finds all 4 hits (1/4..4/4) with the current hit highlighted differently from the others, Find next/previous/F3/Shift+F3 and the buttons cycle with wraparound at both ends, and Esc/Close find clear the bar and highlights. rust-reviewer: no blockers; confirmed threading, cancellation, coordinate math (y-flip, jump offset) and the rotation-unaware-rects limitation (documented via a passing test, deferred to F1.9) are all correct; one nit (a code comment explaining why a cancelled scan sends no explicit Done) applied. Also found and fixed a real pre-existing bug from F1.2/F1.3, not introduced here: page rects were built from bare content-space coordinates with no scroll-aware origin, so any page scrolled more than about one screen past the document top failed to render at all (confirmed live on both the search fixture and an unrelated 30-page PDF, and via git show that the same bare pos2(...) pattern was already in the F1.2 and F1.3 commits) -- fixed by anchoring every page rect to the viewport's own ui.max_rect().min. This means F1.2's and F1.3's STATUS.md claims of having verified scrolling past the first screenful were not actually exercising that far; corrected in docs/STATUS.md."
   },
   {
    "id": "F1.5",

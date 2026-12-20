@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 1 — Core viewer
-- Next task: F1.4 Search
+- Next task: F1.5 Outline and thumbnails
 - Blocked on: nothing
 - Last updated: 2026-12-20
 
 ## Recent log (newest first, one line each)
+- 2026-12-20: F1.4 done — Ctrl+F find bar; engine streams search hits off its owner thread (cancellable, so retyping the query never blocks the UI); next/prev (F3/Shift+F3/Enter/buttons) cycle with wraparound; current hit highlighted differently from the rest. Verified live: all 4 "apple" hits found and highlighted correctly across two pages, wraparound both directions, Esc/Close clear state. rust-reviewer: no blockers. Also found and fixed a real pre-existing bug, present since F1.2/F1.3 and not introduced here: page rects were built from raw content-space coordinates with no scroll-aware origin, so a page scrolled more than about one screen past the document top never rendered at all (confirmed live, and via `git show` that the committed F1.2/F1.3 code already had it) — fixed by anchoring every page rect to the viewport's own origin. Correction: F1.2's and F1.3's "verified live" scrolling claims below did not actually exercise scrolling past the first screenful, so they were not catching this.
 - 2026-12-20: F1.3 done — zoom toolbar (fit width/page, zoom in/out, live %) plus Ctrl +/-/0; one shared scale per document (centered if a page is narrower), cursor-anchored zoom on both axes. rust-reviewer caught a real blocker (no horizontal scroll, so a page wider than the viewport was unreachable) and a GPU-texture-limit risk at high zoom, both fixed; actual-size scale corrected too. Mouse-wheel input stopped reaching the app partway through manual verification in this environment (confirmed on the unmodified F1.2 build too, so not a regression) — the horizontal-scroll fix rests on tests plus the same API F1.2's working vertical scroll already used.
 - 2026-12-19: F1.2 done — visible-pages-only rendering with a capped LRU tile cache; 500-page open+first-render ~15-18ms (budget 1s). rust-reviewer caught a resize/DPI texture bug and a dead-engine-thread retry loop, both fixed; its page-rotation claim was backwards (Pdfium already handles /Rotate), caught by writing the test it asked for.
 - 2026-12-19: F1.1 done — workspace with all 8 crates, app shell opens a window (confirmed by screenshot), `scripts/check.ps1` passes.

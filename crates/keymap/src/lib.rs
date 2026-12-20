@@ -10,6 +10,10 @@ pub enum ActionId {
     ZoomReset,
     FitWidth,
     FitPage,
+    Find,
+    FindNext,
+    FindPrevious,
+    FindClose,
 }
 
 impl ActionId {
@@ -22,6 +26,10 @@ impl ActionId {
             ActionId::ZoomOut => "Ctrl+-",
             ActionId::ZoomReset => "Ctrl+0",
             ActionId::FitWidth | ActionId::FitPage => "",
+            ActionId::Find => "Ctrl+F",
+            ActionId::FindNext => "F3",
+            ActionId::FindPrevious => "Shift+F3",
+            ActionId::FindClose => "Esc",
         }
     }
 
@@ -34,6 +42,10 @@ impl ActionId {
             ActionId::ZoomReset => "Actual size",
             ActionId::FitWidth => "Fit width",
             ActionId::FitPage => "Fit page",
+            ActionId::Find => "Find",
+            ActionId::FindNext => "Find next",
+            ActionId::FindPrevious => "Find previous",
+            ActionId::FindClose => "Close find",
         }
     }
 }
