@@ -10,3 +10,4 @@ engine = { path = "../engine" }
 keymap = { path = "../keymap" }
 eframe = { version = "0.29", default-features = false, features = ["wgpu", "default_fonts"] }
 anyhow = "1"
+notes = { version = "0.1.0", path = "../notes" }

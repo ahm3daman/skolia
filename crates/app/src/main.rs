@@ -3,11 +3,12 @@
 mod app;
 mod cache;
 mod history;
+mod library;
 mod ui;
 
 use std::path::{Path, PathBuf};
 
-use app::{OpenedFile, SkoliaApp};
+use app::SkoliaApp;
 
 /// Finds `pdfium.dll` next to the running executable (release layout) or, failing that,
 /// in `vendor/pdfium/bin` relative to the workspace root (dev: `cargo run`).
@@ -33,24 +34,29 @@ fn find_pdfium_dll() -> anyhow::Result<PathBuf> {
 }
 
 fn main() -> anyhow::Result<()> {
-    let file_arg = std::env::args_os().nth(1).map(PathBuf::from);
+    // Absolute, so quick open can find it again from any working folder.
+    let file_arg = std::env::args_os()
+        .nth(1)
+        .map(std::path::absolute)
+        .transpose()?;
     let dll_path = find_pdfium_dll()?;
     let engine = engine::EngineHandle::spawn(&dll_path)?;
-
-    // TODO: opening blocks the window from appearing until the file is read; move it onto a
-    // worker once a real "opening…" state is worth showing for large or slow files.
-    let opened = file_arg.map(|path| {
-        let doc = engine
-            .open(path.clone())
-            .map(|(handle, info)| (handle, info.page_sizes, info.outline));
-        OpenedFile { path, doc }
-    });
 
     let native_options = eframe::NativeOptions::default();
     eframe::run_native(
         "Skolia",
         native_options,
-        Box::new(move |_cc| Ok(Box::new(SkoliaApp::new(engine, opened)))),
+        Box::new(move |cc| {
+            let library = library::Library::spawn(
+                engine.clone(),
+                notes::default_db_path(),
+                cc.egui_ctx.clone(),
+            )?;
+            if let Some(path) = file_arg {
+                library.open(path);
+            }
+            Ok(Box::new(SkoliaApp::new(engine, library)))
+        }),
     )
     .map_err(|e| anyhow::anyhow!("eframe failed: {e}"))
 }

@@ -132,7 +132,8 @@
    "group": "read",
    "phase": 1,
    "done_when": "Files reopen at last page and zoom; Ctrl P fuzzy-finds library files.",
-   "status": "planned"
+   "status": "done",
+   "note": "notes crate: SQLite at %APPDATA%/Skolia/skolia.db (migrations 0001-0002), documents keyed by SHA-256 of size plus first and last MB, stores page, zoom mode and last path. One app worker (library.rs) does hashing, opening and saving off the UI thread; position is saved when the page or zoom changes. Ctrl+P lists previously opened files that still exist and fuzzy-matches them ('library' here means opened before; the full library is Phase 4). Tests: store round-trip, recent ordering, content key, zoom encoding, matching, and a pdfium-gated save-then-exit test. Verified live: page four held through maximize and restore under fit width, zoomed to 94%, closed, relaunched with no file, Ctrl+P opened it at page four and 94%. Limits: restores the page, not the offset within it; a file whose content changes starts over."
   },
   {
    "id": "F1.8",

@@ -32,7 +32,7 @@
 
 ### F1.7 · Reopen position and quick open
 - Done when: Files reopen at last page and zoom; Ctrl P fuzzy-finds previously opened files.
-- Status: planned
+- Status: done
 - Note: brings in a minimal `notes` crate early (one migration, a `positions` table keyed by content hash); "library" here means files opened before, not the full Phase 4 library.
 
 ### F1.8 · Page modes: paper, sepia, dark, dim

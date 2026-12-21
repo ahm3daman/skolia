@@ -13,6 +13,9 @@ use engine::{
 
 use crate::cache::{TileCache, TileKey};
 use crate::history::History;
+use crate::library::{Library, Opened, Reply};
+use crate::ui::quick_open::QuickOpen;
+use notes::Position;
 
 /// A render request in flight: its result arrives on `rx`, and setting `cancel` tells the
 /// engine thread to drop the result (or skip the work) if the page scrolls out of view.
@@ -36,6 +39,27 @@ pub enum ZoomMode {
 pub const ZOOM_STEP: f32 = 1.25;
 pub const ZOOM_MIN: f32 = 0.1;
 pub const ZOOM_MAX: f32 = 8.0;
+
+impl ZoomMode {
+    /// How the zoom is stored: a positive scale, 0 for fit width, -1 for fit page.
+    fn to_stored(self) -> f64 {
+        match self {
+            ZoomMode::FitWidth => 0.0,
+            ZoomMode::FitPage => -1.0,
+            ZoomMode::Custom(scale) => f64::from(scale),
+        }
+    }
+
+    fn from_stored(stored: f64) -> Self {
+        if stored > 0.0 {
+            ZoomMode::Custom((stored as f32).clamp(ZOOM_MIN, ZOOM_MAX))
+        } else if stored < 0.0 {
+            ZoomMode::FitPage
+        } else {
+            ZoomMode::FitWidth
+        }
+    }
+}
 
 /// The document opened at startup (if any), and everything the viewer needs to scroll it.
 pub struct State {
@@ -71,8 +95,18 @@ pub struct State {
     pub links: HashMap<u32, Vec<PageLink>>,
     /// The page list's visible height as of the last frame.
     pub view_height: f32,
+    /// The viewer pane's size last frame, to notice a resize.
+    pub last_viewport: Option<eframe::egui::Vec2>,
     /// A scroll offset to apply on the next frame.
     pub scroll_to: Option<eframe::egui::Vec2>,
+    pub library: Library,
+    /// The open document's identity in the database.
+    pub doc_key: Option<String>,
+    /// The page to show first in a newly opened document (not a jump: no history).
+    pub restore_page: Option<u32>,
+    /// The position last sent to be saved.
+    saved: Option<Position>,
+    pub quick_open: Option<QuickOpen>,
 }
 
 /// A successfully opened document: its handle, each page's size in PDF points, and its
@@ -192,6 +226,76 @@ impl SearchState {
 }
 
 impl State {
+    /// Replaces the document on screen, dropping everything that belonged to the old one.
+    fn show_document(&mut self, opened: Opened) {
+        if let Some(Ok((old, ..))) = self.opened.as_ref().map(|o| &o.doc) {
+            self.engine.close(*old);
+        }
+        self.retain_tiles(|_| false);
+        for (_, pending) in self.thumb_pending.drain() {
+            pending
+                .cancel
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.thumb_failed.clear();
+        self.cache = TileCache::new(crate::cache::DEFAULT_CAP_BYTES);
+        self.search.close();
+        self.search = SearchState::new();
+        self.history = History::default();
+        self.links.clear();
+        self.back_to = None;
+        self.jump_to_page = None;
+        self.jump_from_link = false;
+        self.scroll_to = None;
+        self.scroll_offset = eframe::egui::Vec2::ZERO;
+        self.view_height = 0.0;
+        self.last_viewport = None;
+        self.current_page = 0;
+        self.zoom = opened
+            .position
+            .map_or(ZoomMode::FitWidth, |p| ZoomMode::from_stored(p.zoom));
+        self.restore_page = Some(opened.position.map_or(0, |p| p.page));
+        self.saved = None;
+        self.doc_key = opened.key;
+        self.opened = Some(OpenedFile {
+            path: opened.path,
+            doc: opened.doc,
+        });
+    }
+
+    fn poll_library(&mut self) {
+        while let Some(reply) = self.library.poll() {
+            match reply {
+                Reply::Opened(opened) => self.show_document(*opened),
+                Reply::Recent(files) => {
+                    if let Some(palette) = &mut self.quick_open {
+                        palette.files = Some(files);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Sends the current page and zoom to be saved, if either has changed.
+    fn save_position(&mut self) {
+        let (Some(key), Some(opened)) = (&self.doc_key, &self.opened) else {
+            return;
+        };
+        // Until the viewer has applied the restored page, `current_page` is not yet real.
+        if opened.doc.is_err() || self.restore_page.is_some() {
+            return;
+        }
+        let position = Position {
+            page: self.current_page,
+            zoom: self.zoom.to_stored(),
+        };
+        if self.saved != Some(position) {
+            self.saved = Some(position);
+            self.library
+                .save(key.clone(), opened.path.clone(), position);
+        }
+    }
+
     /// Cancels and drops any pending render request for a tile no longer worth rendering, and
     /// forgets any recorded failure for it, as judged by `is_still_wanted`: its page may have
     /// scrolled out of the visible range, or the width it was requested at may be stale (the
@@ -215,11 +319,16 @@ pub struct SkoliaApp {
 }
 
 impl SkoliaApp {
-    pub fn new(engine: EngineHandle, opened: Option<OpenedFile>) -> Self {
+    pub fn new(engine: EngineHandle, library: Library) -> Self {
         Self {
             state: State {
                 engine,
-                opened,
+                opened: None,
+                library,
+                doc_key: None,
+                restore_page: None,
+                saved: None,
+                quick_open: None,
                 cache: TileCache::new(crate::cache::DEFAULT_CAP_BYTES),
                 pending: HashMap::new(),
                 failed: std::collections::HashSet::new(),
@@ -235,6 +344,7 @@ impl SkoliaApp {
                 back_to: None,
                 links: HashMap::new(),
                 view_height: 0.0,
+                last_viewport: None,
                 scroll_to: None,
             },
         }
@@ -243,14 +353,24 @@ impl SkoliaApp {
 
 impl eframe::App for SkoliaApp {
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
+        self.state.poll_library();
+        crate::ui::quick_open::show(ctx, &mut self.state);
+        let doc = match self.state.opened.as_ref().map(|o| &o.doc) {
+            Some(Ok((doc, ..))) => Some(*doc),
+            _ => None,
+        };
         eframe::egui::SidePanel::left("sidebar")
             .default_width(220.0)
             .show(ctx, |ui| {
-                crate::ui::sidebar::show(ui, ctx, &mut self.state);
+                // Scroll positions and open bookmarks are per document.
+                ui.push_id(doc, |ui| {
+                    crate::ui::sidebar::show(ui, ctx, &mut self.state);
+                });
             });
         eframe::egui::CentralPanel::default().show(ctx, |ui| {
             crate::ui::viewer::show(ui, ctx, &mut self.state);
         });
+        self.state.save_position();
     }
 }
 
@@ -267,6 +387,14 @@ mod tests {
             });
         }
         search
+    }
+
+    #[test]
+    fn zoom_survives_being_stored() {
+        for zoom in [ZoomMode::FitWidth, ZoomMode::FitPage, ZoomMode::Custom(1.5)] {
+            assert_eq!(ZoomMode::from_stored(zoom.to_stored()), zoom);
+        }
+        assert_eq!(ZoomMode::from_stored(f64::NAN), ZoomMode::FitWidth);
     }
 
     #[test]

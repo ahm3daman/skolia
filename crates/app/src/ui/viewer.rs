@@ -160,7 +160,10 @@ fn jump_to_hit_offset(
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     let Some(opened) = &state.opened else {
         ui.heading("Skolia");
-        ui.label("No file open. Run with a PDF path, e.g. `app.exe file.pdf`.");
+        ui.label(format!(
+            "No file open. {} finds files opened before, or run `app.exe file.pdf`.",
+            keymap::ActionId::QuickOpen.default_shortcut()
+        ));
         return;
     };
 
@@ -188,7 +191,10 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     let viewport_h = ui.available_height().max(1.0);
     let viewport = Vec2::new(viewport_w, viewport_h);
 
-    let old_layout = compute_layout(state.zoom, viewport_w, viewport_h, &page_sizes);
+    // What is on screen was laid out for last frame's viewport, which differs after a resize.
+    let old_viewport = state.last_viewport.replace(viewport).unwrap_or(viewport);
+    let old_layout = compute_layout(state.zoom, old_viewport.x, old_viewport.y, &page_sizes);
+    let resized = old_viewport != viewport;
 
     let cursor_rel = ctx
         .input(|i| i.pointer.hover_pos())
@@ -296,15 +302,20 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         });
     }
 
-    let layout = if let Some(zoom) = new_zoom {
-        state.zoom = zoom;
+    let layout = if new_zoom.is_some() || resized {
+        state.zoom = new_zoom.unwrap_or(state.zoom);
         compute_layout(state.zoom, viewport_w, viewport_h, &page_sizes)
     } else {
         old_layout
     };
 
-    let mut forced_offset =
-        new_zoom.map(|_| anchored_offset(&layout, anchor, cursor_rel, viewport));
+    // A zoom keeps the point under the cursor still; a resize keeps the top of the view, so
+    // Fit width and Fit page don't slide to another page. The scroll area does the clamping.
+    let mut forced_offset = if new_zoom.is_some() {
+        Some(anchored_offset(&layout, anchor, cursor_rel, viewport))
+    } else {
+        resized.then(|| anchored_offset(&layout, here, Vec2::ZERO, Vec2::ZERO))
+    };
 
     let mut jump = None;
     let mut from_search = false;
@@ -337,6 +348,11 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
             state.search.jump_recorded |= from_search;
         }
         forced_offset = Some(target);
+    }
+
+    if let Some(page) = state.restore_page.take() {
+        let last = layout.offsets_y.len() - 1;
+        forced_offset = Some(Vec2::new(0.0, layout.offsets_y[(page as usize).min(last)]));
     }
 
     let (back_key, forward_key) = ctx.input_mut(|i| {

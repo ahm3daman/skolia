@@ -16,6 +16,7 @@ pub enum ActionId {
     FindClose,
     Back,
     Forward,
+    QuickOpen,
 }
 
 impl ActionId {
@@ -34,6 +35,7 @@ impl ActionId {
             ActionId::FindClose => "Esc",
             ActionId::Back => "Alt+Left",
             ActionId::Forward => "Alt+Right",
+            ActionId::QuickOpen => "Ctrl+P",
         }
     }
 
@@ -52,6 +54,7 @@ impl ActionId {
             ActionId::FindClose => "Close find",
             ActionId::Back => "Back",
             ActionId::Forward => "Forward",
+            ActionId::QuickOpen => "Quick open",
         }
     }
 }
