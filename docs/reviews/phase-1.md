@@ -60,11 +60,18 @@ network.
   The app is not capped at 60.
 - **Reopens where you left it:** see F1.7.
 
+### Real-book check (added after the review)
+
+The owner's copy of a 529-page general relativity book (56 MB, 26 outline entries), timed on a
+copy in release builds: open 405 ms, open plus first page 579 ms (one run; the file may have been
+in the OS cache). Sampling 67 pages at 1600 px: median 32 ms and p95 35 ms per page (dark: 49 and
+52 ms), with page 1 the slowest at 162 ms. A search for "metric" found 1,089 hits in 852 ms. No
+links were found in the first 30 pages, so link jumps were not tried on it. **The owner's scroll
+of this book is still to be recorded.**
+
 ## What was skipped, and why
 
-- **A real paper.** The owner's one attempt used the placeholder path from my instructions, so
-  every gate figure comes from generated PDFs (plain text plus one picture). A real paper with
-  figures, or a scan, has not been opened.
+- **Before the real-book check above,** every gate figure came from generated PDFs.
 - **`tests/corpus/` does not exist.** The phase notes asked for a long paper, a scanned book,
   rotated pages, an encrypted file and a broken xref early on. Graceful failure on broken or
   encrypted PDFs was checked by reading the code (both reviewer passes), not by running such
