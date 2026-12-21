@@ -41,7 +41,7 @@ fn main() -> anyhow::Result<()> {
     let opened = file_arg.map(|path| {
         let doc = engine
             .open(path.clone())
-            .map(|(handle, info)| (handle, info.page_sizes));
+            .map(|(handle, info)| (handle, info.page_sizes, info.outline));
         OpenedFile { path, doc }
     });
 

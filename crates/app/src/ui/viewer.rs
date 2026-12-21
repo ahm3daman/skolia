@@ -171,7 +171,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     };
 
     let (doc, page_sizes) = match &opened.doc {
-        Ok((doc, sizes)) => (*doc, sizes.clone()),
+        Ok((doc, sizes, _outline)) => (*doc, sizes.clone()),
         Err(e) => {
             ui.heading("Skolia");
             ui.label(format!("Could not open {}: {e}", opened.path.display()));
@@ -324,6 +324,12 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         }
     }
 
+    if let Some(page) = state.jump_to_page.take() {
+        if let Some(&top) = layout.offsets_y.get(page as usize) {
+            forced_offset = Some(Vec2::new(state.scroll_offset.x, top));
+        }
+    }
+
     let mut scroll_area = egui::ScrollArea::both();
     if let Some(offset) = forced_offset {
         scroll_area = scroll_area.scroll_offset(offset);
@@ -341,14 +347,19 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         let lo = viewport_rect.min.y;
         let hi = viewport_rect.max.y + screen_height; // one screen ahead, per performance.md
 
+        // `<=`, not `<`: a page whose top sits exactly at `lo` (as a forced jump-to-page
+        // offset always does) has started, not ended, so it counts as the first visible page
+        // rather than the one before it.
         let first = layout
             .offsets_y
-            .partition_point(|&o| o < lo)
+            .partition_point(|&o| o <= lo)
             .saturating_sub(1);
         let last = layout
             .offsets_y
             .partition_point(|&o| o < hi)
             .min(layout.heights.len());
+
+        state.current_page = first as u32;
 
         for page in first..last {
             let rect = egui::Rect::from_min_size(

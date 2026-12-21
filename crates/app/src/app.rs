@@ -6,7 +6,9 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
 
-use engine::{DocHandle, EngineError, EngineHandle, RenderedPage, SearchHit, SearchUpdate};
+use engine::{
+    DocHandle, EngineError, EngineHandle, OutlineNode, RenderedPage, SearchHit, SearchUpdate,
+};
 
 use crate::cache::{TileCache, TileKey};
 
@@ -42,16 +44,31 @@ pub struct State {
     /// Pages whose last render attempt failed outright (e.g. the engine thread is gone),
     /// so the viewer stops endlessly retrying them.
     pub failed: std::collections::HashSet<TileKey>,
+    /// The sidebar's own in-flight thumbnail renders and failures, kept separate from
+    /// `pending`/`failed`: the viewer prunes those down to only its own currently-visible
+    /// pages every frame, which would otherwise cancel a thumbnail the moment it was requested.
+    pub thumb_pending: HashMap<TileKey, PendingRender>,
+    pub thumb_failed: std::collections::HashSet<TileKey>,
     pub zoom: ZoomMode,
     /// The scroll area's offset as of the end of the last frame, so a zoom change can anchor
     /// the point under the cursor using where the view actually was.
     pub scroll_offset: eframe::egui::Vec2,
     pub search: SearchState,
+    /// The first (partly) visible page as of the end of the last frame, so the outline pane
+    /// can highlight the section that contains it.
+    pub current_page: u32,
+    /// Set by the outline tree or the thumbnail strip to scroll a given page to the top of the
+    /// viewport on the next frame.
+    pub jump_to_page: Option<u32>,
 }
+
+/// A successfully opened document: its handle, each page's size in PDF points, and its
+/// bookmark tree (empty if it has none).
+pub type DocContents = (DocHandle, Vec<(f32, f32)>, Vec<OutlineNode>);
 
 pub struct OpenedFile {
     pub path: PathBuf,
-    pub doc: Result<(DocHandle, Vec<(f32, f32)>), EngineError>,
+    pub doc: Result<DocContents, EngineError>,
 }
 
 /// Ctrl+F find state: a document-wide text search, its hits streaming in off the UI thread.
@@ -186,9 +203,13 @@ impl SkoliaApp {
                 cache: TileCache::new(crate::cache::DEFAULT_CAP_BYTES),
                 pending: HashMap::new(),
                 failed: std::collections::HashSet::new(),
+                thumb_pending: HashMap::new(),
+                thumb_failed: std::collections::HashSet::new(),
                 zoom: ZoomMode::FitWidth,
                 scroll_offset: eframe::egui::Vec2::ZERO,
                 search: SearchState::new(),
+                current_page: 0,
+                jump_to_page: None,
             },
         }
     }
@@ -196,6 +217,11 @@ impl SkoliaApp {
 
 impl eframe::App for SkoliaApp {
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
+        eframe::egui::SidePanel::left("sidebar")
+            .default_width(220.0)
+            .show(ctx, |ui| {
+                crate::ui::sidebar::show(ui, ctx, &mut self.state);
+            });
         eframe::egui::CentralPanel::default().show(ctx, |ui| {
             crate::ui::viewer::show(ui, ctx, &mut self.state);
         });

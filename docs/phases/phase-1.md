@@ -24,7 +24,7 @@
 
 ### F1.5 · Outline and thumbnails
 - Done when: Bookmarks tree and page thumbnails; clicking jumps; current section highlighted.
-- Status: planned
+- Status: done
 
 ### F1.6 · Back/forward and 'Back to page N'
 - Done when: Every jump is recorded; Alt Left/Right work; a floating 'Back to page N' appears after a link jump.

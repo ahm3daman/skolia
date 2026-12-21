@@ -1,6 +1,6 @@
 //! The only crate that touches Pdfium. One owner thread; all access goes over a channel.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -34,6 +34,17 @@ pub type DocHandle = u64;
 pub struct DocInfo {
     pub page_count: u32,
     pub page_sizes: Vec<(f32, f32)>,
+    pub outline: Vec<OutlineNode>,
+}
+
+/// One entry in a document's bookmark tree (the PDF's `/Outlines`).
+#[derive(Debug, Clone)]
+pub struct OutlineNode {
+    pub title: String,
+    /// The page it jumps to, if its destination resolved to one (some bookmarks only group
+    /// their children and have no destination of their own).
+    pub page_index: Option<u32>,
+    pub children: Vec<OutlineNode>,
 }
 
 /// One rendered page, as straight-alpha RGBA8 pixels.
@@ -123,9 +134,11 @@ impl EngineHandle {
                                         .iter()
                                         .map(|page| effective_size(&page))
                                         .collect();
+                                    let outline = build_outline(doc.bookmarks().root());
                                     let info = DocInfo {
                                         page_count: doc.pages().len() as u32,
                                         page_sizes,
+                                        outline,
                                     };
                                     let handle = next_handle;
                                     next_handle += 1;
@@ -325,6 +338,65 @@ fn render_page(
     })
 }
 
+/// Walks a bookmark level (one node plus its `next_sibling()` chain), recursing into each
+/// node's children. Guards against a cyclic bookmark graph (seen in some malformed PDFs) with
+/// a `visited` set, since `PdfBookmark` itself is just an opaque, cheaply-compared handle.
+/// Outline trees are shallow in practice (a handful of levels); this is just a backstop against
+/// a pathologically deep one, same spirit as `visited` below.
+const MAX_OUTLINE_DEPTH: u32 = 64;
+
+fn build_outline(first: Option<PdfBookmark>) -> Vec<OutlineNode> {
+    let mut visited = HashSet::new();
+    build_outline_level(first, &mut visited, 0)
+}
+
+/// Walks one bookmark level (`first` plus its `next_sibling()` chain), recursing into each
+/// node's children. `visited` is shared across the *whole* walk (not just one level), and
+/// `depth` is capped, so a cyclic or pathologically deep bookmark graph (seen in some malformed
+/// PDFs) can't recurse forever — `PdfBookmark` is just an opaque, cheaply-compared handle, so
+/// checking it costs nothing a real reader wouldn't already pay for next_sibling()/first_child().
+fn build_outline_level<'a>(
+    first: Option<PdfBookmark<'a>>,
+    visited: &mut HashSet<PdfBookmark<'a>>,
+    depth: u32,
+) -> Vec<OutlineNode> {
+    if depth >= MAX_OUTLINE_DEPTH {
+        return Vec::new();
+    }
+    let mut nodes = Vec::new();
+    let mut next = first;
+    while let Some(bookmark) = next {
+        if !visited.insert(bookmark.clone()) {
+            break;
+        }
+        let title = bookmark.title().unwrap_or_default();
+        // A bookmark's target is either a direct /Dest, or (per FPDFBookmark_GetDest's own doc
+        // comment) a /GoTo action's /D, checked first since a bookmark with an action has no
+        // /Dest of its own.
+        let action_page_index = bookmark.action().and_then(|action| {
+            action
+                .as_local_destination_action()
+                .and_then(|a| a.destination().ok())
+                .and_then(|dest| dest.page_index().ok())
+        });
+        let page_index = action_page_index
+            .or_else(|| {
+                bookmark
+                    .destination()
+                    .and_then(|dest| dest.page_index().ok())
+            })
+            .and_then(|idx| u32::try_from(idx).ok());
+        let children = build_outline_level(bookmark.first_child(), visited, depth + 1);
+        next = bookmark.next_sibling();
+        nodes.push(OutlineNode {
+            title,
+            page_index,
+            children,
+        });
+    }
+    nodes
+}
+
 /// A page's width and height in PDF points as it is actually displayed. Pdfium's own
 /// `FPDF_GetPageWidthF`/`FPDF_GetPageHeightF` already account for the page's `/Rotate`
 /// entry (its header says so explicitly), so no manual swap is needed even for a page
@@ -407,6 +479,146 @@ mod tests {
     /// (no embedding needed), for exercising text search.
     fn text_pdf() -> Vec<u8> {
         text_pdf_rotated(0)
+    }
+
+    /// A single-page PDF whose bookmark tree is cyclic across *levels*, not just siblings:
+    /// "Section A1"'s `/First` points back up to its own parent, "Chapter A", rather than to
+    /// a sibling. A cycle guard that only covers one level's sibling chain (not the whole walk)
+    /// would recurse into this forever.
+    fn cyclic_outline_pdf() -> Vec<u8> {
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = vec![0usize];
+
+        let push_object = |out: &mut Vec<u8>, offsets: &mut Vec<usize>, body: &str| {
+            let id = offsets.len();
+            offsets.push(out.len());
+            out.extend(format!("{id} 0 obj\n{body}\nendobj\n").into_bytes());
+        };
+
+        // 1: catalog, 2: page tree, 3: page, 4: outline root, 5: Chapter A, 6: Section A1
+        // (whose /First points back to Chapter A, object 5).
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
+        );
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        );
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 260] >>",
+        );
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Type /Outlines /First 5 0 R /Last 5 0 R /Count 1 >>",
+        );
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Title (Chapter A) /Parent 4 0 R /First 6 0 R /Last 6 0 R /Count 1 \
+             /Dest [3 0 R /Fit] >>",
+        );
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Title (Section A1) /Parent 5 0 R /First 5 0 R /Last 5 0 R /Count 1 \
+             /Dest [3 0 R /Fit] >>",
+        );
+
+        let xref_offset = out.len();
+        out.extend(format!("xref\n0 {}\n", offsets.len()).into_bytes());
+        out.extend(b"0000000000 65535 f \n");
+        for &offset in &offsets[1..] {
+            out.extend(format!("{offset:010} 00000 n \n").into_bytes());
+        }
+        out.extend(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF",
+                offsets.len(),
+                xref_offset
+            )
+            .into_bytes(),
+        );
+
+        out
+    }
+
+    /// A 3-page PDF with a two-level `/Outlines` tree: "Chapter 1" (-> page 0) with a child
+    /// "Section 1.1" (-> page 1), and a sibling "Chapter 2" (-> page 2, via a `/GoTo` action
+    /// rather than a direct `/Dest`, like Chapter 1 uses).
+    fn outline_pdf() -> Vec<u8> {
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = vec![0usize];
+
+        let push_object = |out: &mut Vec<u8>, offsets: &mut Vec<usize>, body: &str| {
+            let id = offsets.len();
+            offsets.push(out.len());
+            out.extend(format!("{id} 0 obj\n{body}\nendobj\n").into_bytes());
+        };
+
+        // 1: catalog, 2: page tree, 3-5: pages, 6: outline root, 7: Chapter 1, 8: Section 1.1,
+        // 9: Chapter 2's /GoTo action, 10: Chapter 2.
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R >>",
+        );
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+        );
+        for _ in 0..3 {
+            push_object(
+                &mut out,
+                &mut offsets,
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 260] >>",
+            );
+        }
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Type /Outlines /First 7 0 R /Last 10 0 R /Count 2 >>",
+        );
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Title (Chapter 1) /Parent 6 0 R /Next 10 0 R /First 8 0 R /Last 8 0 R \
+             /Count 1 /Dest [3 0 R /Fit] >>",
+        );
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Title (Section 1.1) /Parent 7 0 R /Dest [4 0 R /Fit] >>",
+        );
+        push_object(&mut out, &mut offsets, "<< /S /GoTo /D [5 0 R /Fit] >>");
+        push_object(
+            &mut out,
+            &mut offsets,
+            "<< /Title (Chapter 2) /Parent 6 0 R /Prev 7 0 R /A 9 0 R >>",
+        );
+
+        let xref_offset = out.len();
+        out.extend(format!("xref\n0 {}\n", offsets.len()).into_bytes());
+        out.extend(b"0000000000 65535 f \n");
+        for &offset in &offsets[1..] {
+            out.extend(format!("{offset:010} 00000 n \n").into_bytes());
+        }
+        out.extend(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF",
+                offsets.len(),
+                xref_offset
+            )
+            .into_bytes(),
+        );
+
+        out
     }
 
     /// `text_pdf`, with the page additionally carrying a `/Rotate` entry — for checking whether
@@ -645,6 +857,51 @@ mod tests {
         // Same content stream, same /Rotate-independent coordinates: the rect must match
         // regardless of the page's /Rotate entry.
         assert_eq!(unrotated_hits[0].rects, rotated_hits[0].rects);
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn outline_reports_titles_pages_and_nesting() {
+        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let file = write_fixture(&outline_pdf());
+        let (_doc, info) = handle.open(file.path().to_owned()).expect("should open");
+
+        assert_eq!(info.outline.len(), 2, "two top-level chapters");
+
+        let chapter1 = &info.outline[0];
+        assert_eq!(chapter1.title, "Chapter 1");
+        assert_eq!(chapter1.page_index, Some(0));
+        assert_eq!(chapter1.children.len(), 1);
+        assert_eq!(chapter1.children[0].title, "Section 1.1");
+        assert_eq!(chapter1.children[0].page_index, Some(1));
+        assert!(chapter1.children[0].children.is_empty());
+
+        let chapter2 = &info.outline[1];
+        assert_eq!(chapter2.title, "Chapter 2");
+        // Reached via a /GoTo action rather than a direct /Dest, same as a real reader resolves.
+        assert_eq!(chapter2.page_index, Some(2));
+        assert!(chapter2.children.is_empty());
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn a_cyclic_bookmark_graph_does_not_hang_or_overflow() {
+        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let file = write_fixture(&cyclic_outline_pdf());
+        // If build_outline's cycle guard didn't cover the whole walk (just one level's
+        // siblings), this would recurse forever and the test would hang rather than fail.
+        let (_doc, info) = handle.open(file.path().to_owned()).expect("should open");
+        assert_eq!(info.outline.len(), 1);
+        assert_eq!(info.outline[0].title, "Chapter A");
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn a_document_with_no_bookmarks_reports_an_empty_outline() {
+        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let file = write_fixture(&minimal_pdf(2));
+        let (_doc, info) = handle.open(file.path().to_owned()).expect("should open");
+        assert!(info.outline.is_empty());
     }
 
     #[test]
