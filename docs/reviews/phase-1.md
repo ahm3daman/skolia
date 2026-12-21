@@ -113,5 +113,5 @@ of this book is still to be recorded.**
 ## Result
 
 **All nine done-when lines are met with evidence from this session.** The gate is met on synthetic
-500-page input. One check is still open before tagging `phase-1-done`: opening and scrolling one of
-the owner's real long papers.
+500-page input, and the owner's 529-page book opens within it. One check is still open before
+tagging `phase-1-done`: the owner's scroll of that book.
