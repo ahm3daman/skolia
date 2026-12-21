@@ -21,6 +21,7 @@ pub enum NotesError {
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_positions.sql"),
     include_str!("../migrations/0002_paths.sql"),
+    include_str!("../migrations/0003_rotations.sql"),
 ];
 
 /// How much of each end of a file goes into its key.
@@ -118,6 +119,41 @@ impl Store {
         Ok(())
     }
 
+    /// The pages of a document the reader has turned, as `(page, quarter turns clockwise)`.
+    pub fn rotations(&self, key: &str) -> Result<Vec<(u32, u8)>, NotesError> {
+        let mut statement = self.conn.prepare(
+            "SELECT page, quarter_turns FROM rotations WHERE doc_hash = ?1 ORDER BY page",
+        )?;
+        let rows = statement.query_map([key], |row| Ok((row.get(0)?, row.get::<_, i64>(1)?)))?;
+        let mut rotations = Vec::new();
+        for row in rows {
+            let (page, turns) = row?;
+            // Whatever is in the file, callers only ever see 1, 2 or 3.
+            let turns = turns.rem_euclid(4) as u8;
+            if turns != 0 {
+                rotations.push((page, turns));
+            }
+        }
+        Ok(rotations)
+    }
+
+    /// Records how far one page is turned; zero forgets it.
+    pub fn set_rotation(&self, key: &str, page: u32, quarter_turns: u8) -> Result<(), NotesError> {
+        if quarter_turns == 0 {
+            self.conn.execute(
+                "DELETE FROM rotations WHERE doc_hash = ?1 AND page = ?2",
+                params![key, page],
+            )?;
+        } else {
+            self.conn.execute(
+                "INSERT OR REPLACE INTO rotations (doc_hash, page, quarter_turns)
+                 VALUES (?1, ?2, ?3)",
+                params![key, page, quarter_turns],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Every file opened before, most recently used first.
     pub fn recent(&self) -> Result<Vec<PathBuf>, NotesError> {
         let mut statement = self.conn.prepare(
@@ -171,6 +207,24 @@ mod tests {
             store.recent().unwrap(),
             [PathBuf::from("moved.pdf"), PathBuf::from("b.pdf")]
         );
+    }
+
+    #[test]
+    fn page_rotations_are_kept_per_document_and_zero_forgets() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("test.db")).unwrap();
+        store.set_rotation("a", 4, 1).unwrap();
+        store.set_rotation("a", 2, 3).unwrap();
+        store.set_rotation("a", 4, 2).unwrap();
+        store.set_rotation("b", 0, 1).unwrap();
+        assert_eq!(store.rotations("a").unwrap(), [(2, 3), (4, 2)]);
+        store.set_rotation("a", 2, 0).unwrap();
+        assert_eq!(store.rotations("a").unwrap(), [(4, 2)]);
+        store
+            .conn
+            .execute_batch("INSERT INTO rotations VALUES ('c', 1, 255), ('c', 2, -4)")
+            .unwrap();
+        assert_eq!(store.rotations("c").unwrap(), [(1, 3)]);
     }
 
     #[test]

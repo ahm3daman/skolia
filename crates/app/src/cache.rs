@@ -9,9 +9,9 @@ use eframe::egui::{self, TextureHandle};
 pub const DEFAULT_CAP_BYTES: usize = 512 * 1024 * 1024;
 
 /// A cached tile's key: page index, the device-pixel width it was rendered at (so a window
-/// resize or a DPI change invalidates the old tile instead of stretching it), and whether it
-/// was rendered dark.
-pub type TileKey = (u32, u32, bool);
+/// resize or a DPI change invalidates the old tile instead of stretching it), whether it was
+/// rendered dark, and the reader's quarter turns.
+pub type TileKey = (u32, u32, bool, u8);
 
 /// One page's cached texture plus the memory it counts for against the cap.
 struct Entry {
@@ -50,7 +50,7 @@ impl TileCache {
     pub fn insert(&mut self, ctx: &egui::Context, key: TileKey, image: egui::ColorImage) {
         let bytes = image.width() * image.height() * 4;
         let texture = ctx.load_texture(
-            format!("page-{}-{}-{}", key.0, key.1, key.2),
+            format!("page-{}-{}-{}-{}", key.0, key.1, key.2, key.3),
             image,
             egui::TextureOptions::LINEAR,
         );
@@ -99,23 +99,23 @@ mod tests {
         // Each 10x10 image is 400 bytes; cap fits two.
         let mut cache = TileCache::new(800);
 
-        cache.insert(&ctx, (0, 400, false), image(10));
-        cache.insert(&ctx, (1, 400, false), image(10));
-        assert!(cache.contains((0, 400, false)));
-        assert!(cache.contains((1, 400, false)));
+        cache.insert(&ctx, (0, 400, false, 0), image(10));
+        cache.insert(&ctx, (1, 400, false, 0), image(10));
+        assert!(cache.contains((0, 400, false, 0)));
+        assert!(cache.contains((1, 400, false, 0)));
 
         // Touch page 0 so page 1 becomes the least recently used.
-        cache.get((0, 400, false));
-        cache.insert(&ctx, (2, 400, false), image(10));
+        cache.get((0, 400, false, 0));
+        cache.insert(&ctx, (2, 400, false, 0), image(10));
 
         assert!(
-            cache.contains((0, 400, false)),
+            cache.contains((0, 400, false, 0)),
             "recently touched page should survive eviction"
         );
         assert!(
-            !cache.contains((1, 400, false)),
+            !cache.contains((1, 400, false, 0)),
             "least-recently-used page should be evicted"
         );
-        assert!(cache.contains((2, 400, false)));
+        assert!(cache.contains((2, 400, false, 0)));
     }
 }

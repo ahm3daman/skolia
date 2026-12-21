@@ -18,6 +18,8 @@ pub struct Opened {
     /// `None` if the file could not be read to identify it.
     pub key: Option<String>,
     pub position: Option<Position>,
+    /// Pages the reader has turned, as `(page, quarter turns clockwise)`.
+    pub rotations: Vec<(u32, u8)>,
 }
 
 /// What the worker sends back.
@@ -31,6 +33,7 @@ enum Job {
     Open(PathBuf),
     Save(String, PathBuf, Position),
     Recent,
+    Rotate(String, u32, u8),
 }
 
 /// Handle to the worker. Dropping it waits for pending saves to be written.
@@ -67,6 +70,10 @@ impl Library {
 
     pub fn save(&self, key: String, path: PathBuf, position: Position) {
         self.send(Job::Save(key, path, position));
+    }
+
+    pub fn save_rotation(&self, key: String, page: u32, quarter_turns: u8) {
+        self.send(Job::Rotate(key, page, quarter_turns));
     }
 
     pub fn request_recent(&self) {
@@ -112,6 +119,13 @@ fn run(
                     }),
                     _ => None,
                 };
+                let rotations = match (&store, &key) {
+                    (Some(store), Some(key)) => store.rotations(key).unwrap_or_else(|e| {
+                        eprintln!("could not read the page rotations: {e}");
+                        Vec::new()
+                    }),
+                    _ => Vec::new(),
+                };
                 let doc = engine
                     .open(path.clone())
                     .map(|(handle, info)| (handle, info.page_sizes, info.outline));
@@ -120,12 +134,21 @@ fn run(
                     doc,
                     key,
                     position,
+                    rotations,
                 }))
             }
             Job::Save(key, path, position) => {
                 if let Some(store) = &store {
                     if let Err(e) = store.save(&key, &path, position) {
                         eprintln!("could not save the reading position: {e}");
+                    }
+                }
+                continue;
+            }
+            Job::Rotate(key, page, quarter_turns) => {
+                if let Some(store) = &store {
+                    if let Err(e) = store.set_rotation(&key, page, quarter_turns) {
+                        eprintln!("could not save the page rotation: {e}");
                     }
                 }
                 continue;

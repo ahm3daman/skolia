@@ -7,6 +7,7 @@ use eframe::egui::{self, Context, Ui};
 use engine::OutlineNode;
 
 use crate::app::State;
+use crate::ui::viewer::turned;
 
 const THUMB_WIDTH: f32 = 150.0;
 const THUMB_GAP: f32 = 8.0;
@@ -47,7 +48,11 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         .show_viewport(ui, |ui, viewport_rect| {
             let heights: Vec<f32> = page_sizes
                 .iter()
-                .map(|&(w, h)| THUMB_WIDTH * h / w.max(1.0))
+                .zip(0u32..)
+                .map(|(&size, page)| {
+                    let (w, h) = turned(size, state.turns(page));
+                    THUMB_WIDTH * h / w.max(1.0)
+                })
                 .collect();
             let mut offsets = Vec::with_capacity(heights.len());
             let mut y = 0.0;
@@ -78,9 +83,11 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
 
             // A render nobody will poll (scrolled away, or the other page mode) is cancelled,
             // or it would keep the UI repainting for good.
-            let dark = state.tile_key(0, THUMB_RENDER_WIDTH).2;
-            state.thumb_pending.retain(|&(page, _, was_dark), pending| {
-                let keep = (first..last).contains(&(page as usize)) && was_dark == dark;
+            let wanted: Vec<_> = (first..last)
+                .map(|page| state.tile_key(page as u32, THUMB_RENDER_WIDTH))
+                .collect();
+            state.thumb_pending.retain(|key, pending| {
+                let keep = wanted.contains(key);
                 if !keep {
                     pending
                         .cancel

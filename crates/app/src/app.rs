@@ -110,6 +110,10 @@ pub struct State {
     pub quick_open: Option<QuickOpen>,
     /// Applies to every document.
     pub page_mode: PageMode,
+    /// The open document's turned pages, in quarter turns clockwise.
+    pub rotations: HashMap<u32, u8>,
+    /// A page to turn further, set by the page's menu and applied on the next frame.
+    pub rotate_request: Option<(u32, u8)>,
 }
 
 /// A successfully opened document: its handle, each page's size in PDF points, and its
@@ -235,7 +239,30 @@ impl State {
             page,
             render_width,
             self.page_mode.inverted_levels().is_some(),
+            self.turns(page),
         )
+    }
+
+    /// How far the reader has turned `page`, in quarter turns clockwise.
+    pub fn turns(&self, page: u32) -> u8 {
+        self.rotations.get(&page).copied().unwrap_or(0)
+    }
+
+    /// Applies and remembers a pending page rotation; returns whether there was one.
+    pub fn apply_rotation(&mut self) -> bool {
+        let Some((page, more)) = self.rotate_request.take() else {
+            return false;
+        };
+        let turns = (self.turns(page) + more) % 4;
+        if turns == 0 {
+            self.rotations.remove(&page);
+        } else {
+            self.rotations.insert(page, turns);
+        }
+        if let Some(key) = &self.doc_key {
+            self.library.save_rotation(key.clone(), page, turns);
+        }
+        true
     }
 
     /// Asks the engine for `key`'s tile, coloured for the current page mode.
@@ -250,7 +277,7 @@ impl State {
         let cancel = Arc::new(AtomicBool::new(false));
         let rx = self
             .engine
-            .request_render(doc, key.0, key.1, invert, cancel.clone());
+            .request_render(doc, key.0, key.1, invert, key.3, cancel.clone());
         PendingRender { rx, cancel }
     }
 
@@ -258,11 +285,11 @@ impl State {
     /// While the right one is still rendering, the other (light for dark, or dark for light)
     /// stands in, so a mode switch never blanks the page or flashes it white.
     pub fn page_image(&mut self, key: TileKey) -> Option<eframe::egui::Image<'static>> {
-        let (page, width, dark) = key;
+        let (page, width, dark, turns) = key;
         let (texture, tint) = if let Some(texture) = self.cache.get(key) {
             (texture, self.page_mode.tint())
         } else {
-            let texture = self.cache.get((page, width, !dark))?;
+            let texture = self.cache.get((page, width, !dark, turns))?;
             let tint = if dark {
                 PageMode::Dim.tint()
             } else {
@@ -307,6 +334,8 @@ impl State {
             .map_or(ZoomMode::FitWidth, |p| ZoomMode::from_stored(p.zoom));
         self.restore_page = Some(opened.position.map_or(0, |p| p.page));
         self.saved = None;
+        self.rotations = opened.rotations.into_iter().collect();
+        self.rotate_request = None;
         self.doc_key = opened.key;
         self.opened = Some(OpenedFile {
             path: opened.path,
@@ -381,6 +410,8 @@ impl SkoliaApp {
                 saved: None,
                 quick_open: None,
                 page_mode: PageMode::default(),
+                rotations: HashMap::new(),
+                rotate_request: None,
                 cache: TileCache::new(crate::cache::DEFAULT_CAP_BYTES),
                 pending: HashMap::new(),
                 failed: std::collections::HashSet::new(),

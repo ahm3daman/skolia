@@ -11,6 +11,7 @@ use pdfium_render::prelude::*;
 use thiserror::Error;
 
 mod dark;
+mod geometry;
 pub use dark::Inversion;
 
 /// An error opening or reading a document through the engine thread.
@@ -59,16 +60,16 @@ pub struct RenderedPage {
     pub links: Vec<PageLink>,
 }
 
-/// An internal link: its clickable area in PDF points (`(left, bottom, right, top)`) and the
-/// page it goes to.
+/// An internal link: its clickable area, placed like [`SearchHit::rects`], and the page it goes
+/// to.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageLink {
     pub rect: (f32, f32, f32, f32),
     pub page_index: u32,
 }
 
-/// One match's location: the page it's on, and the rect(s) it covers in that page's PDF-point
-/// space (origin bottom-left, as `(left, bottom, right, top)`) — more than one rect when the
+/// One match's location: the page it's on, and the rect(s) it covers on the page as displayed
+/// (points from its bottom-left, as `(left, bottom, right, top)`) — more than one rect when the
 /// match spans a line break.
 #[derive(Debug, Clone)]
 pub struct SearchHit {
@@ -93,6 +94,7 @@ enum Request {
         page_index: u32,
         target_width: u32,
         invert: Option<Inversion>,
+        quarter_turns: u8,
         cancel: Arc<AtomicBool>,
         reply: Sender<Result<RenderedPage, EngineError>>,
     },
@@ -166,14 +168,21 @@ impl EngineHandle {
                             page_index,
                             target_width,
                             invert,
+                            quarter_turns,
                             cancel,
                             reply,
                         } => {
                             if cancel.load(Ordering::Relaxed) {
                                 continue; // no longer visible; don't spend time rendering it
                             }
-                            let result =
-                                render_page(&documents, doc, page_index, target_width, invert);
+                            let result = render_page(
+                                &documents,
+                                doc,
+                                page_index,
+                                target_width,
+                                invert,
+                                quarter_turns,
+                            );
                             if !cancel.load(Ordering::Relaxed) {
                                 let _ = reply.send(result);
                             }
@@ -218,13 +227,15 @@ impl EngineHandle {
     /// receiver, which the caller should poll (e.g. with `try_recv()`) rather than block on,
     /// per `ui-egui.md`. Setting `cancel` lets a page that scrolled out of view be dropped
     /// before (or, if already rendering, after) the work is done. `invert` asks for the dark
-    /// page mode.
+    /// page mode, and `quarter_turns` turns the bitmap clockwise (the reader's own rotation);
+    /// `target_width` is the width after turning.
     pub fn request_render(
         &self,
         doc: DocHandle,
         page_index: u32,
         target_width: u32,
         invert: Option<Inversion>,
+        quarter_turns: u8,
         cancel: Arc<AtomicBool>,
     ) -> Receiver<Result<RenderedPage, EngineError>> {
         let (reply, result_rx) = mpsc::channel();
@@ -233,6 +244,7 @@ impl EngineHandle {
             page_index,
             target_width,
             invert,
+            quarter_turns,
             cancel,
             reply,
         });
@@ -298,24 +310,9 @@ fn search_document(
             if cancel.load(Ordering::Relaxed) {
                 return;
             }
-            // shortcut: these rects are in the page's own content-stream space, which stays
-            // the same regardless of a /Rotate entry (confirmed by
-            // search_hit_rect_on_a_rotated_page_is_in_the_pages_own_unrotated_space) — unlike
-            // DocInfo.page_sizes/the rendered bitmap, which pdfium already rotates. A PDF with
-            // an embedded /Rotate will therefore get mis-placed highlights until this is made
-            // rotation-aware; upgrade when F1.9 (view rotation) teaches the viewer the general
-            // raw-to-display transform it will need anyway.
             let rects = segments
                 .iter()
-                .map(|segment| {
-                    let b = segment.bounds();
-                    (
-                        b.left().value,
-                        b.bottom().value,
-                        b.right().value,
-                        b.top().value,
-                    )
-                })
+                .filter_map(|segment| geometry::shown_rect(&page, segment.bounds()))
                 .collect();
             let hit = SearchHit {
                 page_index: page_index as u32,
@@ -329,12 +326,15 @@ fn search_document(
     let _ = reply.send(SearchUpdate::Done);
 }
 
+const MAX_BITMAP_SIDE: f32 = 8192.0;
+
 fn render_page(
     documents: &HashMap<DocHandle, PdfDocument>,
     doc: DocHandle,
     page_index: u32,
     target_width: u32,
     invert: Option<Inversion>,
+    quarter_turns: u8,
 ) -> Result<RenderedPage, EngineError> {
     let document = documents.get(&doc).ok_or(EngineError::UnknownDocument)?;
     let page = document
@@ -345,7 +345,19 @@ fn render_page(
     let (width_pts, height_pts) = effective_size(&page);
     let target_width = target_width.max(1) as i32;
     let aspect = height_pts / width_pts.max(1.0);
-    let target_height = ((target_width as f32) * aspect).round().max(1.0) as i32;
+    // On its side, the bitmap's height is what becomes the requested width.
+    let (target_width, target_height) = if quarter_turns % 2 == 1 {
+        let across = (target_width as f32 / aspect.max(f32::EPSILON)).round();
+        (across.max(1.0) as i32, target_width)
+    } else {
+        let down = (target_width as f32 * aspect).round();
+        (target_width, down.max(1.0) as i32)
+    };
+
+    // Neither side may pass the usual GPU texture limit, however odd the page's shape.
+    let shrink = (MAX_BITMAP_SIDE / target_width.max(target_height) as f32).min(1.0);
+    let fit = |side: i32| ((side as f32 * shrink) as i32).max(1);
+    let (target_width, target_height) = (fit(target_width), fit(target_height));
 
     let config = PdfRenderConfig::new().set_target_size(target_width, target_height);
     let bitmap = page
@@ -356,9 +368,11 @@ fn render_page(
         dark::invert(&page, &config, &mut rgba, bitmap.width() as usize, levels);
     }
 
+    let (width, rgba) = geometry::turn(rgba, bitmap.width() as usize, quarter_turns);
+    let height = (rgba.len() / 4 / width.max(1)) as u32;
     Ok(RenderedPage {
-        width: bitmap.width() as u32,
-        height: bitmap.height() as u32,
+        width: width as u32,
+        height,
         rgba,
         links: page_links(&page),
     })
@@ -367,8 +381,7 @@ fn render_page(
 /// The page's links that resolve to a page of this document. Web and other-file links are left
 /// out: the app never goes online.
 ///
-/// shortcut: like search hits, rects are in the page's unrotated space, and the destination's
-/// position within its page is ignored; upgrade with F1.9's page-to-screen transform.
+/// shortcut: the destination's position within its page is ignored.
 fn page_links(page: &PdfPage) -> Vec<PageLink> {
     let mut links = Vec::new();
     for link in page.links().iter() {
@@ -382,18 +395,13 @@ fn page_links(page: &PdfPage) -> Vec<PageLink> {
             None => link.destination().and_then(|dest| dest.page_index().ok()),
         }
         .and_then(|idx| u32::try_from(idx).ok());
-        let (Some(page_index), Ok(r)) = (target, link.rect()) else {
+        let (Some(page_index), Ok(rect)) = (target, link.rect()) else {
             continue;
         };
-        let link = PageLink {
-            rect: (
-                r.left().value,
-                r.bottom().value,
-                r.right().value,
-                r.top().value,
-            ),
-            page_index,
+        let Some(rect) = geometry::shown_rect(page, rect) else {
+            continue;
         };
+        let link = PageLink { rect, page_index };
         // pdfium-render's iterator repeats a link when other annotations precede it.
         if !links.contains(&link) {
             links.push(link);
@@ -590,7 +598,14 @@ mod tests {
             foreground: 210,
         };
         let page = handle
-            .request_render(doc, 0, 100, Some(levels), Arc::new(AtomicBool::new(false)))
+            .request_render(
+                doc,
+                0,
+                100,
+                Some(levels),
+                0,
+                Arc::new(AtomicBool::new(false)),
+            )
             .recv()
             .expect("engine should reply")
             .expect("should render");
@@ -649,12 +664,47 @@ mod tests {
         ] {
             let start = Instant::now();
             handle
-                .request_render(doc, 0, 4096, invert, Arc::new(AtomicBool::new(false)))
+                .request_render(doc, 0, 4096, invert, 0, Arc::new(AtomicBool::new(false)))
                 .recv()
                 .expect("engine should reply")
                 .expect("should render");
             println!("dark={} {:?}", invert.is_some(), start.elapsed());
         }
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn a_quarter_turn_keeps_the_requested_width_and_swaps_the_shape() {
+        let handle = engine();
+        let file = write_fixture(&minimal_pdf(1));
+        let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
+        let page = handle
+            .request_render(doc, 0, 520, None, 1, Arc::new(AtomicBool::new(false)))
+            .recv()
+            .expect("engine should reply")
+            .expect("should render");
+        // 200x260 points on its side is 260x200.
+        assert_eq!((page.width, page.height), (520, 400));
+        assert_eq!(page.rgba.len(), 520 * 400 * 4);
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn a_link_on_a_cropped_rotated_page_is_where_it_is_displayed() {
+        let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 260] \
+                    /CropBox [20 30 180 230] /Rotate 90 /Annots [<< /Type /Annot \
+                    /Subtype /Link /Rect [30 200 70 220] /Dest [3 0 R /Fit] >>] >>";
+        let handle = engine();
+        let file = write_fixture(&build_pdf(&[page.to_string()]));
+        let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
+        let rendered = handle
+            .request_render(doc, 0, 100, None, 0, Arc::new(AtomicBool::new(false)))
+            .recv()
+            .expect("engine should reply")
+            .expect("should render");
+        // Cropped, the link is x 10..50, y 170..190 on a 160x200 page; turned clockwise
+        // that page is 200x160 and the link runs down its right side.
+        assert_eq!(rendered.links[0].rect, (170.0, 110.0, 190.0, 150.0));
     }
 
     /// A single page, `width` x `height` points, with its own `/Rotate` entry.
@@ -909,7 +959,7 @@ mod tests {
         let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
 
         let cancel = Arc::new(AtomicBool::new(false));
-        let rx = handle.request_render(doc, 0, 400, None, cancel);
+        let rx = handle.request_render(doc, 0, 400, None, 0, cancel);
         let page = rx
             .recv_timeout(Duration::from_secs(5))
             .expect("should receive a render result")
@@ -931,7 +981,7 @@ mod tests {
         assert_eq!(info.page_sizes, vec![(260.0, 200.0)]);
 
         let cancel = Arc::new(AtomicBool::new(false));
-        let rx = handle.request_render(doc, 0, 520, None, cancel);
+        let rx = handle.request_render(doc, 0, 520, None, 0, cancel);
         let page = rx
             .recv_timeout(Duration::from_secs(5))
             .expect("should receive a render result")
@@ -956,7 +1006,7 @@ mod tests {
         assert_eq!(info.page_count, 500);
 
         let cancel = Arc::new(AtomicBool::new(false));
-        let rx = handle.request_render(doc, 0, 800, None, cancel);
+        let rx = handle.request_render(doc, 0, 800, None, 0, cancel);
         let _page = rx
             .recv_timeout(Duration::from_secs(5))
             .expect("should receive a render result")
@@ -1010,10 +1060,7 @@ mod tests {
 
     #[test]
     #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
-    fn search_hit_rect_on_a_rotated_page_is_in_the_pages_own_unrotated_space() {
-        // A content stream's text position is defined in the page's own default user space;
-        // /Rotate is a display-only transform applied on top, not baked into Tj's coordinates.
-        // This pins that down so the viewer knows which space a hit's rect is already in.
+    fn search_hit_rect_on_a_rotated_page_is_where_the_text_is_displayed() {
         let handle = engine();
         let unrotated = write_fixture(&text_pdf_rotated(0));
         let rotated = write_fixture(&text_pdf_rotated(90));
@@ -1041,9 +1088,14 @@ mod tests {
 
         assert_eq!(unrotated_hits.len(), 1);
         assert_eq!(rotated_hits.len(), 1);
-        // Same content stream, same /Rotate-independent coordinates: the rect must match
-        // regardless of the page's /Rotate entry.
-        assert_eq!(unrotated_hits[0].rects, rotated_hits[0].rects);
+        // /Rotate 90 turns the 612x792 page clockwise, so what ran along the top of the page
+        // now runs down its right side.
+        let (l, bottom, r, top) = unrotated_hits[0].rects[0];
+        let expected = [bottom, 612.0 - r, top, 612.0 - l];
+        let (l, bottom, r, top) = rotated_hits[0].rects[0];
+        for (got, want) in [l, bottom, r, top].into_iter().zip(expected) {
+            assert!((got - want).abs() < 0.3, "{got} vs {want}");
+        }
     }
 
     #[test]
@@ -1093,7 +1145,7 @@ mod tests {
         let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
 
         let rendered = handle
-            .request_render(doc, 0, 100, None, Arc::new(AtomicBool::new(false)))
+            .request_render(doc, 0, 100, None, 0, Arc::new(AtomicBool::new(false)))
             .recv()
             .expect("engine should reply")
             .expect("should render");

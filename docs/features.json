@@ -150,7 +150,8 @@
    "group": "read",
    "phase": 1,
    "done_when": "Rotate one page (view or saved), others untouched.",
-   "status": "planned"
+   "status": "done",
+   "note": "Right-click a page: Rotate page right/left. View only, the PDF is not changed; remembered per document (rotations table, migration 0003). The engine turns the rendered bitmap and now reports search and link rects as displayed (after /Rotate and CropBox), which also fixes their placement on rotated or cropped pages. Other pages keep their scale and stay centred. Tests: bitmap and rect turns, layout with one turned page, rotation storage including out-of-range values, rotated search hit, link on a cropped rotated page. Verified live: turn, thumbnail, restart, link on the turned page. Limits: a page turned to landscape can be wider than the view at the current zoom."
   },
   {
    "id": "F2.1",

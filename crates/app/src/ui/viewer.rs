@@ -5,7 +5,7 @@
 //! All pages share one scale (F1.3's zoom), computed from a reference page (the first one) and
 //! applied uniformly; a page narrower than that reference is centered rather than stretched.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::TryRecvError;
 
 use eframe::egui::{self, Context, Key, Modifiers, Ui, Vec2};
@@ -55,11 +55,36 @@ struct Layout {
     total_height: f32,
 }
 
+/// A page's size once turned by the reader.
+pub fn turned((w, h): (f32, f32), quarter_turns: u8) -> (f32, f32) {
+    if quarter_turns % 2 == 1 {
+        (h, w)
+    } else {
+        (w, h)
+    }
+}
+
+/// Where a `(left, bottom, right, top)` rect on a page of size `(w, h)` lands, in the same
+/// bottom-left terms, once the page is turned clockwise.
+fn turn_rect(
+    (left, bottom, right, top): (f32, f32, f32, f32),
+    (w, h): (f32, f32),
+    quarter_turns: u8,
+) -> (f32, f32, f32, f32) {
+    match quarter_turns % 4 {
+        1 => (bottom, w - right, top, w - left),
+        2 => (w - right, h - top, w - left, h - bottom),
+        3 => (h - top, left, h - bottom, right),
+        _ => (left, bottom, right, top),
+    }
+}
+
 fn compute_layout(
     zoom: ZoomMode,
     viewport_w: f32,
     viewport_h: f32,
     page_sizes: &[(f32, f32)],
+    rotations: &HashMap<u32, u8>,
 ) -> Layout {
     let (ref_w, ref_h) = page_sizes[0];
     let ref_w = ref_w.max(1.0);
@@ -71,8 +96,16 @@ fn compute_layout(
     }
     .clamp(ZOOM_MIN, ZOOM_MAX);
 
-    let widths: Vec<f32> = page_sizes.iter().map(|(w, _)| w * scale).collect();
-    let heights: Vec<f32> = page_sizes.iter().map(|(_, h)| h * scale).collect();
+    // The scale above comes from the unturned first page, so turning a page never resizes the
+    // others.
+    let (widths, heights): (Vec<f32>, Vec<f32>) = page_sizes
+        .iter()
+        .zip(0u32..)
+        .map(|(&size, page)| {
+            let (w, h) = turned(size, rotations.get(&page).copied().unwrap_or(0));
+            (w * scale, h * scale)
+        })
+        .unzip();
     let content_width = widths.iter().cloned().fold(viewport_w, f32::max);
     let x_offsets: Vec<f32> = widths.iter().map(|w| (content_width - w) / 2.0).collect();
     let mut offsets_y = Vec::with_capacity(heights.len());
@@ -129,6 +162,11 @@ fn anchored_offset(layout: &Layout, anchor: Anchor, cursor_rel: Vec2, viewport: 
     )
 }
 
+/// The horizontal offset that centres `page`, or zero if the content is no wider than that.
+fn centred_x(layout: &Layout, page: usize, viewport_w: f32) -> f32 {
+    (layout.x_offsets[page] + (layout.widths[page] - viewport_w) / 2.0).max(0.0)
+}
+
 fn bucketed_render_width(width_px: f32, pixels_per_point: f32) -> u32 {
     let device_px = width_px * pixels_per_point;
     let bucket = (WIDTH_BUCKET * pixels_per_point).max(1.0);
@@ -142,16 +180,28 @@ fn jump_to_hit_offset(
     layout: &Layout,
     search: &SearchState,
     page_sizes: &[(f32, f32)],
+    rotations: &HashMap<u32, u8>,
     current_offset: Vec2,
-    viewport_h: f32,
+    viewport: Vec2,
 ) -> Option<Vec2> {
     let hit = search.hits.get(search.current?)?;
     let page = hit.page_index as usize;
-    let top_pt = hit.rects.first()?.3;
-    let (_, page_h) = *page_sizes.get(page)?;
+    let size = *page_sizes.get(page)?;
+    let turns = rotations.get(&hit.page_index).copied().unwrap_or(0);
+    let (left_pt, _, right_pt, top_pt) = turn_rect(*hit.rects.first()?, size, turns);
+    let page_h = turned(size, turns).1;
     let y = layout.offsets_y.get(page)? + (page_h - top_pt).max(0.0) * layout.scale;
-    let target_y = (y - viewport_h * 0.3).clamp(0.0, (layout.total_height - viewport_h).max(0.0));
-    Some(Vec2::new(current_offset.x, target_y))
+    let target_y = (y - viewport.y * 0.3).clamp(0.0, (layout.total_height - viewport.y).max(0.0));
+    // Only move sideways if the hit would be out of view (a turned page can be wider).
+    let left = layout.x_offsets[page] + left_pt * layout.scale;
+    let right = layout.x_offsets[page] + right_pt * layout.scale;
+    let visible = current_offset.x..=current_offset.x + viewport.x;
+    let target_x = if visible.contains(&left) && visible.contains(&right) {
+        current_offset.x
+    } else {
+        (left - viewport.x * 0.3).max(0.0)
+    };
+    Some(Vec2::new(target_x, target_y))
 }
 
 fn page_mode_action(mode: PageMode) -> keymap::ActionId {
@@ -200,7 +250,13 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
 
     // What is on screen was laid out for last frame's viewport, which differs after a resize.
     let old_viewport = state.last_viewport.replace(viewport).unwrap_or(viewport);
-    let old_layout = compute_layout(state.zoom, old_viewport.x, old_viewport.y, &page_sizes);
+    let old_layout = compute_layout(
+        state.zoom,
+        old_viewport.x,
+        old_viewport.y,
+        &page_sizes,
+        &state.rotations,
+    );
     let resized = old_viewport != viewport;
 
     let cursor_rel = ctx
@@ -317,9 +373,16 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         });
     }
 
-    let layout = if new_zoom.is_some() || resized {
+    let rotated = state.apply_rotation();
+    let layout = if new_zoom.is_some() || resized || rotated {
         state.zoom = new_zoom.unwrap_or(state.zoom);
-        compute_layout(state.zoom, viewport_w, viewport_h, &page_sizes)
+        compute_layout(
+            state.zoom,
+            viewport_w,
+            viewport_h,
+            &page_sizes,
+            &state.rotations,
+        )
     } else {
         old_layout
     };
@@ -329,8 +392,12 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     let mut forced_offset = if new_zoom.is_some() {
         Some(anchored_offset(&layout, anchor, cursor_rel, viewport))
     } else {
-        resized.then(|| anchored_offset(&layout, here, Vec2::ZERO, Vec2::ZERO))
+        (resized || rotated).then(|| anchored_offset(&layout, here, Vec2::ZERO, Vec2::ZERO))
     };
+    // A turned page can widen the content; stay centred so the other pages don't shift.
+    if let Some(offset) = forced_offset.as_mut().filter(|_| rotated) {
+        offset.x = centred_x(&layout, here.page, viewport_w);
+    }
 
     let mut jump = None;
     let mut from_search = false;
@@ -340,8 +407,9 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
             &layout,
             &state.search,
             &page_sizes,
+            &state.rotations,
             state.scroll_offset,
-            state.view_height,
+            Vec2::new(viewport_w, state.view_height),
         );
         from_search = jump.is_some();
     }
@@ -367,7 +435,11 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
 
     if let Some(page) = state.restore_page.take() {
         let last = layout.offsets_y.len() - 1;
-        forced_offset = Some(Vec2::new(0.0, layout.offsets_y[(page as usize).min(last)]));
+        let page = (page as usize).min(last);
+        forced_offset = Some(Vec2::new(
+            centred_x(&layout, page, viewport_w),
+            layout.offsets_y[page],
+        ));
     }
 
     let (back_key, forward_key) = ctx.input_mut(|i| {
@@ -432,7 +504,8 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
             visible_keys.insert(state.tile_key(page as u32, render_width));
             let geom = PageGeom {
                 rect,
-                height_pts: page_sizes[page].1,
+                size: page_sizes[page],
+                turns: state.turns(page as u32),
                 scale: layout.scale,
             };
             ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect), |ui| {
@@ -454,7 +527,9 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
 /// A page's on-screen rect and the facts needed to place a PDF-point coordinate within it.
 struct PageGeom {
     rect: egui::Rect,
-    height_pts: f32,
+    /// The page's size in points before the reader's rotation.
+    size: (f32, f32),
+    turns: u8,
     scale: f32,
 }
 
@@ -508,22 +583,43 @@ fn show_page(
         ui.centered_and_justified(|ui| ui.spinner());
     }
 
+    // Before the links, so they stay on top.
+    let background = ui.interact(rect, ui.id().with(("page", page)), egui::Sense::click());
+    rotate_menu(&background, state, page);
     draw_search_highlights(ui, &state.search, page, &geom);
     handle_links(ui, state, page, &geom);
 }
 
-/// Where a `(left, bottom, right, top)` rect in PDF points lands on screen.
-/// shortcut: assumes the page box starts at (0, 0); handle CropBox offsets with F1.9.
-fn screen_rect(geom: &PageGeom, (left, bottom, right, top): (f32, f32, f32, f32)) -> egui::Rect {
+/// Where a `(left, bottom, right, top)` rect in the engine's page points lands on screen.
+fn screen_rect(geom: &PageGeom, rect: (f32, f32, f32, f32)) -> egui::Rect {
+    let (left, bottom, right, top) = turn_rect(rect, geom.size, geom.turns);
+    let height_pts = turned(geom.size, geom.turns).1;
     egui::Rect::from_two_pos(
-        geom.rect.min + egui::vec2(left, geom.height_pts - top) * geom.scale,
-        geom.rect.min + egui::vec2(right, geom.height_pts - bottom) * geom.scale,
+        geom.rect.min + egui::vec2(left, height_pts - top) * geom.scale,
+        geom.rect.min + egui::vec2(right, height_pts - bottom) * geom.scale,
     )
+}
+
+/// The right-click menu of a page.
+fn rotate_menu(response: &egui::Response, state: &mut State, page: u32) {
+    response.context_menu(|ui| {
+        for (action, quarter_turns) in [
+            (keymap::ActionId::RotateRight, 1),
+            (keymap::ActionId::RotateLeft, 3),
+        ] {
+            if ui.button(action.label()).clicked() {
+                state.rotate_request = Some((page, quarter_turns));
+                ui.close_menu();
+                ui.ctx().request_repaint();
+            }
+        }
+    });
 }
 
 /// Makes the page's links clickable.
 fn handle_links(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
-    let Some(links) = state.links.get(&page) else {
+    // Cloned so the menu can change `state`; a page has few links.
+    let Some(links) = state.links.get(&page).cloned() else {
         return;
     };
     for (i, link) in links.iter().enumerate() {
@@ -531,6 +627,7 @@ fn handle_links(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
         let response = ui
             .interact(screen_rect(geom, link.rect), id, egui::Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
+        rotate_menu(&response, state, page);
         if response.clicked() {
             state.jump_to_page = Some(link.page_index);
             state.jump_from_link = true;
@@ -596,7 +693,13 @@ mod tests {
 
     #[test]
     fn fit_width_scales_the_reference_page_to_the_viewport_width() {
-        let layout = compute_layout(ZoomMode::FitWidth, 400.0, 1000.0, &sizes(3, 200.0, 260.0));
+        let layout = compute_layout(
+            ZoomMode::FitWidth,
+            400.0,
+            1000.0,
+            &sizes(3, 200.0, 260.0),
+            &HashMap::new(),
+        );
         assert_eq!(layout.scale, 2.0);
         assert_eq!(layout.widths[0], 400.0);
         assert_eq!(layout.heights[0], 520.0);
@@ -605,13 +708,25 @@ mod tests {
     #[test]
     fn fit_page_scales_by_the_smaller_of_width_and_height_ratio() {
         // Viewport is short and wide relative to the page, so height is the binding constraint.
-        let layout = compute_layout(ZoomMode::FitPage, 1000.0, 260.0, &sizes(1, 200.0, 260.0));
+        let layout = compute_layout(
+            ZoomMode::FitPage,
+            1000.0,
+            260.0,
+            &sizes(1, 200.0, 260.0),
+            &HashMap::new(),
+        );
         assert_eq!(layout.scale, 1.0);
     }
 
     #[test]
     fn custom_zoom_uses_the_scale_directly() {
-        let layout = compute_layout(ZoomMode::Custom(0.5), 999.0, 999.0, &sizes(1, 200.0, 260.0));
+        let layout = compute_layout(
+            ZoomMode::Custom(0.5),
+            999.0,
+            999.0,
+            &sizes(1, 200.0, 260.0),
+            &HashMap::new(),
+        );
         assert_eq!(layout.scale, 0.5);
         assert_eq!(layout.widths[0], 100.0);
     }
@@ -620,7 +735,13 @@ mod tests {
     fn zoomed_in_page_grows_the_content_width_past_the_viewport() {
         // One page, wider than the viewport once zoomed in: the scroll area must be able to
         // reach the far edge (the F1.3 review's blocker: no horizontal scroll meant it couldn't).
-        let layout = compute_layout(ZoomMode::Custom(3.0), 400.0, 999.0, &sizes(1, 200.0, 260.0));
+        let layout = compute_layout(
+            ZoomMode::Custom(3.0),
+            400.0,
+            999.0,
+            &sizes(1, 200.0, 260.0),
+            &HashMap::new(),
+        );
         assert_eq!(layout.content_width, 600.0);
         assert_eq!(layout.x_offsets[0], 0.0);
     }
@@ -629,7 +750,13 @@ mod tests {
     fn anchor_round_trips_through_a_zoom_change() {
         // Page 1 (index 1) starts at y = 268 (260 + 8 gap) at scale 1.0; a point a third of the
         // way down it, and a quarter of the way across it, is content (50, 268 + 0.333*260).
-        let before = compute_layout(ZoomMode::Custom(1.0), 999.0, 999.0, &sizes(3, 200.0, 260.0));
+        let before = compute_layout(
+            ZoomMode::Custom(1.0),
+            999.0,
+            999.0,
+            &sizes(3, 200.0, 260.0),
+            &HashMap::new(),
+        );
         let content = Vec2::new(
             before.x_offsets[1] + before.widths[1] / 4.0,
             before.offsets_y[1] + before.heights[1] / 3.0,
@@ -640,7 +767,13 @@ mod tests {
         assert!((anchor.frac_y - 1.0 / 3.0).abs() < 1e-5);
 
         // At double the zoom, the same anchor must land on the same fraction of the same page.
-        let after = compute_layout(ZoomMode::Custom(2.0), 999.0, 999.0, &sizes(3, 200.0, 260.0));
+        let after = compute_layout(
+            ZoomMode::Custom(2.0),
+            999.0,
+            999.0,
+            &sizes(3, 200.0, 260.0),
+            &HashMap::new(),
+        );
         let new_content = Vec2::new(
             after.x_offsets[anchor.page] + anchor.frac_x * after.widths[anchor.page],
             after.offsets_y[anchor.page] + anchor.frac_y * after.heights[anchor.page],
@@ -656,12 +789,24 @@ mod tests {
     fn anchored_offset_keeps_the_anchor_point_under_a_fixed_cursor() {
         // A page is zoomed in 2x while the cursor sits at the viewport's center; the resulting
         // scroll offset must put the anchor point back at that same center.
-        let before = compute_layout(ZoomMode::Custom(1.0), 300.0, 300.0, &sizes(1, 200.0, 260.0));
+        let before = compute_layout(
+            ZoomMode::Custom(1.0),
+            300.0,
+            300.0,
+            &sizes(1, 200.0, 260.0),
+            &HashMap::new(),
+        );
         let viewport = Vec2::new(300.0, 300.0);
         let cursor_rel = viewport / 2.0; // (150, 150)
         let anchor = anchor_at(&before, cursor_rel); // no prior scroll, so content == cursor_rel
 
-        let after = compute_layout(ZoomMode::Custom(2.0), 300.0, 300.0, &sizes(1, 200.0, 260.0));
+        let after = compute_layout(
+            ZoomMode::Custom(2.0),
+            300.0,
+            300.0,
+            &sizes(1, 200.0, 260.0),
+            &HashMap::new(),
+        );
         let offset = anchored_offset(&after, anchor, cursor_rel, viewport);
 
         let anchor_content_after = Vec2::new(
@@ -673,6 +818,35 @@ mod tests {
     }
 
     #[test]
+    fn a_rect_turns_with_its_page() {
+        // Near the top-left of a 200x300 page.
+        let rect = (10.0, 270.0, 50.0, 290.0);
+        let size = (200.0, 300.0);
+        assert_eq!(turn_rect(rect, size, 1), (270.0, 150.0, 290.0, 190.0));
+        assert_eq!(turn_rect(rect, size, 2), (150.0, 10.0, 190.0, 30.0));
+        assert_eq!(turn_rect(rect, size, 3), (10.0, 10.0, 30.0, 50.0));
+    }
+
+    #[test]
+    fn turning_one_page_leaves_the_others_as_they_were() {
+        let pages = sizes(3, 200.0, 260.0);
+        let turns = HashMap::from([(0, 1)]);
+        let layout = compute_layout(ZoomMode::FitWidth, 400.0, 999.0, &pages, &turns);
+        assert_eq!((layout.widths[0], layout.heights[0]), (520.0, 400.0));
+        assert_eq!((layout.widths[1], layout.heights[1]), (400.0, 520.0));
+    }
+
+    #[test]
+    fn a_restored_page_is_centred_when_a_turned_page_widens_the_content() {
+        let pages = sizes(3, 200.0, 260.0);
+        let turns = HashMap::from([(0, 1)]);
+        let layout = compute_layout(ZoomMode::FitWidth, 400.0, 999.0, &pages, &turns);
+        // Content is 520 wide; page 1 (400 wide) sits 60 in, exactly filling the view there.
+        assert_eq!(centred_x(&layout, 1, 400.0), 60.0);
+        assert_eq!(centred_x(&layout, 0, 400.0), 60.0);
+    }
+
+    #[test]
     fn render_width_is_capped_for_very_high_zoom() {
         assert!(bucketed_render_width(100_000.0, 2.0) <= MAX_RENDER_WIDTH_PX);
     }
@@ -680,7 +854,13 @@ mod tests {
     #[test]
     fn jump_to_hit_offset_scrolls_down_to_the_current_hits_page() {
         let page_sizes = sizes(3, 200.0, 260.0);
-        let layout = compute_layout(ZoomMode::Custom(1.0), 300.0, 300.0, &page_sizes);
+        let layout = compute_layout(
+            ZoomMode::Custom(1.0),
+            300.0,
+            300.0,
+            &page_sizes,
+            &HashMap::new(),
+        );
         let mut search = SearchState::new();
         search.hits.push(engine::SearchHit {
             page_index: 1,
@@ -688,8 +868,15 @@ mod tests {
         });
         search.current = Some(0);
 
-        let offset = jump_to_hit_offset(&layout, &search, &page_sizes, Vec2::ZERO, 300.0)
-            .expect("a current hit should produce an offset");
+        let offset = jump_to_hit_offset(
+            &layout,
+            &search,
+            &page_sizes,
+            &HashMap::new(),
+            Vec2::ZERO,
+            Vec2::new(300.0, 300.0),
+        )
+        .expect("a current hit should produce an offset");
 
         // Page 1 starts at content-y 268 (page 0's 260 + the 8pt gap); the hit's top is 30pts
         // below the page's own top (260 - 230), landing at content-y 298. The target keeps the
@@ -700,8 +887,22 @@ mod tests {
     #[test]
     fn jump_to_hit_offset_is_none_without_a_current_hit() {
         let page_sizes = sizes(1, 200.0, 260.0);
-        let layout = compute_layout(ZoomMode::Custom(1.0), 300.0, 300.0, &page_sizes);
+        let layout = compute_layout(
+            ZoomMode::Custom(1.0),
+            300.0,
+            300.0,
+            &page_sizes,
+            &HashMap::new(),
+        );
         let search = SearchState::new();
-        assert!(jump_to_hit_offset(&layout, &search, &page_sizes, Vec2::ZERO, 300.0).is_none());
+        assert!(jump_to_hit_offset(
+            &layout,
+            &search,
+            &page_sizes,
+            &HashMap::new(),
+            Vec2::ZERO,
+            Vec2::new(300.0, 300.0)
+        )
+        .is_none());
     }
 }

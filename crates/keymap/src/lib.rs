@@ -21,6 +21,8 @@ pub enum ActionId {
     PageSepia,
     PageDim,
     PageDark,
+    RotateRight,
+    RotateLeft,
 }
 
 impl ActionId {
@@ -37,7 +39,9 @@ impl ActionId {
             | ActionId::PagePaper
             | ActionId::PageSepia
             | ActionId::PageDim
-            | ActionId::PageDark => "",
+            | ActionId::PageDark
+            | ActionId::RotateRight
+            | ActionId::RotateLeft => "",
             ActionId::Find => "Ctrl+F",
             ActionId::FindNext => "F3",
             ActionId::FindPrevious => "Shift+F3",
@@ -68,6 +72,8 @@ impl ActionId {
             ActionId::PageSepia => "Sepia",
             ActionId::PageDim => "Dim",
             ActionId::PageDark => "Dark",
+            ActionId::RotateRight => "Rotate page right",
+            ActionId::RotateLeft => "Rotate page left",
         }
     }
 }

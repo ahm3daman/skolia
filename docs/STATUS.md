@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 1 — Core viewer
-- Next task: F1.9 Rotate a single page
+- Next task: Phase 1 review (`phase-review`); the owner still has to check 60 fps scrolling on the laptop
 - Blocked on: nothing
 - Last updated: 2026-12-21
 
 ## Recent log (newest first, one line each)
+- 2026-12-21: F1.9 done — right-click a page to rotate it, remembered per document; search and link rects now follow /Rotate and CropBox. Review had no blockers; its findings are fixed. All Phase 1 features are built; the phase gate is not yet signed off.
 - 2026-12-21: F1.8 done — paper, sepia, dim and dark page modes; dark keeps pictures' colours. Review had no blockers; its two should-fixes (thumbnail repaint loop, tiled scans staying light) are fixed. Engine tests now share one engine (Pdfium initialises once per process). Verified live.
 - 2026-12-21: F1.7 done — files reopen at their last page and zoom; Ctrl+P fuzzy-finds previously opened files. New `notes` storage (rusqlite, sha2). Review's blocker fixed: resizing under fit width slid to another page. Verified live. Open: THIRD_PARTY_LICENSES.md does not exist yet (cargo-about not installed); before Phase 2 saves annotations, decide how a position follows a file whose content changes.
 - 2026-12-21: F1.6 done — internal PDF links are clickable; every jump (link, outline, thumbnail, search) goes into a back/forward history (Alt+Left/Right); 'Back to page N' floats after a link jump. Review found no blockers; its four fixes applied. Verified live. ui/viewer.rs is now well over the ~400-line guideline.
