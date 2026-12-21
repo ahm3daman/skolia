@@ -33,10 +33,13 @@ Fully offline. Windows 10/11 first.
 1. Start every task from `docs/STATUS.md` and the phase file. One task at a time.
 2. Plan first (plan mode) for anything touching more than one crate. Show the plan, then build.
 3. Write or update tests in the same change. PDFs for tests live in `tests/corpus/` (see the `pdf-corpus` skill).
-4. Before saying a task is done: fmt, clippy with no warnings, tests pass, and the phase's acceptance check for that task is met.
-5. Ask the `rust-reviewer` subagent to review the diff before committing anything non-trivial.
-6. Update `docs/FEATURE_MAP.md` (status of the feature) and `docs/STATUS.md` (next task). Use the `feature-map` skill.
+4. Before saying a task is done: `scripts/check.ps1` passes (fmt, clippy with no warnings, all tests) and the phase's acceptance check for that task is met.
+5. Ask the `rust-reviewer` subagent to review the diff before committing anything non-trivial. One pass; re-review only a fix to a blocker.
+6. Update `docs/FEATURE_MAP.md` (status of the feature) and `docs/STATUS.md` (next task). Use the `feature-map` skill. A STATUS log entry is one line under 200 characters and a feature note two or three sentences; detail goes in the commit message.
 7. Commit small, with messages like `phase2: selection handles (#task)`.
+8. Change files with the Edit and Write tools, not by script: the format hook and the path rules in `.claude/rules/` only fire for those.
+9. Put behaviour in pure functions with unit tests. Drive the GUI once per task, for what tests cannot see; hand feel and gestures (touchpad, pen) to the owner with a short checklist and a release build.
+10. Start a new session for each feature or phase step; `docs/STATUS.md` carries the context.
 
 ## Hard rules
 - Never edit or delete the user's original PDFs during tests; work on copies in a temp dir.

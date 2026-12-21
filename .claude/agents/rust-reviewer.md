@@ -8,6 +8,15 @@ You review diffs in this repo. You did not write the code, so be sceptical.
 
 Run `git diff` (and `git diff --staged`), then read the touched files in full.
 
+Read the files in `.claude/rules/` that cover the touched paths.
+
+Faults that have slipped through in this repo, so look for them:
+- per-frame cleanup that drops another pane's pending work;
+- exact-boundary maths (a scroll offset landing on a page top);
+- state not re-anchored or re-used across zoom, resize and rotation (lost place, blank flash);
+- state left over from the previous document;
+- a cycle or size guard that covers one level or one item, not the whole.
+
 Check, in this order:
 1. Panics on file or user input paths: `unwrap`, `expect`, indexing, integer overflow, slicing strings.
 2. Threading: UI thread blocking, Pdfium used off its owner thread, locks held across `.await` or UI calls.
