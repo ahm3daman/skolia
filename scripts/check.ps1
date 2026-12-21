@@ -1,4 +1,4 @@
-# CI-style local check: fmt, clippy (no warnings), tests. Run before committing.
+# CI-style local check: fmt, clippy (no warnings), all tests. Run before committing.
 $ErrorActionPreference = "Stop"
 $root = Join-Path $PSScriptRoot ".."
 
@@ -10,9 +10,14 @@ if (-not (Test-Path $dll)) {
 
 Push-Location $root
 try {
+    # PowerShell does not stop when a program fails, so each step checks its own exit code.
     cargo fmt --all -- --check
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
     cargo clippy --workspace --all-targets -- -D warnings
-    cargo test --workspace
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    # The DLL is present (checked above), so the Pdfium tests run too.
+    cargo test --workspace -- --include-ignored
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
 finally {
     Pop-Location
