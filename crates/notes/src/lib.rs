@@ -76,6 +76,8 @@ impl Store {
             std::fs::create_dir_all(dir)?;
         }
         let mut conn = Connection::open(path)?;
+        // storage.md: WAL mode, so a write no longer blocks readers or waits on a full sync.
+        conn.pragma_update(None, "journal_mode", "WAL")?;
         // Immediate, so two instances starting at once cannot both run a migration.
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let done: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
@@ -183,6 +185,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("sub").join("test.db");
         let store = Store::open(&db).unwrap();
+        let mode: String = store
+            .conn
+            .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(mode, "wal");
         assert_eq!(store.position("a").unwrap(), None);
         store.save("a", Path::new("a.pdf"), at(3, 1.5)).unwrap();
         store.save("a", Path::new("a.pdf"), at(7, 0.0)).unwrap();
