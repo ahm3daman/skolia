@@ -6,6 +6,7 @@
 - Last updated: 2026-12-21
 
 ## Recent log (newest first, one line each)
+- 2026-12-21: Added pinch / Ctrl+wheel zoom around the pointer (not in the phase plan; owner asked) and stopped pages flashing blank while zooming or resizing (the old image is stretched until the new one renders). Owner confirmed both on the trackpad. Owner reports scrolling is smooth.
 - 2026-12-21: F1.9 done — right-click a page to rotate it, remembered per document; search and link rects now follow /Rotate and CropBox. Review had no blockers; its findings are fixed. All Phase 1 features are built; the phase gate is not yet signed off.
 - 2026-12-21: F1.8 done — paper, sepia, dim and dark page modes; dark keeps pictures' colours. Review had no blockers; its two should-fixes (thumbnail repaint loop, tiled scans staying light) are fixed. Engine tests now share one engine (Pdfium initialises once per process). Verified live.
 - 2026-12-21: F1.7 done — files reopen at their last page and zoom; Ctrl+P fuzzy-finds previously opened files. New `notes` storage (rusqlite, sha2). Review's blocker fixed: resizing under fit width slid to another page. Verified live. Open: THIRD_PARTY_LICENSES.md does not exist yet (cargo-about not installed); before Phase 2 saves annotations, decide how a position follows a file whose content changes.

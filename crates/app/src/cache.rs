@@ -46,6 +46,16 @@ impl TileCache {
         self.entries.get(&key).map(|e| &e.texture)
     }
 
+    /// The best cached tile to stretch into `key`'s place while it renders: the same page and
+    /// turn, in the same darkness if possible, at the closest width.
+    pub fn stand_in(&self, (page, width, dark, turns): TileKey) -> Option<TileKey> {
+        self.entries
+            .keys()
+            .filter(|k| k.0 == page && k.3 == turns)
+            .min_by_key(|k| (k.2 != dark, k.1.abs_diff(width), k.1))
+            .copied()
+    }
+
     /// Uploads `image` as the texture for `key`, evicting older entries if needed.
     pub fn insert(&mut self, ctx: &egui::Context, key: TileKey, image: egui::ColorImage) {
         let bytes = image.width() * image.height() * 4;
@@ -91,6 +101,25 @@ mod tests {
 
     fn image(size: usize) -> egui::ColorImage {
         egui::ColorImage::new([size, size], egui::Color32::BLACK)
+    }
+
+    #[test]
+    fn a_stand_in_is_the_same_page_at_the_closest_width() {
+        let ctx = egui::Context::default();
+        let mut cache = TileCache::new(DEFAULT_CAP_BYTES);
+        assert_eq!(cache.stand_in((0, 500, false, 0)), None);
+        for key in [
+            (0, 150, false, 0),
+            (0, 400, false, 0),
+            (0, 500, true, 0),
+            (0, 500, false, 1),
+            (1, 500, false, 0),
+        ] {
+            cache.insert(&ctx, key, image(1));
+        }
+        assert_eq!(cache.stand_in((0, 500, false, 0)), Some((0, 400, false, 0)));
+        assert_eq!(cache.stand_in((0, 500, true, 0)), Some((0, 500, true, 0)));
+        assert_eq!(cache.stand_in((2, 500, false, 0)), None);
     }
 
     #[test]

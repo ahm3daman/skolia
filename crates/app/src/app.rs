@@ -282,20 +282,16 @@ impl State {
     }
 
     /// `key`'s page as an image tinted for the current mode, if any version of it is cached.
-    /// While the right one is still rendering, the other (light for dark, or dark for light)
-    /// stands in, so a mode switch never blanks the page or flashes it white.
+    /// While the right one is still rendering, another width or darkness stands in, so zooming,
+    /// resizing or switching mode never blanks the page or flashes it white.
     pub fn page_image(&mut self, key: TileKey) -> Option<eframe::egui::Image<'static>> {
-        let (page, width, dark, turns) = key;
-        let (texture, tint) = if let Some(texture) = self.cache.get(key) {
-            (texture, self.page_mode.tint())
+        let found = self.cache.stand_in(key)?;
+        let texture = self.cache.get(found)?;
+        // A light tile standing in for a dark one is dimmed, to avoid a bright flash.
+        let tint = if key.2 && !found.2 {
+            PageMode::Dim.tint()
         } else {
-            let texture = self.cache.get((page, width, !dark, turns))?;
-            let tint = if dark {
-                PageMode::Dim.tint()
-            } else {
-                self.page_mode.tint()
-            };
-            (texture, tint)
+            self.page_mode.tint()
         };
         let [r, g, b] = tint;
         Some(
