@@ -35,12 +35,16 @@ const MAX_RENDER_WIDTH_PX: u32 = 4096;
 /// this many logical pixels per point, not a 1:1 ratio.
 const ACTUAL_SIZE_SCALE: f32 = 96.0 / 72.0;
 
+fn zoomed_by(old_scale: f32, factor: f32) -> ZoomMode {
+    ZoomMode::Custom((old_scale * factor).clamp(ZOOM_MIN, ZOOM_MAX))
+}
+
 fn zoomed_in(old_scale: f32) -> ZoomMode {
-    ZoomMode::Custom((old_scale * ZOOM_STEP).clamp(ZOOM_MIN, ZOOM_MAX))
+    zoomed_by(old_scale, ZOOM_STEP)
 }
 
 fn zoomed_out(old_scale: f32) -> ZoomMode {
-    ZoomMode::Custom((old_scale / ZOOM_STEP).clamp(ZOOM_MIN, ZOOM_MAX))
+    zoomed_by(old_scale, ZOOM_STEP.recip())
 }
 
 /// Page positions and sizes (in logical pixels) for one scale.
@@ -259,12 +263,6 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     );
     let resized = old_viewport != viewport;
 
-    let cursor_rel = ctx
-        .input(|i| i.pointer.hover_pos())
-        .filter(|p| area_rect.contains(*p))
-        .map(|p| p - area_rect.min)
-        .unwrap_or(viewport / 2.0);
-    let anchor = anchor_at(&old_layout, state.scroll_offset + cursor_rel);
     let here = anchor_at(&old_layout, state.scroll_offset);
 
     let mut new_zoom = ctx.input_mut(|i| {
@@ -371,6 +369,19 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
                 state.search.close();
             }
         });
+    }
+
+    // Measured here, below the toolbar and find bar, where the page list really starts.
+    let pages_rect = ui.available_rect_before_wrap();
+    let pointer = ctx
+        .input(|i| i.pointer.hover_pos())
+        .filter(|p| pages_rect.contains(*p));
+    let cursor_rel = pointer.map_or(pages_rect.size() / 2.0, |p| p - pages_rect.min);
+    let anchor = anchor_at(&old_layout, state.scroll_offset + cursor_rel);
+    // A touchpad pinch, or Ctrl with the scroll wheel.
+    let pinch = ctx.input(|i| i.zoom_delta());
+    if pointer.is_some() && pinch != 1.0 {
+        new_zoom = Some(zoomed_by(old_layout.scale, pinch));
     }
 
     let rotated = state.apply_rotation();
