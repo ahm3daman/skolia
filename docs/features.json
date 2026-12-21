@@ -123,7 +123,8 @@
    "group": "read",
    "phase": 1,
    "done_when": "Every jump is recorded; Alt Left/Right work; a floating 'Back to page N' appears after a link jump.",
-   "status": "planned"
+   "status": "done",
+   "note": "engine returns each page's internal links (GoTo action or direct /Dest; web and other-file links are skipped) with its render; app keeps a back/forward history (history.rs) of zoom-independent positions for outline, thumbnail, link and search jumps, Alt+Left/Right, and a floating 'Back to page N' after a link jump. Tests: history stacks and no-op jumps; engine test that internal links are reported once each and URI/GoToR links are skipped. Verified live on a 5-page linked PDF: link jump, button, Alt+Right, Alt+Left, thumbnail jump without a button, one history entry for a typed search. Limits: link rects ignore page rotation and CropBox offsets, destination position within the page is ignored (F1.9); Alt+Left with the find box focused also moves its text cursor."
   },
   {
    "id": "F1.7",

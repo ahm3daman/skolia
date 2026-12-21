@@ -14,6 +14,8 @@ pub enum ActionId {
     FindNext,
     FindPrevious,
     FindClose,
+    Back,
+    Forward,
 }
 
 impl ActionId {
@@ -30,6 +32,8 @@ impl ActionId {
             ActionId::FindNext => "F3",
             ActionId::FindPrevious => "Shift+F3",
             ActionId::FindClose => "Esc",
+            ActionId::Back => "Alt+Left",
+            ActionId::Forward => "Alt+Right",
         }
     }
 
@@ -46,6 +50,8 @@ impl ActionId {
             ActionId::FindNext => "Find next",
             ActionId::FindPrevious => "Find previous",
             ActionId::FindClose => "Close find",
+            ActionId::Back => "Back",
+            ActionId::Forward => "Forward",
         }
     }
 }

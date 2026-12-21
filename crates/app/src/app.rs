@@ -7,10 +7,12 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
 
 use engine::{
-    DocHandle, EngineError, EngineHandle, OutlineNode, RenderedPage, SearchHit, SearchUpdate,
+    DocHandle, EngineError, EngineHandle, OutlineNode, PageLink, RenderedPage, SearchHit,
+    SearchUpdate,
 };
 
 use crate::cache::{TileCache, TileKey};
+use crate::history::History;
 
 /// A render request in flight: its result arrives on `rx`, and setting `cancel` tells the
 /// engine thread to drop the result (or skip the work) if the page scrolls out of view.
@@ -60,6 +62,17 @@ pub struct State {
     /// Set by the outline tree or the thumbnail strip to scroll a given page to the top of the
     /// viewport on the next frame.
     pub jump_to_page: Option<u32>,
+    /// Set with `jump_to_page` when the jump came from clicking a link in a page.
+    pub jump_from_link: bool,
+    pub history: History,
+    /// The page the last link jump left, shown in the floating "Back to page N" button.
+    pub back_to: Option<u32>,
+    /// Each rendered page's links, kept after its texture is evicted.
+    pub links: HashMap<u32, Vec<PageLink>>,
+    /// The page list's visible height as of the last frame.
+    pub view_height: f32,
+    /// A scroll offset to apply on the next frame.
+    pub scroll_to: Option<eframe::egui::Vec2>,
 }
 
 /// A successfully opened document: its handle, each page's size in PDF points, and its
@@ -81,6 +94,9 @@ pub struct SearchState {
     cancel: Arc<AtomicBool>,
     /// Set for one frame after `current` changes, so the viewer scrolls it into view.
     pub jump_to_hit: bool,
+    /// Set once a search jump is in the history, so the jumps made while the query is still
+    /// being typed add no more. Cleared by next/previous and by closing the bar.
+    pub jump_recorded: bool,
     pub request_focus: bool,
 }
 
@@ -94,6 +110,7 @@ impl SearchState {
             rx: None,
             cancel: Arc::new(AtomicBool::new(false)),
             jump_to_hit: false,
+            jump_recorded: false,
             request_focus: false,
         }
     }
@@ -103,6 +120,7 @@ impl SearchState {
     /// reopening the bar shows the same results until the query changes again.
     pub fn close(&mut self) {
         self.open = false;
+        self.jump_recorded = false;
         self.cancel
             .store(true, std::sync::atomic::Ordering::Relaxed);
     }
@@ -158,6 +176,7 @@ impl SearchState {
             return;
         }
         self.current = Some((self.current.unwrap_or(0) + 1) % self.hits.len());
+        self.jump_recorded = false;
         self.jump_to_hit = true;
     }
 
@@ -167,6 +186,7 @@ impl SearchState {
         }
         let len = self.hits.len();
         self.current = Some((self.current.unwrap_or(0) + len - 1) % len);
+        self.jump_recorded = false;
         self.jump_to_hit = true;
     }
 }
@@ -210,6 +230,12 @@ impl SkoliaApp {
                 search: SearchState::new(),
                 current_page: 0,
                 jump_to_page: None,
+                jump_from_link: false,
+                history: History::default(),
+                back_to: None,
+                links: HashMap::new(),
+                view_height: 0.0,
+                scroll_to: None,
             },
         }
     }

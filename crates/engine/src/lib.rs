@@ -52,6 +52,16 @@ pub struct RenderedPage {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+    /// The page's clickable links to other places in the same document.
+    pub links: Vec<PageLink>,
+}
+
+/// An internal link: its clickable area in PDF points (`(left, bottom, right, top)`) and the
+/// page it goes to.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageLink {
+    pub rect: (f32, f32, f32, f32),
+    pub page_index: u32,
 }
 
 /// One match's location: the page it's on, and the rect(s) it covers in that page's PDF-point
@@ -335,7 +345,46 @@ fn render_page(
         width: bitmap.width() as u32,
         height: bitmap.height() as u32,
         rgba: bitmap.as_rgba_bytes(),
+        links: page_links(&page),
     })
+}
+
+/// The page's links that resolve to a page of this document. Web and other-file links are left
+/// out: the app never goes online.
+///
+/// shortcut: like search hits, rects are in the page's unrotated space, and the destination's
+/// position within its page is ignored; upgrade with F1.9's page-to-screen transform.
+fn page_links(page: &PdfPage) -> Vec<PageLink> {
+    let mut links = Vec::new();
+    for link in page.links().iter() {
+        // Any other kind of action is skipped outright: pdfium would report a link to another
+        // file's page number as a destination in this one.
+        let target = match link.action() {
+            Some(action) => action
+                .as_local_destination_action()
+                .and_then(|a| a.destination().ok())
+                .and_then(|dest| dest.page_index().ok()),
+            None => link.destination().and_then(|dest| dest.page_index().ok()),
+        }
+        .and_then(|idx| u32::try_from(idx).ok());
+        let (Some(page_index), Ok(r)) = (target, link.rect()) else {
+            continue;
+        };
+        let link = PageLink {
+            rect: (
+                r.left().value,
+                r.bottom().value,
+                r.right().value,
+                r.top().value,
+            ),
+            page_index,
+        };
+        // pdfium-render's iterator repeats a link when other annotations precede it.
+        if !links.contains(&link) {
+            links.push(link);
+        }
+    }
+    links
 }
 
 /// Walks a bookmark level (one node plus its `next_sibling()` chain), recursing into each
@@ -881,6 +930,41 @@ mod tests {
         // Reached via a /GoTo action rather than a direct /Dest, same as a real reader resolves.
         assert_eq!(chapter2.page_index, Some(2));
         assert!(chapter2.children.is_empty());
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn a_rendered_page_reports_its_internal_links_once_each() {
+        let annot = |rect: &str, rest: &str| {
+            format!("<< /Type /Annot /Subtype /Link /Rect [{rect}] {rest} >>")
+        };
+        let first = format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 260] /Annots [\
+             << /Type /Annot /Subtype /Text /Rect [0 0 5 5] >> {} {} {} {}] >>",
+            annot("10 200 60 220", "/Dest [4 0 R /Fit]"),
+            annot("10 100 60 120", "/A << /S /GoTo /D [4 0 R /Fit] >>"),
+            annot("10 50 60 70", "/A << /S /URI /URI (https://example.com) >>"),
+            annot(
+                "10 20 60 40",
+                "/A << /S /GoToR /F (other.pdf) /D [0 /Fit] >>"
+            ),
+        );
+        let second = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 260] >>".to_string();
+        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let file = write_fixture(&build_pdf(&[first, second]));
+        let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
+
+        let rendered = handle
+            .request_render(doc, 0, 100, Arc::new(AtomicBool::new(false)))
+            .recv()
+            .expect("engine should reply")
+            .expect("should render");
+
+        let link = |bottom, top| PageLink {
+            rect: (10.0, bottom, 60.0, top),
+            page_index: 1,
+        };
+        assert_eq!(rendered.links, vec![link(200.0, 220.0), link(100.0, 120.0)]);
     }
 
     #[test]

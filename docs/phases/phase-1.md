@@ -28,7 +28,7 @@
 
 ### F1.6 · Back/forward and 'Back to page N'
 - Done when: Every jump is recorded; Alt Left/Right work; a floating 'Back to page N' appears after a link jump.
-- Status: planned
+- Status: done
 
 ### F1.7 · Reopen position and quick open
 - Done when: Files reopen at last page and zoom; Ctrl P fuzzy-finds previously opened files.

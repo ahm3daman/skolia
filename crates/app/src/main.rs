@@ -2,6 +2,7 @@
 
 mod app;
 mod cache;
+mod history;
 mod ui;
 
 use std::path::{Path, PathBuf};

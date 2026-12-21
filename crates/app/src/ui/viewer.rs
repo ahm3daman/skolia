@@ -14,6 +14,7 @@ use eframe::egui::{self, Context, Key, Modifiers, Ui, Vec2};
 
 use crate::app::{PendingRender, SearchState, State, ZoomMode, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP};
 use crate::cache::TileKey;
+use crate::history::Anchor;
 
 /// Highlight fill for a search hit that isn't the current one.
 fn hit_fill() -> egui::Color32 {
@@ -95,14 +96,7 @@ fn compute_layout(
     }
 }
 
-/// Which page, and how far across and down it (each 0..1), a content-space point falls on.
-#[derive(Clone, Copy)]
-struct Anchor {
-    page: usize,
-    frac_x: f32,
-    frac_y: f32,
-}
-
+/// Which page, and how far across and down it, a content-space point falls on.
 fn anchor_at(layout: &Layout, content: Vec2) -> Anchor {
     let last = layout.offsets_y.len() - 1;
     let page = layout
@@ -202,6 +196,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         .map(|p| p - area_rect.min)
         .unwrap_or(viewport / 2.0);
     let anchor = anchor_at(&old_layout, state.scroll_offset + cursor_rel);
+    let here = anchor_at(&old_layout, state.scroll_offset);
 
     let mut new_zoom = ctx.input_mut(|i| {
         if i.consume_key(Modifiers::CTRL, Key::Num0) {
@@ -311,23 +306,59 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     let mut forced_offset =
         new_zoom.map(|_| anchored_offset(&layout, anchor, cursor_rel, viewport));
 
+    let mut jump = None;
+    let mut from_search = false;
     if state.search.jump_to_hit {
         state.search.jump_to_hit = false;
-        if let Some(offset) = jump_to_hit_offset(
+        jump = jump_to_hit_offset(
             &layout,
             &state.search,
             &page_sizes,
             state.scroll_offset,
-            viewport_h,
-        ) {
-            forced_offset = Some(offset);
+            state.view_height,
+        );
+        from_search = jump.is_some();
+    }
+
+    let from_link = std::mem::take(&mut state.jump_from_link);
+    if let Some(page) = state.jump_to_page.take() {
+        if let Some(&top) = layout.offsets_y.get(page as usize) {
+            // Clamped as the scroll area will, so re-jumping to where we are records nothing.
+            let max_y = (layout.total_height - state.view_height).max(0.0);
+            jump = Some(Vec2::new(state.scroll_offset.x, top.min(max_y)));
+            from_search = false;
         }
     }
 
-    if let Some(page) = state.jump_to_page.take() {
-        if let Some(&top) = layout.offsets_y.get(page as usize) {
-            forced_offset = Some(Vec2::new(state.scroll_offset.x, top));
+    if let Some(target) = jump {
+        let distance = (target - state.scroll_offset).length();
+        if !(from_search && state.search.jump_recorded) && state.history.record(here, distance) {
+            state.back_to = from_link.then_some(here.page as u32);
+            state.search.jump_recorded |= from_search;
         }
+        forced_offset = Some(target);
+    }
+
+    let (back_key, forward_key) = ctx.input_mut(|i| {
+        (
+            i.consume_key(Modifiers::ALT, Key::ArrowLeft),
+            i.consume_key(Modifiers::ALT, Key::ArrowRight),
+        )
+    });
+    let to = if back_key {
+        state.history.back(here)
+    } else if forward_key {
+        state.history.forward(here)
+    } else {
+        None
+    };
+    if let Some(offset) = state.scroll_to.take() {
+        forced_offset = Some(offset);
+    }
+    if let Some(to) = to {
+        state.back_to = None;
+        let visible = Vec2::new(viewport_w, state.view_height);
+        forced_offset = Some(anchored_offset(&layout, to, Vec2::ZERO, visible));
     }
 
     let mut scroll_area = egui::ScrollArea::both();
@@ -380,6 +411,8 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     });
 
     state.scroll_offset = output.state.offset;
+    state.view_height = output.inner_rect.height();
+    show_back_button(ctx, state, &layout, output.inner_rect);
     state.retain_tiles(|key| visible_keys.contains(&key));
 
     if !state.pending.is_empty() || state.search.is_searching() {
@@ -414,6 +447,7 @@ fn show_page(
                     &rendered.rgba,
                 );
                 state.cache.insert(ctx, key, image);
+                state.links.insert(page, rendered.links);
                 state.pending.remove(&key);
             }
             Ok(Err(_)) => {
@@ -445,6 +479,60 @@ fn show_page(
     }
 
     draw_search_highlights(ui, &state.search, page, &geom);
+    handle_links(ui, state, page, &geom);
+}
+
+/// Where a `(left, bottom, right, top)` rect in PDF points lands on screen.
+/// shortcut: assumes the page box starts at (0, 0); handle CropBox offsets with F1.9.
+fn screen_rect(geom: &PageGeom, (left, bottom, right, top): (f32, f32, f32, f32)) -> egui::Rect {
+    egui::Rect::from_two_pos(
+        geom.rect.min + egui::vec2(left, geom.height_pts - top) * geom.scale,
+        geom.rect.min + egui::vec2(right, geom.height_pts - bottom) * geom.scale,
+    )
+}
+
+/// Makes the page's links clickable.
+fn handle_links(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
+    let Some(links) = state.links.get(&page) else {
+        return;
+    };
+    for (i, link) in links.iter().enumerate() {
+        let id = ui.id().with(("link", page, i));
+        let response = ui
+            .interact(screen_rect(geom, link.rect), id, egui::Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        if response.clicked() {
+            state.jump_to_page = Some(link.page_index);
+            state.jump_from_link = true;
+            // The jump is applied next frame.
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+/// After a link jump, a button floating over the page list that returns to where it was.
+fn show_back_button(ctx: &Context, state: &mut State, layout: &Layout, area: egui::Rect) {
+    let Some(page) = state.back_to else { return };
+    let clicked = egui::Area::new(egui::Id::new("back_to_page"))
+        .pivot(egui::Align2::LEFT_BOTTOM)
+        .fixed_pos(area.left_bottom() + egui::vec2(12.0, -12.0))
+        .show(ctx, |ui| {
+            ui.button(format!(
+                "{} to page {}",
+                keymap::ActionId::Back.label(),
+                page + 1
+            ))
+            .clicked()
+        })
+        .inner;
+    if clicked {
+        let here = anchor_at(layout, state.scroll_offset);
+        if let Some(to) = state.history.back(here) {
+            state.scroll_to = Some(anchored_offset(layout, to, Vec2::ZERO, area.size()));
+        }
+        state.back_to = None;
+        ctx.request_repaint();
+    }
 }
 
 /// Paints a translucent box over each search hit on `page`, brighter for the current one.
@@ -462,13 +550,8 @@ fn draw_search_highlights(ui: &Ui, search: &SearchState, page: u32, geom: &PageG
         } else {
             hit_fill()
         };
-        for &(left, bottom, right, top) in &hit.rects {
-            let hit_rect = egui::Rect::from_min_max(
-                geom.rect.min + egui::vec2(left * geom.scale, (geom.height_pts - top) * geom.scale),
-                geom.rect.min
-                    + egui::vec2(right * geom.scale, (geom.height_pts - bottom) * geom.scale),
-            );
-            painter.rect_filled(hit_rect, 0.0, color);
+        for &rect in &hit.rects {
+            painter.rect_filled(screen_rect(geom, rect), 0.0, color);
         }
     }
 }
