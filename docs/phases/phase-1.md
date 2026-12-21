@@ -37,7 +37,7 @@
 
 ### F1.8 · Page modes: paper, sepia, dark, dim
 - Done when: Modes switch live without re-rendering stalls; images keep sensible colours in dark mode.
-- Status: planned
+- Status: done
 
 ### F1.9 · Rotate a single page
 - Done when: Rotate one page in the view, others untouched; the rotation is remembered per document (reading-position style, not a saved PDF edit).

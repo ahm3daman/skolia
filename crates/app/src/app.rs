@@ -16,6 +16,7 @@ use crate::history::History;
 use crate::library::{Library, Opened, Reply};
 use crate::ui::quick_open::QuickOpen;
 use notes::Position;
+use theme::PageMode;
 
 /// A render request in flight: its result arrives on `rx`, and setting `cancel` tells the
 /// engine thread to drop the result (or skip the work) if the page scrolls out of view.
@@ -107,6 +108,8 @@ pub struct State {
     /// The position last sent to be saved.
     saved: Option<Position>,
     pub quick_open: Option<QuickOpen>,
+    /// Applies to every document.
+    pub page_mode: PageMode,
 }
 
 /// A successfully opened document: its handle, each page's size in PDF points, and its
@@ -226,6 +229,54 @@ impl SearchState {
 }
 
 impl State {
+    /// The cache key for `page` at `render_width` in the current page mode.
+    pub fn tile_key(&self, page: u32, render_width: u32) -> TileKey {
+        (
+            page,
+            render_width,
+            self.page_mode.inverted_levels().is_some(),
+        )
+    }
+
+    /// Asks the engine for `key`'s tile, coloured for the current page mode.
+    pub fn request_tile(&self, doc: DocHandle, key: TileKey) -> PendingRender {
+        let invert = self
+            .page_mode
+            .inverted_levels()
+            .map(|(background, foreground)| engine::Inversion {
+                background,
+                foreground,
+            });
+        let cancel = Arc::new(AtomicBool::new(false));
+        let rx = self
+            .engine
+            .request_render(doc, key.0, key.1, invert, cancel.clone());
+        PendingRender { rx, cancel }
+    }
+
+    /// `key`'s page as an image tinted for the current mode, if any version of it is cached.
+    /// While the right one is still rendering, the other (light for dark, or dark for light)
+    /// stands in, so a mode switch never blanks the page or flashes it white.
+    pub fn page_image(&mut self, key: TileKey) -> Option<eframe::egui::Image<'static>> {
+        let (page, width, dark) = key;
+        let (texture, tint) = if let Some(texture) = self.cache.get(key) {
+            (texture, self.page_mode.tint())
+        } else {
+            let texture = self.cache.get((page, width, !dark))?;
+            let tint = if dark {
+                PageMode::Dim.tint()
+            } else {
+                self.page_mode.tint()
+            };
+            (texture, tint)
+        };
+        let [r, g, b] = tint;
+        Some(
+            eframe::egui::Image::new(eframe::egui::load::SizedTexture::from_handle(texture))
+                .tint(eframe::egui::Color32::from_rgb(r, g, b)),
+        )
+    }
+
     /// Replaces the document on screen, dropping everything that belonged to the old one.
     fn show_document(&mut self, opened: Opened) {
         if let Some(Ok((old, ..))) = self.opened.as_ref().map(|o| &o.doc) {
@@ -329,6 +380,7 @@ impl SkoliaApp {
                 restore_page: None,
                 saved: None,
                 quick_open: None,
+                page_mode: PageMode::default(),
                 cache: TileCache::new(crate::cache::DEFAULT_CAP_BYTES),
                 pending: HashMap::new(),
                 failed: std::collections::HashSet::new(),

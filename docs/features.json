@@ -141,7 +141,8 @@
    "group": "read",
    "phase": 1,
    "done_when": "Modes switch live without re-rendering stalls; images keep sensible colours in dark mode.",
-   "status": "planned"
+   "status": "done",
+   "note": "Toolbar list: Paper, Sepia, Dim, Dark (theme::PageMode). Sepia and dim are tints of the cached textures, so instant; dark is a second render whose lightness is flipped (hue kept) on the engine thread, sparing image objects unless together they cover over 80% of the page (a scan). The other variant stands in while it renders. Tests: picture spared incl. rotated and cropped pages, full-page scan darkened. Dark pass measured at about 80 ms extra for a 4096x4096 tile (release). Verified live: all four modes and thumbnails. Limits: images inside form objects are inverted; clipped or transparent images keep their whole box; wide-margin scans stay light; the choice is not remembered between runs."
   },
   {
    "id": "F1.9",

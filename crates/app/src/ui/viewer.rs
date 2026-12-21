@@ -6,14 +6,12 @@
 //! applied uniformly; a page narrower than that reference is centered rather than stretched.
 
 use std::collections::HashSet;
-use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::TryRecvError;
-use std::sync::Arc;
 
 use eframe::egui::{self, Context, Key, Modifiers, Ui, Vec2};
+use theme::PageMode;
 
-use crate::app::{PendingRender, SearchState, State, ZoomMode, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP};
-use crate::cache::TileKey;
+use crate::app::{SearchState, State, ZoomMode, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP};
 use crate::history::Anchor;
 
 /// Highlight fill for a search hit that isn't the current one.
@@ -156,6 +154,15 @@ fn jump_to_hit_offset(
     Some(Vec2::new(current_offset.x, target_y))
 }
 
+fn page_mode_action(mode: PageMode) -> keymap::ActionId {
+    match mode {
+        PageMode::Paper => keymap::ActionId::PagePaper,
+        PageMode::Sepia => keymap::ActionId::PageSepia,
+        PageMode::Dim => keymap::ActionId::PageDim,
+        PageMode::Dark => keymap::ActionId::PageDark,
+    }
+}
+
 /// Paints the viewer pane for the current state.
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     let Some(opened) = &state.opened else {
@@ -234,6 +241,14 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
                 requested = Some(zoomed_in(old_layout.scale));
             }
             ui.label(format!("{:.0}%", old_layout.scale * 100.0));
+            egui::ComboBox::from_id_salt("page_mode")
+                .selected_text(page_mode_action(state.page_mode).label())
+                .show_ui(ui, |ui| {
+                    for mode in PageMode::ALL {
+                        let label = page_mode_action(mode).label();
+                        ui.selectable_value(&mut state.page_mode, mode, label);
+                    }
+                });
             requested
         })
         .inner;
@@ -414,7 +429,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
                 egui::vec2(layout.widths[page], layout.heights[page]),
             );
             let render_width = bucketed_render_width(layout.widths[page], ctx.pixels_per_point());
-            visible_keys.insert((page as u32, render_width));
+            visible_keys.insert(state.tile_key(page as u32, render_width));
             let geom = PageGeom {
                 rect,
                 height_pts: page_sizes[page].1,
@@ -453,7 +468,7 @@ fn show_page(
     geom: PageGeom,
 ) {
     let rect = geom.rect;
-    let key: TileKey = (page, render_width);
+    let key = state.tile_key(page, render_width);
 
     if let Some(pending) = state.pending.get(&key) {
         match pending.rx.try_recv() {
@@ -479,19 +494,18 @@ fn show_page(
         }
     }
 
-    if let Some(texture) = state.cache.get(key) {
-        ui.add(egui::Image::new(texture).fit_to_exact_size(rect.size()));
+    let cached = state.cache.get(key).is_some();
+    if !cached && !state.failed.contains(&key) && !state.pending.contains_key(&key) {
+        let pending = state.request_tile(doc, key);
+        state.pending.insert(key, pending);
+    }
+
+    if let Some(image) = state.page_image(key) {
+        ui.add(image.fit_to_exact_size(rect.size()));
     } else if state.failed.contains(&key) {
         ui.centered_and_justified(|ui| ui.label("Could not render this page."));
     } else {
         ui.centered_and_justified(|ui| ui.spinner());
-        if !state.pending.contains_key(&key) {
-            let cancel = Arc::new(AtomicBool::new(false));
-            let rx = state
-                .engine
-                .request_render(doc, page, render_width, cancel.clone());
-            state.pending.insert(key, PendingRender { rx, cancel });
-        }
     }
 
     draw_search_highlights(ui, &state.search, page, &geom);

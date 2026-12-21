@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 1 — Core viewer
-- Next task: F1.8 Page modes: paper, sepia, dark, dim
+- Next task: F1.9 Rotate a single page
 - Blocked on: nothing
 - Last updated: 2026-12-21
 
 ## Recent log (newest first, one line each)
+- 2026-12-21: F1.8 done — paper, sepia, dim and dark page modes; dark keeps pictures' colours. Review had no blockers; its two should-fixes (thumbnail repaint loop, tiled scans staying light) are fixed. Engine tests now share one engine (Pdfium initialises once per process). Verified live.
 - 2026-12-21: F1.7 done — files reopen at their last page and zoom; Ctrl+P fuzzy-finds previously opened files. New `notes` storage (rusqlite, sha2). Review's blocker fixed: resizing under fit width slid to another page. Verified live. Open: THIRD_PARTY_LICENSES.md does not exist yet (cargo-about not installed); before Phase 2 saves annotations, decide how a position follows a file whose content changes.
 - 2026-12-21: F1.6 done — internal PDF links are clickable; every jump (link, outline, thumbnail, search) goes into a back/forward history (Alt+Left/Right); 'Back to page N' floats after a link jump. Review found no blockers; its four fixes applied. Verified live. ui/viewer.rs is now well over the ~400-line guideline.
 - 2026-12-21: F1.5 done — outline (bookmarks) tree and page thumbnails in a new sidebar pane; clicking either jumps the main viewer; current section bolds/highlights (outline) and gets a blue border (thumbnail) as you scroll. engine's build_outline resolves both direct-/Dest and /GoTo-action bookmarks, with a cycle guard across the whole walk (not just one sibling chain) plus a depth cap, so a malformed/cyclic bookmark graph fails gracefully instead of stack-overflowing -- a real BLOCKER rust-reviewer's first pass caught (the initial guard was per-call, missing parent-to-descendant cycles), fixed and covered by a new test that exercises exactly that case. Also found and fixed two more real bugs during this task: the sidebar's thumbnails were sharing the main viewer's render-pending map, which the viewer prunes every frame to only its own visible pages, so every thumbnail request got cancelled before the engine could reply (infinite spinner) -- fixed with the sidebar's own pending/failed maps; and a pre-existing off-by-one in the first-visible-page calculation that only shows up when the scroll offset lands exactly on a page's top edge (exactly what jump-to-page does), making the current-section highlight lag one page behind -- fixed. Verified live end to end on a hand-built 5-page/2-chapter outline PDF: thumbnails render, both kinds of bookmark jump correctly, highlight tracks the shown page. Two rust-reviewer passes, no blockers on the second.

@@ -1,15 +1,12 @@
 //! Left pane: the bookmarks tree and a strip of page thumbnails. Both just set
 //! `state.jump_to_page`; the viewer pane (which owns scrolling) does the actual jump.
 
-use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::TryRecvError;
-use std::sync::Arc;
 
 use eframe::egui::{self, Context, Ui};
 use engine::OutlineNode;
 
-use crate::app::{PendingRender, State};
-use crate::cache::TileKey;
+use crate::app::State;
 
 const THUMB_WIDTH: f32 = 150.0;
 const THUMB_GAP: f32 = 8.0;
@@ -78,6 +75,19 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
                     show_thumbnail(ui, ctx, state, doc, page as u32, rect);
                 });
             }
+
+            // A render nobody will poll (scrolled away, or the other page mode) is cancelled,
+            // or it would keep the UI repainting for good.
+            let dark = state.tile_key(0, THUMB_RENDER_WIDTH).2;
+            state.thumb_pending.retain(|&(page, _, was_dark), pending| {
+                let keep = (first..last).contains(&(page as usize)) && was_dark == dark;
+                if !keep {
+                    pending
+                        .cancel
+                        .store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+                keep
+            });
         });
 
     if !state.thumb_pending.is_empty() {
@@ -161,7 +171,7 @@ fn show_thumbnail(
     page: u32,
     rect: egui::Rect,
 ) {
-    let key: TileKey = (page, THUMB_RENDER_WIDTH);
+    let key = state.tile_key(page, THUMB_RENDER_WIDTH);
 
     if let Some(pending) = state.thumb_pending.get(&key) {
         match pending.rx.try_recv() {
@@ -191,23 +201,17 @@ fn show_thumbnail(
         state.jump_to_page = Some(page);
     }
 
-    if let Some(texture) = state.cache.get(key) {
-        ui.put(
-            rect,
-            egui::Image::new(texture).fit_to_exact_size(rect.size()),
-        );
+    let cached = state.cache.get(key).is_some();
+    if !cached && !state.thumb_failed.contains(&key) && !state.thumb_pending.contains_key(&key) {
+        let pending = state.request_tile(doc, key);
+        state.thumb_pending.insert(key, pending);
+    }
+
+    if let Some(image) = state.page_image(key) {
+        ui.put(rect, image.fit_to_exact_size(rect.size()));
     } else if state.thumb_failed.contains(&key) {
         ui.put(rect, egui::Label::new("…"));
     } else {
-        if !state.thumb_pending.contains_key(&key) {
-            let cancel = Arc::new(AtomicBool::new(false));
-            let rx = state
-                .engine
-                .request_render(doc, page, THUMB_RENDER_WIDTH, cancel.clone());
-            state
-                .thumb_pending
-                .insert(key, PendingRender { rx, cancel });
-        }
         ui.put(rect, egui::Spinner::new());
     }
 

@@ -10,6 +10,9 @@ use std::thread;
 use pdfium_render::prelude::*;
 use thiserror::Error;
 
+mod dark;
+pub use dark::Inversion;
+
 /// An error opening or reading a document through the engine thread.
 #[derive(Debug, Error)]
 pub enum EngineError {
@@ -89,6 +92,7 @@ enum Request {
         doc: DocHandle,
         page_index: u32,
         target_width: u32,
+        invert: Option<Inversion>,
         cancel: Arc<AtomicBool>,
         reply: Sender<Result<RenderedPage, EngineError>>,
     },
@@ -161,13 +165,15 @@ impl EngineHandle {
                             doc,
                             page_index,
                             target_width,
+                            invert,
                             cancel,
                             reply,
                         } => {
                             if cancel.load(Ordering::Relaxed) {
                                 continue; // no longer visible; don't spend time rendering it
                             }
-                            let result = render_page(&documents, doc, page_index, target_width);
+                            let result =
+                                render_page(&documents, doc, page_index, target_width, invert);
                             if !cancel.load(Ordering::Relaxed) {
                                 let _ = reply.send(result);
                             }
@@ -211,12 +217,14 @@ impl EngineHandle {
     /// Submits a render request and returns immediately; the result arrives on the returned
     /// receiver, which the caller should poll (e.g. with `try_recv()`) rather than block on,
     /// per `ui-egui.md`. Setting `cancel` lets a page that scrolled out of view be dropped
-    /// before (or, if already rendering, after) the work is done.
+    /// before (or, if already rendering, after) the work is done. `invert` asks for the dark
+    /// page mode.
     pub fn request_render(
         &self,
         doc: DocHandle,
         page_index: u32,
         target_width: u32,
+        invert: Option<Inversion>,
         cancel: Arc<AtomicBool>,
     ) -> Receiver<Result<RenderedPage, EngineError>> {
         let (reply, result_rx) = mpsc::channel();
@@ -224,6 +232,7 @@ impl EngineHandle {
             doc,
             page_index,
             target_width,
+            invert,
             cancel,
             reply,
         });
@@ -325,6 +334,7 @@ fn render_page(
     doc: DocHandle,
     page_index: u32,
     target_width: u32,
+    invert: Option<Inversion>,
 ) -> Result<RenderedPage, EngineError> {
     let document = documents.get(&doc).ok_or(EngineError::UnknownDocument)?;
     let page = document
@@ -337,14 +347,19 @@ fn render_page(
     let aspect = height_pts / width_pts.max(1.0);
     let target_height = ((target_width as f32) * aspect).round().max(1.0) as i32;
 
+    let config = PdfRenderConfig::new().set_target_size(target_width, target_height);
     let bitmap = page
-        .render(target_width, target_height, None)
+        .render_with_config(&config)
         .map_err(|e| EngineError::Render(e.to_string()))?;
+    let mut rgba = bitmap.as_rgba_bytes();
+    if let Some(levels) = invert {
+        dark::invert(&page, &config, &mut rgba, bitmap.width() as usize, levels);
+    }
 
     Ok(RenderedPage {
         width: bitmap.width() as u32,
         height: bitmap.height() as u32,
-        rgba: bitmap.as_rgba_bytes(),
+        rgba,
         links: page_links(&page),
     })
 }
@@ -460,6 +475,19 @@ mod tests {
     use std::io::Write;
     use std::time::{Duration, Instant};
 
+    /// The one engine every test shares: Pdfium can only be initialised once per process.
+    fn engine() -> EngineHandle {
+        try_engine().expect("engine thread should start")
+    }
+
+    /// `engine`, or `None` where pdfium.dll is missing.
+    fn try_engine() -> Option<EngineHandle> {
+        static ENGINE: std::sync::OnceLock<Option<EngineHandle>> = std::sync::OnceLock::new();
+        ENGINE
+            .get_or_init(|| EngineHandle::spawn(&pdfium_dll_path()).ok())
+            .clone()
+    }
+
     /// A hand-built PDF whose pages are given by `page_dicts` (one `/Page` dict body each,
     /// without its enclosing `<<`/`>>`... no, *with* them, e.g. `"<< /Type /Page ... >>"`),
     /// with correct xref offsets computed at runtime so the fixture can't drift out of sync
@@ -514,6 +542,119 @@ mod tests {
     fn minimal_pdf(page_count: u32) -> Vec<u8> {
         let dict = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 260] >>".to_string();
         build_pdf(&vec![dict; page_count as usize])
+    }
+
+    /// A 100x100-point page with a black square, and a red 1x1 image stretched over `image`
+    /// (a `cm` matrix). `extra` goes into the page dictionary.
+    fn picture_pdf(image: &str, extra: &str) -> Vec<u8> {
+        let content = format!("0 0 0 rg 10 70 20 20 re f q {image} cm /Im0 Do Q");
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] {extra} \
+                 /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>"
+            ),
+            format!(
+                "<< /Length {} >>\nstream\n{content}\nendstream",
+                content.len()
+            ),
+            "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB \
+             /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 7 >>\nstream\nFF0000>\nendstream"
+                .to_string(),
+        ];
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for (i, body) in objects.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend(format!("{} 0 obj\n{body}\nendobj\n", i + 1).into_bytes());
+        }
+        let xref = out.len();
+        out.extend(b"xref\n0 6\n0000000000 65535 f \n");
+        for offset in offsets {
+            out.extend(format!("{offset:010} 00000 n \n").into_bytes());
+        }
+        out.extend(
+            format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF").into_bytes(),
+        );
+        out
+    }
+
+    /// Renders `pdf` dark at 100x100 and returns the RGB at each of `points` (from top-left).
+    fn dark_pixels(pdf: &[u8], points: &[(usize, usize)]) -> Vec<[u8; 3]> {
+        let handle = engine();
+        let file = write_fixture(pdf);
+        let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
+        let levels = Inversion {
+            background: 30,
+            foreground: 210,
+        };
+        let page = handle
+            .request_render(doc, 0, 100, Some(levels), Arc::new(AtomicBool::new(false)))
+            .recv()
+            .expect("engine should reply")
+            .expect("should render");
+        points
+            .iter()
+            .map(|&(x, y)| {
+                let i = (y * page.width as usize + x) * 4;
+                [page.rgba[i], page.rgba[i + 1], page.rgba[i + 2]]
+            })
+            .collect()
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn a_dark_render_flips_the_page_but_not_its_pictures() {
+        // The picture covers x 60..90, y 10..40 from the bottom.
+        let pdf = picture_pdf("30 0 0 30 60 10", "");
+        assert_eq!(
+            dark_pixels(&pdf, &[(5, 50), (20, 20), (75, 75)]),
+            [[30, 30, 30], [210, 210, 210], [255, 0, 0]]
+        );
+        // Turned a quarter clockwise, the picture is in the bottom-left.
+        let rotated = picture_pdf("30 0 0 30 60 10", "/Rotate 90");
+        assert_eq!(
+            dark_pixels(&rotated, &[(25, 75), (75, 75)]),
+            [[255, 0, 0], [30, 30, 30]]
+        );
+        // Cropped to x 10..100, y 0..90, everything scales up and shifts.
+        let cropped = picture_pdf("30 0 0 30 60 10", "/CropBox [10 0 100 90]");
+        assert_eq!(
+            dark_pixels(&cropped, &[(75, 75), (30, 75)]),
+            [[255, 0, 0], [30, 30, 30]]
+        );
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn a_full_page_scan_is_darkened_and_keeps_its_hue() {
+        let pdf = picture_pdf("100 0 0 100 0 0", "");
+        // Pure red flips to itself in lightness, then lands on the dark levels.
+        assert_eq!(dark_pixels(&pdf, &[(50, 50)]), [[210, 30, 30]]);
+    }
+
+    #[test]
+    #[ignore = "timing; run with --release --nocapture"]
+    fn times_a_dark_render_at_the_largest_tile_width() {
+        let handle = engine();
+        let file = write_fixture(&picture_pdf("30 0 0 30 60 10", ""));
+        let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
+        for invert in [
+            None,
+            Some(Inversion {
+                background: 30,
+                foreground: 210,
+            }),
+        ] {
+            let start = Instant::now();
+            handle
+                .request_render(doc, 0, 4096, invert, Arc::new(AtomicBool::new(false)))
+                .recv()
+                .expect("engine should reply")
+                .expect("should render");
+            println!("dark={} {:?}", invert.is_some(), start.elapsed());
+        }
     }
 
     /// A single page, `width` x `height` points, with its own `/Rotate` entry.
@@ -743,7 +884,7 @@ mod tests {
     #[test]
     #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
     fn opens_a_minimal_pdf_and_reports_its_page_count() {
-        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let handle = engine();
         let file = write_fixture(&minimal_pdf(1));
 
         let (_doc, info) = handle
@@ -755,10 +896,7 @@ mod tests {
 
     #[test]
     fn reports_an_error_for_a_missing_file() {
-        let handle = match EngineHandle::spawn(&pdfium_dll_path()) {
-            Ok(h) => h,
-            Err(_) => return, // pdfium.dll not present in this environment; see the ignored test above
-        };
+        let Some(handle) = try_engine() else { return };
         let result = handle.open(PathBuf::from("does-not-exist.pdf"));
         assert!(result.is_err());
     }
@@ -766,12 +904,12 @@ mod tests {
     #[test]
     #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
     fn renders_a_page_to_the_requested_width() {
-        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let handle = engine();
         let file = write_fixture(&minimal_pdf(1));
         let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
 
         let cancel = Arc::new(AtomicBool::new(false));
-        let rx = handle.request_render(doc, 0, 400, cancel);
+        let rx = handle.request_render(doc, 0, 400, None, cancel);
         let page = rx
             .recv_timeout(Duration::from_secs(5))
             .expect("should receive a render result")
@@ -786,14 +924,14 @@ mod tests {
     #[test]
     #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
     fn renders_a_90_degree_rotated_page_at_the_swapped_aspect_ratio() {
-        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let handle = engine();
         // A 200x260 portrait page rotated 90 degrees displays as 260x200 landscape.
         let file = write_fixture(&rotated_page_pdf(200, 260, 90));
         let (doc, info) = handle.open(file.path().to_owned()).expect("should open");
         assert_eq!(info.page_sizes, vec![(260.0, 200.0)]);
 
         let cancel = Arc::new(AtomicBool::new(false));
-        let rx = handle.request_render(doc, 0, 520, cancel);
+        let rx = handle.request_render(doc, 0, 520, None, cancel);
         let page = rx
             .recv_timeout(Duration::from_secs(5))
             .expect("should receive a render result")
@@ -808,7 +946,7 @@ mod tests {
     #[test]
     #[ignore = "needs vendor/pdfium/bin/pdfium.dll; perf measurement, not a correctness check"]
     fn opens_and_renders_the_first_page_of_a_500_page_document_under_a_second() {
-        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let handle = engine();
         let file = write_fixture(&minimal_pdf(500));
 
         let start = Instant::now();
@@ -818,7 +956,7 @@ mod tests {
         assert_eq!(info.page_count, 500);
 
         let cancel = Arc::new(AtomicBool::new(false));
-        let rx = handle.request_render(doc, 0, 800, cancel);
+        let rx = handle.request_render(doc, 0, 800, None, cancel);
         let _page = rx
             .recv_timeout(Duration::from_secs(5))
             .expect("should receive a render result")
@@ -836,7 +974,7 @@ mod tests {
     #[test]
     #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
     fn search_finds_text_and_reports_its_page_and_rect() {
-        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let handle = engine();
         let file = write_fixture(&text_pdf());
         let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
 
@@ -876,7 +1014,7 @@ mod tests {
         // A content stream's text position is defined in the page's own default user space;
         // /Rotate is a display-only transform applied on top, not baked into Tj's coordinates.
         // This pins that down so the viewer knows which space a hit's rect is already in.
-        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let handle = engine();
         let unrotated = write_fixture(&text_pdf_rotated(0));
         let rotated = write_fixture(&text_pdf_rotated(90));
 
@@ -911,7 +1049,7 @@ mod tests {
     #[test]
     #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
     fn outline_reports_titles_pages_and_nesting() {
-        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let handle = engine();
         let file = write_fixture(&outline_pdf());
         let (_doc, info) = handle.open(file.path().to_owned()).expect("should open");
 
@@ -950,12 +1088,12 @@ mod tests {
             ),
         );
         let second = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 260] >>".to_string();
-        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let handle = engine();
         let file = write_fixture(&build_pdf(&[first, second]));
         let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
 
         let rendered = handle
-            .request_render(doc, 0, 100, Arc::new(AtomicBool::new(false)))
+            .request_render(doc, 0, 100, None, Arc::new(AtomicBool::new(false)))
             .recv()
             .expect("engine should reply")
             .expect("should render");
@@ -970,7 +1108,7 @@ mod tests {
     #[test]
     #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
     fn a_cyclic_bookmark_graph_does_not_hang_or_overflow() {
-        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let handle = engine();
         let file = write_fixture(&cyclic_outline_pdf());
         // If build_outline's cycle guard didn't cover the whole walk (just one level's
         // siblings), this would recurse forever and the test would hang rather than fail.
@@ -982,7 +1120,7 @@ mod tests {
     #[test]
     #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
     fn a_document_with_no_bookmarks_reports_an_empty_outline() {
-        let handle = EngineHandle::spawn(&pdfium_dll_path()).expect("engine thread should start");
+        let handle = engine();
         let file = write_fixture(&minimal_pdf(2));
         let (_doc, info) = handle.open(file.path().to_owned()).expect("should open");
         assert!(info.outline.is_empty());
@@ -990,10 +1128,7 @@ mod tests {
 
     #[test]
     fn search_on_an_unknown_document_sends_done_immediately() {
-        let handle = match EngineHandle::spawn(&pdfium_dll_path()) {
-            Ok(h) => h,
-            Err(_) => return, // pdfium.dll not present in this environment
-        };
+        let Some(handle) = try_engine() else { return };
         let cancel = Arc::new(AtomicBool::new(false));
         let rx = handle.request_search(999, "anything".to_string(), cancel); // never opened
         let update = rx

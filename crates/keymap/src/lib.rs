@@ -17,6 +17,10 @@ pub enum ActionId {
     Back,
     Forward,
     QuickOpen,
+    PagePaper,
+    PageSepia,
+    PageDim,
+    PageDark,
 }
 
 impl ActionId {
@@ -28,7 +32,12 @@ impl ActionId {
             ActionId::ZoomIn => "Ctrl++",
             ActionId::ZoomOut => "Ctrl+-",
             ActionId::ZoomReset => "Ctrl+0",
-            ActionId::FitWidth | ActionId::FitPage => "",
+            ActionId::FitWidth
+            | ActionId::FitPage
+            | ActionId::PagePaper
+            | ActionId::PageSepia
+            | ActionId::PageDim
+            | ActionId::PageDark => "",
             ActionId::Find => "Ctrl+F",
             ActionId::FindNext => "F3",
             ActionId::FindPrevious => "Shift+F3",
@@ -55,6 +64,10 @@ impl ActionId {
             ActionId::Back => "Back",
             ActionId::Forward => "Forward",
             ActionId::QuickOpen => "Quick open",
+            ActionId::PagePaper => "Paper",
+            ActionId::PageSepia => "Sepia",
+            ActionId::PageDim => "Dim",
+            ActionId::PageDark => "Dark",
         }
     }
 }
