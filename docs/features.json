@@ -187,7 +187,7 @@
    "phase": 2,
    "done_when": "Comments attached to selected text; free text boxes placed anywhere, editable and movable.",
    "status": "done",
-   "note": "Comment on a selection (or a highlight's right-click) writes a tinted Highlight carrying the words, read on hover and edited in a box beside the text; Text box writes FreeText; both use the F2.3 save: annot/tests/roundtrip/notes.rs and app/flow.rs (the window driven by events). A small speech bubble marks commented words; the owner confirmed commenting by hand before it was added. Opened in Acrobat under F2.5. Text boxes show no Arabic, CJK or emoji (ADR-0006); other readers' text boxes can only be moved or removed, and sticky notes are not movable. On a page turned in the view, a new text box comes out sideways (docs/reviews/phase-2.md)."
+   "note": "Comment on a selection (or a highlight's right-click) writes a tinted Highlight carrying the words, read on hover and edited in a box beside the text; Text box writes FreeText; both use the F2.3 save: annot/tests/roundtrip/notes.rs and app/flow.rs (the window driven by events). A small speech bubble marks commented words; the owner confirmed commenting by hand before it was added. Opened in Acrobat under F2.5. Text boxes show no Arabic, CJK or emoji (ADR-0006); other readers' text boxes can only be moved or removed, and sticky notes are not movable. No new text box can be made on a page turned in the view."
   },
   {
    "id": "F2.5",

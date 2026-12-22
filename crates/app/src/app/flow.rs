@@ -11,10 +11,15 @@ use super::*;
 use crate::library::tests::engine;
 use crate::selection::Selection;
 
+/// What has gone wrong before, and must not again.
+mod faults;
+
 struct Driven {
     ctx: egui::Context,
     app: SkoliaApp,
     frames: u32,
+    /// The window's size in points.
+    size: egui::Vec2,
     /// What the last frame painted.
     painted: Vec<egui::epaint::ClippedShape>,
 }
@@ -33,7 +38,7 @@ fn painted_at(shape: &Shape, text: &str) -> Option<egui::Rect> {
 impl Driven {
     fn frame(&mut self, events: Vec<Event>) {
         self.frames += 1;
-        let screen = egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 640.0));
+        let screen = egui::Rect::from_min_size(Pos2::ZERO, self.size);
         let modifiers = events.iter().find_map(|e| match e {
             Event::Key { modifiers, .. } => Some(*modifiers),
             _ => None,
@@ -155,6 +160,7 @@ fn open(name: &str) -> (tempfile::TempDir, PathBuf, Driven) {
         ctx,
         app,
         frames: 0,
+        size: vec2(800.0, 640.0),
         painted: Vec::new(),
     };
     window.until("the page", rendered);

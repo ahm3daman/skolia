@@ -253,7 +253,7 @@ impl State {
         self.changing = false;
         self.tool = None;
         self.area = None;
-        self.editor = None;
+        crate::ui::note_editor::close(self);
         self.drag = None;
         self.opening = false;
         self.text.clear();

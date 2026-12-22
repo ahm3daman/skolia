@@ -164,8 +164,16 @@ pub fn hold(state: &mut State) -> bool {
     let Some(editor) = state.editor.as_ref().filter(|editor| editor.unsaved()) else {
         return false;
     };
-    state.save_error = Some(held(editor));
+    let held = held(editor);
+    annotations::say(state, held);
     true
+}
+
+/// Closes the editor and takes down what `hold` said about it.
+pub fn close(state: &mut State) -> Option<Editor> {
+    let editor = state.editor.take()?;
+    annotations::unsay(state, &held(&editor));
+    Some(editor)
 }
 
 /// What `hold` says, so that cancelling can take it back.
@@ -180,6 +188,7 @@ fn open(state: &mut State, editor: Editor) -> bool {
     if free {
         // Opening it was a click elsewhere, for a rectangle waiting for its colour.
         state.area = None;
+        close(state);
         state.editor = Some(editor);
     }
     free
@@ -306,15 +315,12 @@ pub fn show(ctx: &Context, state: &mut State) {
         return;
     }
     if delete {
-        let (page, editor) = (editor.page, state.editor.take());
+        let (page, editor) = (editor.page, close(state));
         if let Some(Target::Existing(mark)) = editor.map(|e| e.target) {
             annotations::remove(state, page, mark);
         }
     } else if cancel || (save && !editor.changed()) {
-        if state.save_error == Some(held(editor)) {
-            state.save_error = None;
-        }
-        state.editor = None;
+        close(state);
     } else if save && !changing {
         if let Some(edit) = editor.edit() {
             let sent = annotations::save_note(state, edit);

@@ -194,7 +194,8 @@ mod tests {
         let file = write_fixture(&build_pdf_with(
             &[page.to_string()],
             &[
-                "<< /Type /Annot /Subtype /Text /Rect [20 200 40 220] /T (Someone) \
+                // No appearance and not 20 pt square: drawing the page resizes such a note.
+                "<< /Type /Annot /Subtype /Text /Rect [20 200 60 240] /T (Someone) \
                  /Contents (old\\rwords) /Popup 5 0 R >>"
                     .into(),
                 "<< /Type /Annot /Subtype /Popup /Rect [130 90 190 130] /Parent 4 0 R >>".into(),

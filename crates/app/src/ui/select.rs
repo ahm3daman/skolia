@@ -58,7 +58,7 @@ pub(super) fn on_page(
         (state.selecting, dragged_to, state.selection)
     {
         // Past the view's edge the selection stops at what shows, and `follow_drag` scrolls on.
-        let point = ui.clip_rect().clamp(pointer + grab);
+        let point = held_in(ui.clip_rect(), pointer + grab);
         if (geom.rect.top() - PAGE_GAP..geom.rect.bottom()).contains(&point.y) {
             if let Some(at) = char_at(state, page, geom, point) {
                 state.selection = Some(Selection {
@@ -101,11 +101,16 @@ pub(super) fn last_seen(ctx: &Context) -> Option<Pos2> {
     }
 }
 
+/// `pos` brought within `area`. Unlike `Rect::clamp`, never panics on an area turned inside out,
+/// as a tiny window leaves one.
+fn held_in(area: Rect, pos: Pos2) -> Pos2 {
+    pos.max(area.min).min(area.max)
+}
+
 /// How far a drag at `pointer` scrolls in `dt` seconds: not at all well inside `view`, and faster
 /// the further past an edge it is.
 fn edge_step(pointer: Pos2, view: Rect, dt: f32) -> Vec2 {
-    let inner = view.shrink(SCROLL_EDGE);
-    let past = pointer - inner.clamp(pointer);
+    let past = pointer - held_in(view.shrink(SCROLL_EDGE), pointer);
     // A long frame must not throw the view.
     past.clamp(Vec2::splat(-SCROLL_REACH), Vec2::splat(SCROLL_REACH)) * SCROLL_RATE * dt.min(0.05)
 }
@@ -237,5 +242,11 @@ mod tests {
         // Above the view, over the toolbar, goes back up; sideways works the same.
         assert!(step(400.0, 60.0).y < 0.0);
         assert!(step(820.0, 400.0).x > 0.0);
+    }
+
+    #[test]
+    fn a_view_smaller_than_its_scroll_edges_does_not_panic() {
+        let view = Rect::from_min_size(Pos2::ZERO, Vec2::new(20.0, 10.0));
+        assert!(edge_step(Pos2::new(50.0, 50.0), view, 0.01).y > 0.0);
     }
 }

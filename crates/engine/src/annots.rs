@@ -304,6 +304,11 @@ fn listed<'a>(
     kind: MarkKind,
 ) -> Result<PdfPageAnnotation<'a>, EngineError> {
     let index = mark.index as usize;
+    // A sticky note with no appearance was listed as drawing its page left it, 20 pt square, so
+    // the page is drawn before the two are compared.
+    if mark.kind == MarkKind::Comment {
+        draw(page)?;
+    }
     // Only what was pointed at: an old request must never change something else.
     if mark.kind != kind || marks::mark_at(page, index).as_ref() != Some(mark) {
         return Err(EngineError::Save(

@@ -23,6 +23,8 @@ const CLICK: f32 = 8.0;
 const LEAST_HEIGHT: f32 = 17.4;
 /// An area highlight thinner than this either way, in logical pixels, was not meant.
 const THINNEST: f32 = 4.0;
+/// What the text box tool says on a page turned in the view.
+const TURNED: &str = "Turn the page back to add a text box.";
 
 /// A text box being dragged, or a new one being drawn.
 pub struct Drag {
@@ -160,6 +162,22 @@ pub(super) fn place(
     let clicked = background
         .interact_pointer_pos()
         .filter(|_| text_box && background.clicked());
+    let started = clicked.is_some() || background.drag_started_by(PointerButton::Primary);
+    // shortcut: a new box is lettered along the page, so none is made on a page turned in the
+    // view; upright ones need the file to remember each box's direction.
+    if text_box && !geom.turns.is_multiple_of(4) {
+        if started {
+            annotations::say(state, TURNED.into());
+        }
+        // Put down only once the press is over, or the rest of the drag would select text.
+        if clicked.is_some() || background.drag_stopped_by(PointerButton::Primary) {
+            state.tool = None;
+        }
+        return;
+    }
+    if text_box && started {
+        annotations::unsay(state, TURNED);
+    }
     if let Some(at) = clicked {
         state.tool = None;
         let point = page_point(geom, at);

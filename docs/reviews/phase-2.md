@@ -3,8 +3,9 @@
 Reviewed on 2026-12-22 against the gate in `docs/phases/phase-2.md`: "Highlights, comments and text
 boxes made here open correctly in Acrobat or SumatraPDF, and survive a save/close/reopen."
 
-**Result: passed.** All six done-when lines are met. Four bugs were confirmed; none breaks the gate
-(see "Found in this review"). The tag `phase-2-done` waits for the owner.
+**Result: passed.** All six done-when lines are met. Four bugs were confirmed, none breaking the
+gate, and all four were fixed the same day (see "Fixed after the review"). The owner approved the tag
+`phase-2-done`.
 
 Scope: `phase-1-done..HEAD` (20 commits, 72 files). Evidence is from this session, except where a
 line says the owner confirmed it by hand.
@@ -48,6 +49,17 @@ The wording of F2.2 to F2.5 changed during the phase; F2.4's change is recorded 
    (`app/src/ui/select.rs`, `edge_step`). Hard to reach by hand.
 4. **A text box made on a page turned in the view** is written along the file's own page, so it reads
    sideways on screen.
+
+### Fixed after the review
+
+Each has a test that failed before its fix; `scripts/check.ps1` then passed with 149 tests. These were
+not run again by hand in the app.
+
+1. Messages now add up and stay until dismissed, even after a retry that works.
+2. The page is drawn before a sticky note is compared.
+3. The two clamps no longer panic on an area turned inside out.
+4. No text box is made on a turned page: the tool says to turn it back (owner's choice). Upright boxes
+   on turned pages are left for later.
 
 By reading only, all minor or rare:
 

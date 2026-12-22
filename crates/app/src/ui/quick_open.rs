@@ -130,7 +130,7 @@ pub fn show(ctx: &Context, state: &mut State) {
         state.library.open(path);
         state.opening = true;
         // Unchanged, or Ctrl+P would not have opened; nothing typed into it now would survive.
-        state.editor = None;
+        note_editor::close(state);
         state.quick_open = None;
     } else if escape {
         state.quick_open = None;

@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 2 — Annotations
-- Next task: owner approves the tag `phase-2-done` (review passed: `docs/reviews/phase-2.md`), then `phase-kickoff` for phase 3
+- Next task: `phase-kickoff` for phase 3 (phase 2 passed and is tagged `phase-2-done`)
 - Blocked on: nothing
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: Fixed the four review bugs: vanishing "not saved", uneditable sticky notes, tiny-window crash; no new text box on a turned page.
 - 2026-12-22: Phase 2 review: gate passed on a real 529-page book in Acrobat and Poppler; four bugs found, none blocking. Owner confirmed text boxes, selecting and colours by hand.
 - 2026-12-22: F2.6 done: area highlight (button, drag, colour), saved as a Highlight (ADR-0008); all phase 2 features built. Owner confirmed the feel by hand.
 - 2026-12-22: F2.5 done: underline, strike, square and ink can be written (no buttons yet); all seven types checked in Acrobat and Poppler (ADR-0007).
@@ -30,10 +31,7 @@
 - 2026-12-19: F1.2 rendering and cache, F1.1 workspace; phase 0 done (ADR-0002 pen, ADR-0003 Pdfium annotations).
 
 ## Open before Phase 3
-- A later save that works hides an earlier "not saved" message, so a lost highlight goes unmentioned.
-- Another program's sticky note with no appearance and not 20 x 20 pt cannot be edited, moved or removed.
-- Crash if the page area is under 32 pt wide or high while text is being selected.
-- A text box made on a page turned in the view comes out sideways.
+- No new text box on a page turned in the view; upright ones need the file to remember each box's direction.
 - Minor findings and rule gaps from the phase 2 review: `docs/reviews/phase-2.md`.
 - Search does not match a word hyphenated across two lines (Pdfium's find).
 - A selected page whose text cannot be read is left out of a highlight without a word.

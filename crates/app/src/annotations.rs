@@ -92,6 +92,26 @@ pub fn change_page(state: &mut State, edit: Edit) {
     state.changing = send(state, doc, edit, Origin::Page);
 }
 
+/// Adds `message` under whatever has not been dismissed yet, so nothing lost goes unsaid.
+pub fn say(state: &mut State, message: String) {
+    match &mut state.save_error {
+        Some(said) if said.lines().any(|line| line == message) => {}
+        Some(said) => {
+            said.push('\n');
+            said.push_str(&message);
+        }
+        None => state.save_error = Some(message),
+    }
+}
+
+/// Takes `message` down again, leaving the rest.
+pub fn unsay(state: &mut State, message: &str) {
+    if let Some(said) = &state.save_error {
+        let rest: Vec<&str> = said.lines().filter(|&line| line != message).collect();
+        state.save_error = (!rest.is_empty()).then(|| rest.join("\n"));
+    }
+}
+
 /// Asks for what the editor holds to be saved; false if it could not be asked for.
 pub fn save_note(state: &mut State, edit: Edit) -> bool {
     shown_doc(state).is_some_and(|doc| send(state, doc, edit, Origin::Editor))
@@ -105,7 +125,7 @@ fn shown_doc(state: &State) -> Option<DocHandle> {
 /// Hands `edit` to the worker; false, with the reason shown, if the file cannot be identified.
 fn send(state: &mut State, doc: DocHandle, edit: Edit, origin: Origin) -> bool {
     let (Some(key), Some(opened)) = (&state.doc_key, &state.opened) else {
-        state.save_error = Some("Not saved: the file could not be read.".into());
+        say(state, "Not saved: the file could not be read.".into());
         return false;
     };
     state.library.change(Saving {
@@ -137,16 +157,16 @@ pub fn finished(
         // Said even if another file is on screen by now. The selection and the editor's text
         // stay, to try again.
         Err(e) => {
-            state.save_error = Some(e);
+            say(state, e);
             if let Some(editor) = state.editor.as_mut().filter(|_| origin == Origin::Editor) {
                 editor.saving = false;
             }
             return;
         }
     };
-    // A retry that worked takes the old message down.
-    if shown || written.reopen.is_some() {
-        state.save_error = written.reopen;
+    // A save that worked takes no message down: an earlier one may have lost something else.
+    if let Some(reopen) = written.reopen {
+        say(state, reopen);
     }
     if !shown {
         return;
@@ -160,7 +180,9 @@ pub fn finished(
         }
         // Not one drawn since.
         Origin::Area(page, rect) if state.area == Some((page, rect)) => state.area = None,
-        Origin::Editor => state.editor = None,
+        Origin::Editor => {
+            note_editor::close(state);
+        }
         _ => {}
     }
     // Renders already under way show the old file.

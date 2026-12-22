@@ -187,7 +187,8 @@ pub(super) fn position(first: Rect, last: Rect, size: Vec2, area: Rect) -> Pos2 
 pub(crate) fn drop_pending(state: &mut State) {
     let dropped = state.pending_text.take();
     if matches!(dropped.map(|p| p.wanted), Some(TextUse::Highlight(_))) {
-        state.save_error = Some(
+        annotations::say(
+            state,
             "Highlight not saved: another file was opened before the page text was read.".into(),
         );
     }
