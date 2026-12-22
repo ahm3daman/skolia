@@ -68,6 +68,6 @@ Fully offline. Windows 10/11 first.
 - Licence: proprietary free-use (see `LICENSE`), not MIT. In `Cargo.toml` use `license-file = "LICENSE"` and `publish = false`; add no open-source licence headers. Keep `THIRD_PARTY_LICENSES.md` current (cargo-about) and ship it in release zips.
 
 ## Model routing (saves usage)
-- Main model is Sonnet (set in `.claude/settings.json`); `advisorModel` is Opus. Call the advisor for: choosing an approach, an error that repeats, and a final check before saying a phase is done. Do not call it for edits, searches, renames or running tests.
+- One model: Sonnet (set in `.claude/settings.json`). No advisor (owner's choice, 2026-12-22).
 - `phase-kickoff` and `phase-review` run on Opus. Subagents: `rust-reviewer`, `ui-critic`, `spike-runner` on Sonnet; `pdf-compat-tester` on Haiku. Pure search or file-reading subagents should use Haiku.
 - Details and caveats: `docs/WORKFLOW.md`.
