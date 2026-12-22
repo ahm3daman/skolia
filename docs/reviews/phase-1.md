@@ -112,6 +112,11 @@ of this book is still to be recorded.**
 
 ## Result
 
-**All nine done-when lines are met with evidence from this session.** The gate is met on synthetic
-500-page input, and the owner's 529-page book opens within it. One check is still open before
-tagging `phase-1-done`: the owner's scroll of that book.
+**Passed (2026-12-22).** All nine done-when lines are met with evidence, and the gate is met on the
+owner's 529-page book.
+
+The owner's first scroll of that book was not good enough (less smooth than a browser), although
+the in-app pause figures above had looked fine. Two causes were addressed: touchpad movement was
+eased in as if from a mouse wheel, and drawing on the discrete GPU made frames arrive in bursts.
+With both changed, 95% of frames during a scroll came 5 to 9 ms apart (144 Hz screen), against 15%
+before, and the owner reported it "much better". The two changes were not measured separately.

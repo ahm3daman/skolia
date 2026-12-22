@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 1 — Core viewer
-- Next task: owner decides on the `phase-1-done` tag (`docs/reviews/phase-1.md`), then `/phase-kickoff 2`
+- Next task: `/phase-kickoff 2` (Phase 1 passed and is tagged `phase-1-done`)
 - Blocked on: nothing
-- Last updated: 2026-12-21
+- Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: Scrolling made smooth (direct touchpad input, display GPU); phase 1 passed. Model: Sonnet only.
 - 2026-12-21: Workflow updated from Phase 0/1 lessons (docs/WORKFLOW.md); check.ps1 now really fails on errors and runs all tests.
 - 2026-12-21: Phase 1 review written; all nine features met; checked against a 529-page book.
 - 2026-12-21: Pinch zoom added and zoom/resize flicker fixed (owner confirmed).
