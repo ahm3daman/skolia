@@ -12,7 +12,7 @@
 
 ### F3.2 · Pen/mouse auto-switch and barrel-button eraser
 - Done when: Pen draws, mouse selects, no mode switching; barrel button erases while held.
-- Status: in progress
+- Status: done
 
 ### F3.3 · Ink saving (PDF ink + raw strokes in SQLite)
 - Done when: Ink appears in other readers; raw points and pressure kept for re-editing.

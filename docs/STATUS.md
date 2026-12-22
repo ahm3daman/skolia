@@ -1,12 +1,12 @@
 # Status
 
 - Current phase: 3 — Pen
-- Next task: owner tries F3.2 with the pen (a pen button set to X), then F3.3 ink saving (`docs/phases/phase-3.md`)
+- Next task: F3.3 ink saving, PDF ink and raw strokes in SQLite (`docs/phases/phase-3.md`)
 - Blocked on: nothing
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
-- 2026-12-22: F3.2 built: pen draws, mouse selects, a pen button set to X erases while held. Window tests pass; not yet tried with the pen.
+- 2026-12-22: F3.2 done: pen draws, mouse selects, a pen button set to X erases while held. Owner confirmed it with the pen.
 - 2026-12-22: F3.1 brushes done, ink in memory only (ADR-0011). Owner confirmed lag, pressure feel and marker look in the release build.
 - 2026-12-22: Pen button test: no barrel flag, so F3.2 cannot read it; pen recording saved in `crates/ink/tests/data/` for replay.
 - 2026-12-22: Owner accepted ADR-0009; thinning pen samples (0.1 pt limit) cuts ink size about 60% on a made-up stroke, for F3.3.
