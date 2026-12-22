@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
 
-use eframe::egui::{self, Color32, Context, Pos2, Rect, Vec2};
+use eframe::egui::{self, Color32, Context, Id, Pos2, Rect, Sense, Ui, UiBuilder, Vec2};
 use engine::{DocHandle, PagesText};
 use keymap::ActionId;
 
@@ -38,7 +38,8 @@ impl Drop for PendingText {
 
 /// Handles Ctrl+C, finishes a waiting action, and draws the bar by the selected `lines` (screen
 /// rects, in reading order) that show in `area`.
-pub(super) fn show(ctx: &Context, state: &mut State, doc: DocHandle, lines: &[Rect], area: Rect) {
+pub(super) fn show(ui: &mut Ui, state: &mut State, doc: DocHandle, lines: &[Rect], area: Rect) {
+    let ctx = &ui.ctx().clone();
     poll(ctx, state, doc);
 
     let Some(current) = state.selection else {
@@ -63,26 +64,43 @@ pub(super) fn show(ctx: &Context, state: &mut State, doc: DocHandle, lines: &[Re
     };
     let last = visible.next_back().copied().unwrap_or(first);
 
-    let id = egui::Id::new("selection_bar");
-    // Last frame's size; egui keeps a new area invisible until it has one.
-    let size = ctx
-        .memory(|m| m.area_rect(id))
-        .map_or(Vec2::ZERO, |r| r.size());
-    let wanted = egui::Area::new(id)
-        .fixed_pos(position(first, last, size, area))
-        .show(ctx, |ui| {
-            egui::Frame::popup(ui.style())
-                .show(ui, |ui| ui.horizontal(buttons).inner)
-                .inner
-        })
-        .inner;
+    let place = |size| position(first, last, size, area);
+    let wanted = float(ui, Id::new("selection_bar"), place, buttons);
     if let Some(wanted) = wanted {
         start(ctx, state, doc, current, wanted);
     }
 }
 
+/// Draws a row of `contents` in a popup frame, in `ui`'s own layer: a layer of its own would
+/// swallow the wheel whenever the page scrolled it under the pointer. `place` turns the popup's
+/// size into its top-left corner.
+fn float<R>(
+    ui: &mut Ui,
+    id: Id,
+    place: impl FnOnce(Vec2) -> Pos2,
+    contents: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    // Last frame's size; the first frame only measures, unseen.
+    let measured: Option<Vec2> = ui.data(|d| d.get_temp(id));
+    let size = measured.unwrap_or(Vec2::ZERO);
+    let at = place(size);
+    // Keeps a click between the buttons from reaching the page underneath.
+    ui.interact(Rect::from_min_size(at, size), id, Sense::click_and_drag());
+    let room = Rect::from_min_size(at, ui.ctx().screen_rect().size());
+    let mut builder = UiBuilder::new().max_rect(room);
+    if measured.is_none() {
+        builder = builder.invisible();
+        ui.ctx().request_repaint();
+    }
+    let mut child = ui.new_child(builder);
+    let shown =
+        egui::Frame::popup(child.style()).show(&mut child, |ui| ui.horizontal(contents).inner);
+    ui.data_mut(|d| d.insert_temp(id, shown.response.rect.size()));
+    shown.inner
+}
+
 /// The bar's buttons; the ones whose feature does not exist yet are disabled.
-fn buttons(ui: &mut egui::Ui) -> Option<TextUse> {
+fn buttons(ui: &mut Ui) -> Option<TextUse> {
     for (name, [r, g, b]) in theme::HIGHLIGHTS {
         let swatch = egui::Button::new("")
             .fill(Color32::from_rgb(r, g, b))
@@ -90,7 +108,7 @@ fn buttons(ui: &mut egui::Ui) -> Option<TextUse> {
         ui.add_enabled(false, swatch)
             .on_disabled_hover_text(format!("{name} highlight: not available yet"));
     }
-    let later = |ui: &mut egui::Ui, action: ActionId| {
+    let later = |ui: &mut Ui, action: ActionId| {
         ui.add_enabled(false, egui::Button::new(action.label()))
             .on_disabled_hover_text("Not available yet");
     };
@@ -218,5 +236,36 @@ mod tests {
         // An area narrower than the bar must not panic.
         let narrow = rect(0.0, 0.0, 50.0, 10.0);
         assert_eq!(position(line, line, size, narrow), narrow.min);
+    }
+
+    #[test]
+    fn the_wheel_scrolls_the_page_under_the_bar() {
+        let ctx = Context::default();
+        let mut offset = 0.0;
+        for frame in 0..5 {
+            let mut input = egui::RawInput {
+                screen_rect: Some(rect(0.0, 0.0, 400.0, 400.0)),
+                ..Default::default()
+            };
+            // The pointer rests on the bar, then the wheel turns.
+            let pointer = Pos2::new(40.0, 50.0);
+            input.events.push(egui::Event::PointerMoved(pointer));
+            if frame == 2 {
+                input.events.push(egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0.0, -30.0),
+                    modifiers: Default::default(),
+                });
+            }
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let page = |ui: &mut Ui| ui.allocate_space(Vec2::new(100.0, 2000.0));
+                    offset = egui::ScrollArea::vertical().show(ui, page).state.offset.y;
+                    let place = |_| Pos2::new(20.0, 40.0);
+                    float(ui, Id::new("bar"), place, |ui| ui.button("Copy"));
+                });
+            });
+        }
+        assert!(offset > 0.0);
     }
 }

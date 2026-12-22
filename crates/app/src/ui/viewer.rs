@@ -14,8 +14,8 @@ use crate::app::{State, ZoomMode};
 
 use super::layout::bucketed_render_width;
 use super::layout::{
-    anchor_at, anchored_offset, centred_x, compute_layout, jump_to_hit_offset, zoomed_by,
-    zoomed_in, zoomed_out, PageGeom, ACTUAL_SIZE_SCALE,
+    anchor_at, anchored_offset, centred_x, compute_layout, jump_to_hit_offset, resized_offset,
+    zoomed_by, zoomed_in, zoomed_out, PageGeom, ACTUAL_SIZE_SCALE,
 };
 use super::overlays::{
     draw_search_highlights, handle_links, page_mode_action, rotate_menu, show_back_button,
@@ -204,11 +204,11 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     };
 
     // A zoom keeps the point under the cursor still; a resize keeps the top of the view, so
-    // Fit width and Fit page don't slide to another page. The scroll area does the clamping.
+    // Fit width and Fit page don't slide to another page.
     let mut forced_offset = if new_zoom.is_some() {
         Some(anchored_offset(&layout, anchor, cursor_rel, viewport))
     } else {
-        (resized || rotated).then(|| anchored_offset(&layout, here, Vec2::ZERO, Vec2::ZERO))
+        (resized || rotated).then(|| resized_offset(&layout, here, pages_rect.size()))
     };
     // A turned page can widen the content; stay centred so the other pages don't shift.
     if let Some(offset) = forced_offset.as_mut().filter(|_| rotated) {
@@ -285,8 +285,6 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         scroll_area = scroll_area.scroll_offset(offset);
     }
 
-    // Read before the scroll area takes it.
-    let wheeling = ctx.input(|i| i.smooth_scroll_delta != Vec2::ZERO);
     let mut visible_keys = HashSet::new();
     let mut selected_lines = Vec::new();
     let output = scroll_area.show_viewport(ui, |ui, viewport_rect| {
@@ -338,13 +336,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     state.scroll_offset = output.state.offset;
     state.view_height = output.inner_rect.height();
     show_back_button(ctx, state, &layout, output.inner_rect);
-    // The selection bar is its own layer, which would swallow the wheel if it slid under the
-    // pointer, so it stays away while scrolling.
-    if wheeling {
-        selected_lines.clear();
-        ctx.request_repaint();
-    }
-    selection_bar::show(ctx, state, doc, &selected_lines, output.inner_rect);
+    selection_bar::show(ui, state, doc, &selected_lines, output.inner_rect);
     state.retain_tiles(|key| visible_keys.contains(&key));
 
     if !state.pending.is_empty() || state.search.is_searching() {

@@ -175,6 +175,12 @@ pub(super) fn anchored_offset(
     )
 }
 
+/// Where a resized `view` scrolls to: the same point at the top. It must stop where the content
+/// does, as the scroll area only clamps after it has painted a frame.
+pub(super) fn resized_offset(layout: &Layout, here: Anchor, view: Vec2) -> Vec2 {
+    anchored_offset(layout, here, Vec2::ZERO, view)
+}
+
 /// The horizontal offset that centres `page`, or zero if the content is no wider than that.
 pub(super) fn centred_x(layout: &Layout, page: usize, viewport_w: f32) -> f32 {
     (layout.x_offsets[page] + (layout.widths[page] - viewport_w) / 2.0).max(0.0)
@@ -349,6 +355,27 @@ mod tests {
         );
         // The point that was under the cursor must still be at cursor_rel once scrolled to `offset`.
         assert!(((anchor_content_after - offset) - cursor_rel).length() < 1e-3);
+    }
+
+    #[test]
+    fn resizing_never_scrolls_past_what_there_is_to_show() {
+        let layout = compute_layout(
+            ZoomMode::Custom(1.0),
+            500.0,
+            300.0,
+            &sizes(3, 200.0, 260.0),
+            &HashMap::new(),
+        );
+        let view = Vec2::new(500.0, 300.0);
+        // Scrolled down into the second page, and not sideways: there is nowhere to go.
+        let here = anchor_at(&layout, Vec2::new(0.0, 300.0));
+        let offset = resized_offset(&layout, here, view);
+        assert_eq!(offset.x, 0.0);
+        assert!((offset.y - 300.0).abs() < 1e-3);
+        // A point too near the end to be at the top: stop with the end at the bottom.
+        let end = anchor_at(&layout, Vec2::new(0.0, layout.total_height - 100.0));
+        let offset = resized_offset(&layout, end, view);
+        assert_eq!(offset.y, layout.total_height - view.y);
     }
 
     #[test]
