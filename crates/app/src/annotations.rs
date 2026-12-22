@@ -1,17 +1,17 @@
-//! Adding and removing highlights: from what was pointed at to a save request, and what follows
-//! the reply.
+//! Changing a document's annotations: from what was selected, pointed at or typed to a save
+//! request, and what follows the reply.
 
 use std::sync::atomic::Ordering;
 
-use engine::{Change, DocHandle, Highlight, Mark};
+use engine::{Change, DocHandle, Highlight, Mark, Rect};
 
 use crate::app::State;
-use crate::library::{Highlighting, Written};
+use crate::library::{Edit, Origin, Saving, Written};
 use crate::selection::{self, Selection};
 
 /// Asks for `selection` to be highlighted in the palette's `slot` (from 0) and saved. The pages
 /// of the selection must all be in `state.text`.
-pub fn start(state: &mut State, doc: DocHandle, selection: Selection, slot: usize) {
+pub fn highlight(state: &mut State, doc: DocHandle, selection: Selection, slot: usize) {
     let Some(color) = state.palette.get(slot).map(|entry| entry.rgb) else {
         return;
     };
@@ -29,19 +29,45 @@ pub fn start(state: &mut State, doc: DocHandle, selection: Selection, slot: usiz
     if highlights.is_empty() {
         return;
     }
-    if send(state, doc, Change::Add(highlights), Some(selection)) {
+    let edit = Edit::Ready(Change::Add(highlights));
+    if send(state, doc, edit, Origin::Highlight(selection)) {
         state.saving = Some(selection);
     }
 }
 
-/// Asks for one of the shown document's highlights to be taken out of its file.
+/// Asks for one of the shown document's annotations to be taken out of its file.
 pub fn remove(state: &mut State, page_index: u32, mark: Mark) {
-    // One at a time: a removal moves the places of the highlights after it.
-    let Some(doc) = shown_doc(state).filter(|_| !state.removing) else {
+    change_page(state, Change::Remove { page_index, mark });
+}
+
+/// Asks for a comment or text box to be put at `to`.
+pub fn move_to(state: &mut State, page_index: u32, mark: Mark, to: Rect) {
+    change_page(
+        state,
+        Change::Move {
+            page_index,
+            mark,
+            to,
+        },
+    );
+}
+
+/// Whether an annotation must not be removed or moved just now: one such change at a time, as a
+/// removal moves the places of those after it, and none under an open editor.
+pub fn busy(state: &State) -> bool {
+    state.changing || state.editor.is_some()
+}
+
+fn change_page(state: &mut State, change: Change) {
+    let Some(doc) = shown_doc(state).filter(|_| !busy(state)) else {
         return;
     };
-    let change = Change::Remove { page_index, mark };
-    state.removing = send(state, doc, change, None);
+    state.changing = send(state, doc, Edit::Ready(change), Origin::Page);
+}
+
+/// Asks for what the editor holds to be saved; false if it could not be asked for.
+pub fn save_note(state: &mut State, edit: Edit) -> bool {
+    shown_doc(state).is_some_and(|doc| send(state, doc, edit, Origin::Editor))
 }
 
 fn shown_doc(state: &State) -> Option<DocHandle> {
@@ -49,42 +75,45 @@ fn shown_doc(state: &State) -> Option<DocHandle> {
     Some(contents.0)
 }
 
-/// Hands `change` to the worker; false, with the reason shown, if the file cannot be identified.
-fn send(state: &mut State, doc: DocHandle, change: Change, selection: Option<Selection>) -> bool {
+/// Hands `edit` to the worker; false, with the reason shown, if the file cannot be identified.
+fn send(state: &mut State, doc: DocHandle, edit: Edit, origin: Origin) -> bool {
     let (Some(key), Some(opened)) = (&state.doc_key, &state.opened) else {
         state.save_error = Some("Not saved: the file could not be read.".into());
         return false;
     };
-    state.library.highlight(Highlighting {
+    state.library.change(Saving {
         doc,
         path: opened.path.clone(),
         key: key.clone(),
-        change,
-        selection,
+        edit,
+        origin,
     });
     true
 }
 
-/// A save has finished: what it wrote, or why it wrote nothing. `selection` is the one that was
-/// being highlighted, or `None` after a removal.
+/// A save has finished: what it wrote, or why it wrote nothing.
 pub fn finished(
     state: &mut State,
     doc: DocHandle,
-    selection: Option<Selection>,
+    origin: Origin,
     pages: &[u32],
     written: Result<Written, String>,
 ) {
-    match selection {
-        Some(_) if state.saving == selection => state.saving = None,
-        Some(_) => {}
-        None => state.removing = false,
+    match origin {
+        Origin::Highlight(selection) if state.saving == Some(selection) => state.saving = None,
+        Origin::Page => state.changing = false,
+        _ => {}
     }
     let shown = shown_doc(state) == Some(doc);
     let written = match written {
         Ok(written) => written,
-        // Said even if another file is on screen by now. The selection stays, to try again.
+        // Said even if another file is on screen by now. The selection and the editor's text
+        // stay, to try again.
         Err(e) => {
             state.save_error = Some(e);
+            if let Some(editor) = state.editor.as_mut().filter(|_| origin == Origin::Editor) {
+                editor.saving = false;
+            }
             return;
         }
     };
@@ -98,8 +127,12 @@ pub fn finished(
     if let Some(key) = written.key {
         state.doc_key = Some(key);
     }
-    if selection.is_some() && state.selection == selection {
-        state.selection = None;
+    match origin {
+        Origin::Highlight(selection) if state.selection == Some(selection) => {
+            state.selection = None
+        }
+        Origin::Editor => state.editor = None,
+        _ => {}
     }
     // Renders already under way show the old file.
     for renders in [&mut state.pending, &mut state.thumb_pending] {

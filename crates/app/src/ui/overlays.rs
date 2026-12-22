@@ -2,14 +2,15 @@
 //! right-click menu, and the floating "back to page" button.
 
 use eframe::egui::{self, Context, Pos2, Ui};
-use engine::Mark;
+use engine::{Mark, MarkKind};
 use theme::PageMode;
 
+use crate::annotations;
 use crate::app::State;
-use crate::highlights;
 use crate::search_state::SearchState;
 
 use super::layout::{anchor_at, anchored_offset, screen_rect, Layout, PageGeom};
+use super::note_editor;
 
 /// Highlight fill for a search hit that isn't the current one.
 fn hit_fill() -> egui::Color32 {
@@ -30,7 +31,7 @@ pub(super) fn page_mode_action(mode: PageMode) -> keymap::ActionId {
     }
 }
 
-/// A row saying that a highlight was not saved, until dismissed.
+/// A row saying why a change was not saved, until dismissed.
 pub(super) fn show_save_error(ui: &mut Ui, state: &mut State) {
     let Some(error) = &state.save_error else {
         return;
@@ -46,7 +47,7 @@ pub(super) fn show_save_error(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// The topmost highlight drawn under `pos`.
+/// The topmost annotation drawn under `pos`.
 fn mark_under<'a>(marks: &'a [Mark], geom: &PageGeom, pos: Pos2) -> Option<&'a Mark> {
     marks.iter().rev().find(|mark| {
         mark.rects
@@ -55,7 +56,7 @@ fn mark_under<'a>(marks: &'a [Mark], geom: &PageGeom, pos: Pos2) -> Option<&'a M
     })
 }
 
-/// The right-click menu of a page: removing the highlight that was clicked, and rotating.
+/// The right-click menu of a page: editing or removing what was clicked, and rotating.
 pub(super) fn page_menu(response: &egui::Response, state: &mut State, page: u32, geom: &PageGeom) {
     if response.secondary_clicked() {
         state.menu_mark = response.interact_pointer_pos().and_then(|pos| {
@@ -66,15 +67,26 @@ pub(super) fn page_menu(response: &egui::Response, state: &mut State, page: u32,
     response.context_menu(|ui| {
         let here = state.menu_mark.as_ref().filter(|(p, _)| *p == page);
         if let Some((_, mark)) = here {
-            let action = if mark.noted {
-                keymap::ActionId::RemoveHighlightAndNote
-            } else {
-                keymap::ActionId::RemoveHighlight
+            let action = match mark.kind {
+                MarkKind::Comment => keymap::ActionId::RemoveComment,
+                MarkKind::TextBox => keymap::ActionId::RemoveTextBox,
+                MarkKind::Highlight if mark.text.is_empty() => keymap::ActionId::RemoveHighlight,
+                MarkKind::Highlight => keymap::ActionId::RemoveHighlightAndNote,
             };
-            let button = egui::Button::new(action.label());
-            if ui.add_enabled(!state.removing, button).clicked() {
+            if mark.kind != MarkKind::Highlight
+                && ui.button(keymap::ActionId::EditNote.label()).clicked()
+            {
                 if let Some((page, mark)) = state.menu_mark.take() {
-                    highlights::remove(state, page, mark);
+                    let at = ui.min_rect().min;
+                    note_editor::open_existing(state, page, geom.size, mark, at);
+                }
+                ui.close_menu();
+                ui.ctx().request_repaint();
+            }
+            let button = egui::Button::new(action.label());
+            if ui.add_enabled(!annotations::busy(state), button).clicked() {
+                if let Some((page, mark)) = state.menu_mark.take() {
+                    annotations::remove(state, page, mark);
                 }
                 ui.close_menu();
                 ui.ctx().request_repaint();
@@ -96,8 +108,8 @@ pub(super) fn page_menu(response: &egui::Response, state: &mut State, page: u32,
 
 /// Makes the page's links clickable.
 pub(super) fn handle_links(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
-    // Shift-click extends the selection, even onto a link.
-    if ui.input(|i| i.modifiers.shift) {
+    // Shift-click extends the selection, even onto a link, and an armed tool places onto one.
+    if ui.input(|i| i.modifiers.shift) || state.tool.is_some() {
         return;
     }
     // Cloned so the menu can change `state`; a page has few links.
@@ -184,8 +196,10 @@ mod tests {
         };
         let mark = |index, left, right| Mark {
             index,
+            kind: MarkKind::Highlight,
             rects: vec![(left, 200.0, right, 210.0)],
-            noted: false,
+            text: String::new(),
+            ours: true,
         };
         let marks = [mark(0, 10.0, 60.0), mark(1, 40.0, 90.0)];
         let under = |x: f32| {

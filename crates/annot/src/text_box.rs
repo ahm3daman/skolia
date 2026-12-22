@@ -1,0 +1,247 @@
+//! Laying out a text box and drawing its lettering as filled outlines (ADR-0006): the
+//! appearance needs no font of its own, so it looks the same in every reader.
+
+use std::fmt::Write;
+
+use engine::TextBox;
+use ttf_parser::{Face, GlyphId, OutlineBuilder};
+
+use crate::placed;
+
+/// Text size, in points.
+const SIZE: f32 = 12.0;
+/// From one baseline to the next.
+const LEADING: f32 = 14.4;
+const PAD: f32 = 2.0;
+/// A box grows with its text up to this width, then the text wraps.
+const MAX_WIDTH: f32 = 200.0;
+
+/// A text box holding `text`, its top left at `at` or as near as the `page` allows, lettered in
+/// the TrueType or OpenType font `font`. `None` if the font cannot be read.
+pub fn text_box(
+    font: &[u8],
+    page_index: u32,
+    at: (f32, f32),
+    page: (f32, f32),
+    text: &str,
+) -> Option<TextBox> {
+    let face = Face::parse(font, 0).ok()?;
+    let scale = SIZE / f32::from(face.units_per_em());
+    let advance = |ch| {
+        let units = face.glyph_hor_advance(glyph(&face, ch)).unwrap_or(0);
+        f32::from(units) * scale
+    };
+    let printable: String = text
+        .replace('\t', "    ")
+        .chars()
+        .filter(|&c| c == '\n' || !c.is_control())
+        .collect();
+    let lines = wrap(&printable, MAX_WIDTH.min(page.0) - 2.0 * PAD, advance);
+
+    let longest = lines
+        .iter()
+        .map(|line| line.trim_end().chars().map(advance).sum::<f32>())
+        .fold(SIZE, f32::max);
+    let ascent = f32::from(face.ascender()) * scale;
+    let descent = -f32::from(face.descender()) * scale;
+    let height = 2.0 * PAD + ascent + descent + (lines.len() - 1) as f32 * LEADING;
+    let width = longest + 2.0 * PAD;
+
+    let mut paths = String::new();
+    for (number, line) in lines.iter().enumerate() {
+        let baseline = height - PAD - ascent - number as f32 * LEADING;
+        let mut x = PAD;
+        for ch in line.chars() {
+            let mut pen = Pen {
+                out: &mut paths,
+                origin: (x, baseline),
+                scale,
+                at: (0.0, 0.0),
+            };
+            face.outline_glyph(glyph(&face, ch), &mut pen);
+            x += advance(ch);
+        }
+    }
+    let appearance = if paths.is_empty() {
+        paths
+    } else {
+        format!("0 g\n{paths}f\n")
+    };
+    Some(TextBox {
+        page_index,
+        rect: placed(at, (width, height), page),
+        text: text.to_owned(),
+        appearance,
+    })
+}
+
+/// The glyph for `ch`; the font's "missing" glyph for one it lacks, and for the scripts that
+/// would come out unjoined and back to front without a shaper (Hebrew, Arabic and their kin).
+fn glyph(face: &Face, ch: char) -> GlyphId {
+    let shaped =
+        matches!(ch, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}');
+    face.glyph_index(ch)
+        .filter(|_| !shaped)
+        .unwrap_or(GlyphId(0))
+}
+
+/// `text` cut into lines no wider than `max`: at spaces, and within a word only if the word
+/// alone is too wide. Never empty.
+fn wrap(text: &str, max: f32, advance: impl Fn(char) -> f32) -> Vec<String> {
+    let width = |s: &str| s.chars().map(&advance).sum::<f32>();
+    let mut lines = Vec::new();
+    for paragraph in text.split('\n') {
+        let mut line = String::new();
+        let mut used = 0.0;
+        for (number, word) in paragraph.split(' ').enumerate() {
+            let space = if number == 0 { 0.0 } else { advance(' ') };
+            let needed = width(word);
+            if used + space + needed <= max {
+                if number > 0 {
+                    line.push(' ');
+                }
+                line.push_str(word);
+                used += space + needed;
+                continue;
+            }
+            if !line.is_empty() {
+                lines.push(std::mem::take(&mut line));
+                used = 0.0;
+            }
+            for ch in word.chars() {
+                if !line.is_empty() && used + advance(ch) > max {
+                    lines.push(std::mem::take(&mut line));
+                    used = 0.0;
+                }
+                line.push(ch);
+                used += advance(ch);
+            }
+        }
+        lines.push(line);
+    }
+    lines
+}
+
+/// Writes one glyph's outline as PDF path operators, in points.
+struct Pen<'a> {
+    out: &'a mut String,
+    origin: (f32, f32),
+    scale: f32,
+    /// The current point, in font units.
+    at: (f32, f32),
+}
+
+impl Pen<'_> {
+    fn operator(&mut self, points: &[(f32, f32)], operator: char) {
+        for &(x, y) in points {
+            let x = self.origin.0 + x * self.scale;
+            let y = self.origin.1 + y * self.scale;
+            // Writing to a String cannot fail.
+            let _ = write!(self.out, "{x:.2} {y:.2} ");
+        }
+        self.out.push(operator);
+        self.out.push('\n');
+    }
+}
+
+impl OutlineBuilder for Pen<'_> {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.at = (x, y);
+        self.operator(&[(x, y)], 'm');
+    }
+
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.at = (x, y);
+        self.operator(&[(x, y)], 'l');
+    }
+
+    /// PDF has no quadratic curve, so it becomes the cubic that draws the same.
+    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
+        let toward = |(x, y): (f32, f32)| (x + (x1 - x) * 2.0 / 3.0, y + (y1 - y) * 2.0 / 3.0);
+        let points = [toward(self.at), toward((x, y)), (x, y)];
+        self.at = (x, y);
+        self.operator(&points, 'c');
+    }
+
+    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+        self.at = (x, y);
+        self.operator(&[(x1, y1), (x2, y2), (x, y)], 'c');
+    }
+
+    fn close(&mut self) {
+        self.operator(&[], 'h');
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every character one unit wide.
+    fn lines(text: &str, max: f32) -> Vec<String> {
+        wrap(text, max, |_| 1.0)
+    }
+
+    #[test]
+    fn text_wraps_at_spaces_and_keeps_its_line_breaks() {
+        assert_eq!(lines("one two three", 7.0), ["one two", "three"]);
+        assert_eq!(lines("one\n\ntwo", 7.0), ["one", "", "two"]);
+        assert_eq!(lines("  in  set", 20.0), ["  in  set"]);
+        assert_eq!(lines("", 7.0), [""]);
+    }
+
+    #[test]
+    fn a_word_too_wide_for_a_line_is_cut() {
+        assert_eq!(lines("a abcdefgh b", 3.0), ["a", "abc", "def", "gh", "b"]);
+        // However narrow, every line takes a character, so it ends.
+        assert_eq!(lines("ab", 0.0), ["a", "b"]);
+    }
+
+    fn arial() -> Vec<u8> {
+        std::fs::read(r"C:\Windows\Fonts\arial.ttf").expect("Windows has Arial")
+    }
+
+    fn lettered(text: &str) -> TextBox {
+        text_box(&arial(), 0, (100.0, 700.0), (600.0, 800.0), text).expect("a box")
+    }
+
+    #[test]
+    fn a_box_grows_with_its_text_and_stays_on_the_page() {
+        let short = lettered("Hi").rect;
+        assert_eq!((short.0, short.3), (100.0, 700.0));
+        let long = lettered(&"word ".repeat(100)).rect;
+        assert!(long.2 - long.0 <= MAX_WIDTH && long.2 - long.0 > short.2 - short.0);
+        assert!(long.3 - long.1 > 5.0 * (short.3 - short.1));
+
+        let corner = text_box(&arial(), 0, (599.0, 1.0), (600.0, 800.0), "edge").expect("a box");
+        assert!(corner.rect.2 <= 600.0 && corner.rect.1 >= 0.0);
+    }
+
+    #[test]
+    fn lettering_is_filled_outlines_with_no_font() {
+        let drawn = lettered("Aq \u{3b1}\u{3b2} \u{2211}");
+        assert!(drawn.appearance.starts_with("0 g\n"));
+        assert!(drawn.appearance.ends_with("h\nf\n"));
+        assert!(drawn.appearance.contains(" c\n"), "curves");
+        assert!(!drawn.appearance.contains("Tf"));
+        assert_eq!(drawn.text, "Aq \u{3b1}\u{3b2} \u{2211}");
+        // Nothing to draw, nothing to fill.
+        assert_eq!(lettered(" ").appearance, "");
+    }
+
+    #[test]
+    fn a_character_that_cannot_be_drawn_shows_as_missing_not_as_nothing() {
+        let missing = lettered("\u{4e2d}").appearance;
+        assert!(!missing.is_empty());
+        // Arabic is in Arial, but unjoined and back to front it would mislead.
+        assert_eq!(lettered("\u{645}").appearance, missing);
+    }
+
+    #[test]
+    fn an_unreadable_font_makes_no_box() {
+        assert_eq!(
+            text_box(b"not a font", 0, (0.0, 0.0), (10.0, 10.0), "x"),
+            None
+        );
+    }
+}

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Context, Key, Modifiers};
 
-use super::selection_bar;
+use super::{note_editor, selection_bar};
 use crate::app::State;
 
 const MAX_SHOWN: usize = 10;
@@ -60,7 +60,8 @@ fn matches<'a>(query: &str, files: &'a [PathBuf]) -> Vec<&'a PathBuf> {
 /// Handles Ctrl+P and paints the palette when it is open. Call before the other panes so its
 /// keys win.
 pub fn show(ctx: &Context, state: &mut State) {
-    if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::P)) {
+    // Opening another file would drop what is typed in the editor.
+    if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::P)) && !note_editor::hold(state) {
         state.quick_open = match state.quick_open {
             Some(_) => None,
             None => {
@@ -127,6 +128,9 @@ pub fn show(ctx: &Context, state: &mut State) {
         state.search.close();
         selection_bar::drop_pending(state);
         state.library.open(path);
+        state.opening = true;
+        // Unchanged, or Ctrl+P would not have opened; nothing typed into it now would survive.
+        state.editor = None;
         state.quick_open = None;
     } else if escape {
         state.quick_open = None;

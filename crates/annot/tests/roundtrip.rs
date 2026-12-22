@@ -10,6 +10,10 @@ use engine::{
 };
 use tempfile::TempDir;
 
+/// Comments and text boxes.
+#[path = "roundtrip/notes.rs"]
+mod notes;
+
 const YELLOW: [u8; 3] = [255, 224, 120];
 const WIDTH: u32 = 1200;
 
@@ -50,15 +54,12 @@ fn copy_of(name: &str) -> Copy {
 }
 
 fn render(copy: &Copy, page: u32) -> RenderedPage {
+    render_of(copy.doc, page)
+}
+
+fn render_of(doc: DocHandle, page: u32) -> RenderedPage {
     engine()
-        .request_render(
-            copy.doc,
-            page,
-            WIDTH,
-            None,
-            0,
-            Arc::new(AtomicBool::new(false)),
-        )
+        .request_render(doc, page, WIDTH, None, 0, Arc::new(AtomicBool::new(false)))
         .recv()
         .expect("engine should reply")
         .expect("should render")
@@ -195,7 +196,7 @@ fn removing_one_highlight_leaves_the_other_and_the_text() {
     );
     let marks = render(&copy, 0).marks;
     assert_eq!(marks.len(), 2);
-    assert!(!marks[0].noted);
+    assert!(marks[0].text.is_empty());
 
     remove(&copy, 0, marks[0].clone()).expect("should remove");
 

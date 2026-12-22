@@ -7,15 +7,17 @@ use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
 use engine::{
-    DocHandle, EngineError, EngineHandle, Mark, OutlineNode, PageLink, RenderedPage, TextChar,
+    DocHandle, EngineError, EngineHandle, Mark, MarkKind, OutlineNode, PageLink, RenderedPage,
+    TextChar,
 };
 
+use crate::annotations;
 use crate::cache::{TileCache, TileKey};
-use crate::highlights;
 use crate::history::History;
 use crate::library::{Library, Opened, Reply};
 use crate::search_state::SearchState;
 use crate::selection::Selection;
+use crate::ui::note_editor::{Drag, Editor};
 use crate::ui::quick_open::QuickOpen;
 use crate::ui::selection_bar::PendingText;
 use notes::{PaletteColor, Position};
@@ -111,13 +113,19 @@ pub struct State {
     pub palette: Vec<PaletteColor>,
     /// The selection of a highlight being written.
     pub saving: Option<Selection>,
-    /// Whether a highlight is being removed.
-    pub removing: bool,
-    /// Each rendered page's highlights, kept like `links`.
+    /// Whether an annotation is being removed or moved.
+    pub changing: bool,
+    /// Each rendered page's highlights, comments and text boxes, kept like `links`.
     pub marks: HashMap<u32, Vec<Mark>>,
-    /// The highlight that was under the last right-click, with its page.
+    /// The annotation that was under the last right-click, with its page.
     pub menu_mark: Option<(u32, Mark)>,
-    /// Why the last highlight was not written, until dismissed.
+    /// What the next click on a page places: a comment or a text box.
+    pub tool: Option<MarkKind>,
+    /// The open comment or text box editor.
+    pub editor: Option<Editor>,
+    /// The comment or text box being dragged.
+    pub drag: Option<Drag>,
+    /// Why the last change was not written, until dismissed.
     pub save_error: Option<String>,
     /// The page list's visible height as of the last frame.
     pub view_height: f32,
@@ -133,6 +141,8 @@ pub struct State {
     /// The position last sent to be saved.
     saved: Option<Position>,
     pub quick_open: Option<QuickOpen>,
+    /// Set from picking another file until it is on screen.
+    pub opening: bool,
     /// Applies to every document.
     pub page_mode: PageMode,
     /// The open document's turned pages, in quarter turns clockwise.
@@ -237,7 +247,11 @@ impl State {
         self.links.clear();
         self.marks.clear();
         self.menu_mark = None;
-        self.removing = false;
+        self.changing = false;
+        self.tool = None;
+        self.editor = None;
+        self.drag = None;
+        self.opening = false;
         self.text.clear();
         self.selection = None;
         self.selecting = None;
@@ -280,12 +294,12 @@ impl State {
                         self.palette = colors;
                     }
                 }
-                Reply::Highlighted {
+                Reply::Saved {
                     doc,
-                    selection,
+                    origin,
                     pages,
                     written,
-                } => highlights::finished(self, doc, selection, &pages, written),
+                } => annotations::finished(self, doc, origin, &pages, written),
             }
         }
     }
@@ -344,6 +358,7 @@ impl SkoliaApp {
                 restore_page: None,
                 saved: None,
                 quick_open: None,
+                opening: false,
                 page_mode: PageMode::default(),
                 rotations: HashMap::new(),
                 rotate_request: None,
@@ -367,9 +382,12 @@ impl SkoliaApp {
                 pending_text: None,
                 palette: crate::ui::palette::default_palette(),
                 saving: None,
-                removing: false,
+                changing: false,
                 marks: HashMap::new(),
                 menu_mark: None,
+                tool: None,
+                editor: None,
+                drag: None,
                 save_error: None,
                 view_height: 0.0,
                 last_viewport: None,
@@ -386,8 +404,16 @@ impl eframe::App for SkoliaApp {
     }
 
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
+        self.frame(ctx);
+    }
+}
+
+impl SkoliaApp {
+    /// One frame of the whole window; apart from `eframe` so that tests can drive it.
+    fn frame(&mut self, ctx: &eframe::egui::Context) {
         self.state.poll_library();
         crate::ui::quick_open::show(ctx, &mut self.state);
+        crate::ui::note_editor::show(ctx, &mut self.state);
         let doc = match self.state.opened.as_ref().map(|o| &o.doc) {
             Some(Ok((doc, ..))) => Some(*doc),
             _ => None,
@@ -406,6 +432,9 @@ impl eframe::App for SkoliaApp {
         self.state.save_position();
     }
 }
+
+#[cfg(test)]
+mod flow;
 
 #[cfg(test)]
 mod tests {

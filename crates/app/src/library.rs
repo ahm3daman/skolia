@@ -1,5 +1,5 @@
 //! The worker that owns the database: opens documents (hashing the file, asking the engine,
-//! looking up where it was left), saves highlights and positions, so the UI thread never waits
+//! looking up where it was left), saves annotations and positions, so the UI thread never waits
 //! on disk.
 
 use std::collections::HashMap;
@@ -8,23 +8,15 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
 use eframe::egui::Context;
-use engine::{Change, DocHandle, EngineError, EngineHandle};
+use engine::{DocHandle, EngineError, EngineHandle};
 use notes::{PaletteColor, Position, Store};
 
 use crate::app::DocContents;
-use crate::selection::Selection;
-use crate::ui::quick_open::file_name;
 
-/// Highlights to be added to or removed from a document's file.
-pub struct Highlighting {
-    pub doc: DocHandle,
-    pub path: PathBuf,
-    /// The file's identity when this was asked for.
-    pub key: String,
-    pub change: Change,
-    /// The selection being highlighted, handed back with the reply.
-    pub selection: Option<Selection>,
-}
+mod change;
+
+use change::write_change;
+pub use change::{Edit, Origin, Saving, Written};
 
 /// A document the worker has finished opening, or failed to.
 pub struct Opened {
@@ -37,14 +29,6 @@ pub struct Opened {
     pub rotations: Vec<(u32, u8)>,
 }
 
-/// What a save that reached the file left behind.
-pub struct Written {
-    /// The file's new identity, if it could be read.
-    pub key: Option<String>,
-    /// What to tell the reader if the document has to be opened again.
-    pub reopen: Option<String>,
-}
-
 /// What the worker sends back.
 pub enum Reply {
     Opened(Box<Opened>),
@@ -52,9 +36,9 @@ pub enum Reply {
     Recent(Vec<PathBuf>),
     /// The highlight colours the reader chose before.
     Palette(Vec<PaletteColor>),
-    Highlighted {
+    Saved {
         doc: DocHandle,
-        selection: Option<Selection>,
+        origin: Origin,
         pages: Vec<u32>,
         /// Or why nothing was written.
         written: Result<Written, String>,
@@ -66,7 +50,7 @@ enum Job {
     Save(String, PathBuf, Position),
     Recent,
     Rotate(String, u32, u8),
-    Highlight(Box<Highlighting>),
+    Change(Box<Saving>),
     Palette,
     SetPalette(Vec<PaletteColor>),
 }
@@ -115,8 +99,8 @@ impl Library {
         self.send(Job::Recent);
     }
 
-    pub fn highlight(&self, highlighting: Highlighting) {
-        self.send(Job::Highlight(Box::new(highlighting)));
+    pub fn change(&self, saving: Saving) {
+        self.send(Job::Change(Box::new(saving)));
     }
 
     pub fn request_palette(&self) {
@@ -157,6 +141,8 @@ fn run(
 
     // Keys that saves have replaced, for requests sent before the UI heard of it.
     let mut renamed: HashMap<String, String> = HashMap::new();
+    // The text boxes' font, read when first needed.
+    let mut font = None;
     for job in jobs {
         let reply = match job {
             Job::Open(path) => {
@@ -213,11 +199,11 @@ fn run(
                 files.retain(|path| path.is_file());
                 Reply::Recent(files)
             }
-            Job::Highlight(job) => {
+            Job::Change(job) => {
                 let old = current(&renamed, &job.key).to_owned();
-                let pages: Vec<u32> = job.change.pages().into_iter().collect();
-                let (doc, selection) = (job.doc, job.selection);
-                let written = write_highlights(&engine, &old, *job);
+                let pages = job.edit.pages();
+                let (doc, origin) = (job.doc, job.origin);
+                let written = write_change(&engine, &old, *job, &mut font);
                 if let Ok(Written { key: Some(new), .. }) = &written {
                     if let Some(store) = &store {
                         if let Err(e) = store.rekey(&old, new) {
@@ -226,9 +212,9 @@ fn run(
                     }
                     rename(&mut renamed, old, new.clone());
                 }
-                Reply::Highlighted {
+                Reply::Saved {
                     doc,
-                    selection,
+                    origin,
                     pages,
                     written,
                 }
@@ -257,41 +243,6 @@ fn run(
     }
 }
 
-/// Makes the change if the file is still the one it was asked for on. Once it is written,
-/// nothing that follows may call it unsaved.
-fn write_highlights(
-    engine: &EngineHandle,
-    key: &str,
-    job: Highlighting,
-) -> Result<Written, String> {
-    // Named, because another file may be on screen by the time this is read.
-    let name = file_name(&job.path);
-    let (saved, not_saved) = match job.change {
-        Change::Add(_) => ("saved in", "not saved in"),
-        Change::Remove { .. } => ("removed from", "not removed from"),
-    };
-    let not_saved = |e: String| format!("Highlight {not_saved} {name}: {e}");
-    let key_of_file = || notes::doc_key(&job.path).map_err(|e| e.to_string());
-    if key_of_file().map_err(not_saved)? != key {
-        return Err(not_saved(
-            "the file has changed on disk; open it again".into(),
-        ));
-    }
-    let reload = match engine.save(job.doc, job.path.clone(), job.change) {
-        Ok(()) => None,
-        Err(e @ EngineError::SavedNotReopened(_)) => Some(e.to_string()),
-        Err(e) => return Err(not_saved(e.to_string())),
-    };
-    let new = key_of_file();
-    let reopen = reload
-        .or_else(|| new.as_ref().err().cloned())
-        .map(|e| format!("Highlight {saved} {name}, but open it again: {e}"));
-    Ok(Written {
-        key: new.ok(),
-        reopen,
-    })
-}
-
 /// The key a document has now, given one it may have had before a save.
 fn current<'a>(renamed: &'a HashMap<String, String>, key: &'a str) -> &'a str {
     renamed.get(key).map_or(key, String::as_str)
@@ -308,7 +259,7 @@ fn rename(renamed: &mut HashMap<String, String>, old: String, new: String) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -323,40 +274,13 @@ mod tests {
     }
 
     /// Pdfium can only be initialised once per process.
-    fn engine() -> EngineHandle {
+    pub(crate) fn engine() -> EngineHandle {
         static ENGINE: std::sync::OnceLock<EngineHandle> = std::sync::OnceLock::new();
         let dll =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vendor/pdfium/bin/pdfium.dll");
         ENGINE
             .get_or_init(|| EngineHandle::spawn(&dll).unwrap())
             .clone()
-    }
-
-    #[test]
-    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
-    fn a_file_that_changed_on_disk_is_not_written() {
-        let dir = std::env::temp_dir().join(format!("skolia-changed-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("paper.pdf");
-        let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/plain.pdf");
-        std::fs::copy(corpus, &path).unwrap();
-        let original = std::fs::read(&path).unwrap();
-        let engine = engine();
-        let (doc, _info) = engine.open(path.clone()).unwrap();
-        let job = Highlighting {
-            doc,
-            path: path.clone(),
-            key: String::new(),
-            change: Change::Add(Vec::new()),
-            selection: None,
-        };
-
-        let refused = write_highlights(&engine, "the key it had", job).err();
-
-        assert!(refused.is_some_and(|e| e.contains("paper.pdf") && e.contains("changed on disk")));
-        assert_eq!(std::fs::read(&path).unwrap(), original);
-        engine.close(doc);
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

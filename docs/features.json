@@ -186,7 +186,8 @@
    "group": "mark",
    "phase": 2,
    "done_when": "Sticky comments and free text boxes placed anywhere; editable and movable.",
-   "status": "planned"
+   "status": "done",
+   "note": "Toolbar Comment and Text box (and Comment on a selection) write standard Text and FreeText annotations through the F2.3 save: annot/tests/roundtrip/notes.rs (add, edit, move, remove, rotated, cropped, encrypted) and app/flow.rs (the window driven by events: place, type, drag, edit, Esc); opened in poppler, pypdf and a browser viewer, not yet Acrobat or SumatraPDF. Text boxes show no Arabic, CJK or emoji (ADR-0006); other readers' text boxes can only be moved or removed."
   },
   {
    "id": "F2.5",

@@ -72,6 +72,7 @@ version = "0.1.0"
 dependencies = [
  "engine",
  "tempfile",
+ "ttf-parser",
 ]
 
 [[package]]
@@ -90,6 +91,7 @@ dependencies = [
  "engine",
  "keymap",
  "notes",
+ "tempfile",
  "theme",
 ]
 
@@ -656,6 +658,7 @@ dependencies = [
 name = "engine"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "pdfium-render",
  "tempfile",
  "thiserror 1.0.69",

@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 2 — Annotations
-- Next task: F2.4 (comments and text boxes)
+- Next task: F2.5 (save as standard PDF annotations)
 - Blocked on: nothing
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: F2.4 sticky comments and text boxes: place, edit, drag, remove; text boxes are Arial outlines (ADR-0006). Drag feel and Acrobat not yet checked.
 - 2026-12-22: Right-click a highlight to remove it (any reader's), saved the same safe way; no undo, no Delete key.
 - 2026-12-22: F2.3 highlights: keys 1-9 and named swatches, saved into the PDF at once (ADR-0005); position follows the new key. No removing a highlight yet.
 - 2026-12-22: Dragging a selection at or past an edge of the view now scrolls the page.
@@ -27,4 +28,6 @@
 - A selected page whose text cannot be read is left out of a highlight without a word.
 - Removing a highlight leaves Acrobat's formatted copy of its note (`/RC`) and replies in the file; needs our own FFI.
 - `THIRD_PARTY_LICENSES.md` is missing; `cargo-about` is not installed.
+- Comments and text boxes: check in Acrobat or SumatraPDF, including a rotated page (they may place the icon elsewhere there).
+- Moving another program's callout text box leaves its pointer line (`/CL`) where it was.
 - Review follow-ups: search delays page drawing, unbounded hits, a failed open drops the current document.

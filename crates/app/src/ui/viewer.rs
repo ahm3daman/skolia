@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use std::sync::mpsc::TryRecvError;
 
 use eframe::egui::{self, Context, Key, Modifiers, Ui, Vec2};
+use engine::MarkKind;
 
 use crate::app::{State, ZoomMode};
 
@@ -21,7 +22,7 @@ use super::overlays::{
     draw_search_highlights, handle_links, page_menu, page_mode_action, show_back_button,
     show_save_error,
 };
-use super::{select, selection_bar};
+use super::{note_editor, select, selection_bar};
 
 /// Paints the viewer pane for the current state.
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
@@ -85,8 +86,9 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         }
     });
 
+    // Wrapped, so a narrow window keeps every button in reach.
     let toolbar_zoom = ui
-        .horizontal(|ui| {
+        .horizontal_wrapped(|ui| {
             let mut requested = None;
             if ui.button(keymap::ActionId::FitWidth.label()).clicked() {
                 requested = Some(ZoomMode::FitWidth);
@@ -109,6 +111,17 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
                         ui.selectable_value(&mut state.page_mode, mode, label);
                     }
                 });
+            ui.separator();
+            // Pressed, the next click on a page places one.
+            for (kind, action) in [
+                (MarkKind::Comment, keymap::ActionId::Comment),
+                (MarkKind::TextBox, keymap::ActionId::AddTextBox),
+            ] {
+                let armed = state.tool == Some(kind);
+                if ui.selectable_label(armed, action.label()).clicked() {
+                    state.tool = (!armed).then_some(kind);
+                }
+            }
             requested
         })
         .inner;
@@ -341,6 +354,10 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     let content = Vec2::new(layout.content_width, layout.total_height);
     select::follow_drag(ctx, state, output.inner_rect, content);
     selection_bar::show(ui, state, doc, &selected_lines, output.inner_rect);
+    // A drag let go of where its page no longer is: nothing moves.
+    if !ctx.input(|i| i.pointer.primary_down()) {
+        state.drag = None;
+    }
     state.retain_tiles(|key| visible_keys.contains(&key));
 
     if !state.pending.is_empty() || state.search.is_searching() {
@@ -406,6 +423,20 @@ fn show_page(
     page_menu(&background, state, page, &geom);
     draw_search_highlights(ui, &state.search, page, &geom);
     handle_links(ui, state, page, &geom);
+    note_editor::on_page(ui, state, page, &geom);
+    if let Some(kind) = state.tool {
+        if background.hovered() {
+            ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+        }
+        let clicked = background
+            .interact_pointer_pos()
+            .filter(|_| background.clicked());
+        if let Some(at) = clicked {
+            state.tool = None;
+            let point = select::page_point(&geom, at);
+            note_editor::open_new(state, kind, page, geom.size, point, at);
+        }
+    }
     // After the links, so the + handle stays on top of them.
     select::on_page(ui, state, page, &geom, &background)
 }

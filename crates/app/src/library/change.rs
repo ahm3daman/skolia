@@ -1,0 +1,243 @@
+//! One change to a document's annotations: what was asked for, and writing it into the file.
+
+use std::path::PathBuf;
+
+use engine::{Change, DocHandle, EngineError, EngineHandle, Mark, MarkKind};
+
+use crate::selection::Selection;
+use crate::ui::quick_open::file_name;
+
+/// A change to a document's annotations.
+pub enum Edit {
+    Ready(Change),
+    /// A text box still to be lettered, its top left at `at`: a new one, or with `replacing` one
+    /// of Skolia's drawn again.
+    Letter {
+        page_index: u32,
+        at: (f32, f32),
+        page_size: (f32, f32),
+        text: String,
+        replacing: Option<Mark>,
+    },
+}
+
+impl Edit {
+    pub(super) fn pages(&self) -> Vec<u32> {
+        match self {
+            Edit::Ready(change) => change.pages().into_iter().collect(),
+            Edit::Letter { page_index, .. } => vec![*page_index],
+        }
+    }
+}
+
+/// Who asked for a change, to be told how it went.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Origin {
+    /// Highlighting this selection.
+    Highlight(Selection),
+    /// Removing or moving what is on the page.
+    Page,
+    /// The comment and text box editor.
+    Editor,
+}
+
+/// A change to be written into a document's file.
+pub struct Saving {
+    pub doc: DocHandle,
+    pub path: PathBuf,
+    /// The file's identity when this was asked for.
+    pub key: String,
+    pub edit: Edit,
+    /// Handed back with the reply.
+    pub origin: Origin,
+}
+
+/// What a save that reached the file left behind.
+pub struct Written {
+    /// The file's new identity, if it could be read.
+    pub key: Option<String>,
+    /// What to tell the reader if the document has to be opened again.
+    pub reopen: Option<String>,
+}
+
+/// What to call the thing changed, then how to say it was done and was not.
+fn wording(edit: &Edit) -> (&'static str, &'static str, &'static str) {
+    const SAVED: (&str, &str) = ("saved in", "not saved in");
+    const CHANGED: (&str, &str) = ("changed in", "not changed in");
+    let noun = |kind| match kind {
+        MarkKind::Highlight => "Highlight",
+        MarkKind::Comment => "Comment",
+        MarkKind::TextBox => "Text box",
+    };
+    let (kind, (done, not_done)) = match edit {
+        Edit::Ready(Change::Add(_)) => (MarkKind::Highlight, SAVED),
+        Edit::Ready(Change::AddNote(_)) => (MarkKind::Comment, SAVED),
+        Edit::Ready(Change::AddTextBox(_))
+        | Edit::Letter {
+            replacing: None, ..
+        } => (MarkKind::TextBox, SAVED),
+        Edit::Ready(Change::EditNote { .. }) => (MarkKind::Comment, CHANGED),
+        Edit::Ready(Change::EditTextBox { .. })
+        | Edit::Letter {
+            replacing: Some(_), ..
+        } => (MarkKind::TextBox, CHANGED),
+        Edit::Ready(Change::Move { mark, .. }) => (mark.kind, ("moved in", "not moved in")),
+        Edit::Ready(Change::Remove { mark, .. }) => {
+            (mark.kind, ("removed from", "not removed from"))
+        }
+    };
+    (noun(kind), done, not_done)
+}
+
+/// The font text boxes are lettered in, read from Windows once.
+fn lettering_font(font: &mut Option<Vec<u8>>) -> Result<&[u8], String> {
+    if let Some(bytes) = font {
+        return Ok(bytes);
+    }
+    let windows = std::env::var_os("WINDIR").ok_or("the Windows folder was not found")?;
+    let path = PathBuf::from(windows).join("Fonts").join("arial.ttf");
+    let bytes =
+        std::fs::read(&path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+    Ok(font.insert(bytes))
+}
+
+/// The change the engine is to make, lettering a text box first.
+fn ready(edit: Edit, font: &mut Option<Vec<u8>>) -> Result<Change, String> {
+    match edit {
+        Edit::Ready(change) => Ok(change),
+        Edit::Letter {
+            page_index,
+            at,
+            page_size,
+            text,
+            replacing,
+        } => {
+            let font = lettering_font(font)?;
+            let new = annot::text_box(font, page_index, at, page_size, &text)
+                .ok_or("the Arial font could not be used")?;
+            // A box taller than the page would hang off it, its last lines shown nowhere.
+            if new.rect.1 < 0.0 {
+                return Err("the text is too long for one box on this page".into());
+            }
+            Ok(match replacing {
+                Some(mark) => Change::EditTextBox { mark, new },
+                None => Change::AddTextBox(new),
+            })
+        }
+    }
+}
+
+/// Makes the change if the file is still the one it was asked for on. Once it is written,
+/// nothing that follows may call it unsaved.
+pub(super) fn write_change(
+    engine: &EngineHandle,
+    key: &str,
+    job: Saving,
+    font: &mut Option<Vec<u8>>,
+) -> Result<Written, String> {
+    // Named, because another file may be on screen by the time this is read.
+    let name = file_name(&job.path);
+    let (noun, saved, not_saved) = wording(&job.edit);
+    let not_saved = |e: String| format!("{noun} {not_saved} {name}: {e}");
+    let key_of_file = || notes::doc_key(&job.path).map_err(|e| e.to_string());
+    if key_of_file().map_err(not_saved)? != key {
+        return Err(not_saved(
+            "the file has changed on disk; open it again".into(),
+        ));
+    }
+    let change = ready(job.edit, font).map_err(not_saved)?;
+    let reload = match engine.save(job.doc, job.path.clone(), change) {
+        Ok(()) => None,
+        Err(e @ EngineError::SavedNotReopened(_)) => Some(e.to_string()),
+        Err(e) => return Err(not_saved(e.to_string())),
+    };
+    let new = key_of_file();
+    let reopen = reload
+        .or_else(|| new.as_ref().err().cloned())
+        .map(|e| format!("{noun} {saved} {name}, but open it again: {e}"));
+    Ok(Written {
+        key: new.ok(),
+        reopen,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::tests::engine;
+
+    #[test]
+    fn a_text_box_taller_than_its_page_is_refused() {
+        let letter = |text: String| Edit::Letter {
+            page_index: 0,
+            at: (10.0, 300.0),
+            page_size: (300.0, 400.0),
+            text,
+            replacing: None,
+        };
+        let mut font = None;
+        assert!(ready(letter("short".into()), &mut font).is_ok());
+        let refused = ready(letter("line\n".repeat(60)), &mut font).err();
+        assert!(refused.is_some_and(|e| e.contains("too long")));
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn a_file_that_changed_on_disk_is_not_written() {
+        let dir = std::env::temp_dir().join(format!("skolia-changed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("paper.pdf");
+        let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/plain.pdf");
+        std::fs::copy(corpus, &path).unwrap();
+        let original = std::fs::read(&path).unwrap();
+        let engine = engine();
+        let (doc, _info) = engine.open(path.clone()).unwrap();
+        let job = Saving {
+            doc,
+            path: path.clone(),
+            key: String::new(),
+            edit: Edit::Ready(Change::Add(Vec::new())),
+            origin: Origin::Page,
+        };
+
+        let refused = write_change(&engine, "the key it had", job, &mut None).err();
+
+        assert!(refused.is_some_and(|e| e.contains("paper.pdf") && e.contains("changed on disk")));
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        engine.close(doc);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn a_text_box_is_lettered_and_written_into_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("paper.pdf");
+        let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/plain.pdf");
+        std::fs::copy(corpus, &path).unwrap();
+        let engine = engine();
+        let (doc, info) = engine.open(path.clone()).unwrap();
+        let key = notes::doc_key(&path).unwrap();
+        let job = Saving {
+            doc,
+            path: path.clone(),
+            key: key.clone(),
+            edit: Edit::Letter {
+                page_index: 0,
+                at: (300.0, 200.0),
+                page_size: info.page_sizes[0],
+                text: "in the margin".into(),
+                replacing: None,
+            },
+            origin: Origin::Editor,
+        };
+
+        let written = write_change(&engine, &key, job, &mut None).unwrap();
+
+        assert!(written.reopen.is_none());
+        assert_ne!(written.key, Some(key), "the file is a new one");
+        let saved = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+        assert!(saved.contains("/Subtype/FreeText"));
+        engine.close(doc);
+    }
+}

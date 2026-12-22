@@ -9,11 +9,11 @@ use engine::{DocHandle, PagesText};
 use keymap::ActionId;
 use notes::PaletteColor;
 
+use crate::annotations;
 use crate::app::State;
-use crate::highlights;
 use crate::selection::{self, Selection};
 
-use super::palette;
+use super::{note_editor, palette};
 
 const NUMBER_KEYS: [Key; 9] = [
     Key::Num1,
@@ -38,6 +38,8 @@ pub enum TextUse {
     Search,
     /// Highlight in this palette colour, counted from 0.
     Highlight(usize),
+    /// A sticky comment at its end.
+    Comment,
 }
 
 /// Selected text still waiting for pages that were never rendered.
@@ -140,8 +142,10 @@ fn buttons(ui: &mut Ui, colors: &mut Vec<PaletteColor>) -> (Option<TextUse>, boo
         ui.add_enabled(false, egui::Button::new(action.label()))
             .on_disabled_hover_text("Not available yet");
     };
-    later(ui, ActionId::Comment);
     let mut wanted = swatches.used.map(TextUse::Highlight);
+    if ui.button(ActionId::Comment.label()).clicked() {
+        wanted = Some(TextUse::Comment);
+    }
     let copy = ui
         .button(ActionId::Copy.label())
         .on_hover_text(ActionId::Copy.default_shortcut());
@@ -249,7 +253,8 @@ fn finish(ctx: &Context, state: &mut State, doc: DocHandle, selection: Selection
             // The find bar is drawn above the pages, so it shows from the next frame.
             ctx.request_repaint();
         }
-        TextUse::Highlight(slot) => highlights::start(state, doc, selection, slot),
+        TextUse::Highlight(slot) => annotations::highlight(state, doc, selection, slot),
+        TextUse::Comment => note_editor::comment_on(ctx, state, selection),
     }
 }
 

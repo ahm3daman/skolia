@@ -38,7 +38,9 @@ pub(super) fn on_page(
     }
     let dragged_to = last_seen(ui.ctx());
 
-    if background.drag_started_by(PointerButton::Primary) {
+    if state.tool.is_some() {
+        // The click places a comment or text box instead.
+    } else if background.drag_started_by(PointerButton::Primary) {
         let at = press.and_then(|p| char_at(state, page, geom, p));
         state.selection = selection::pressed(state.selection, at, shift);
         state.selecting = at.map(|_| Vec2::ZERO);
@@ -124,7 +126,7 @@ fn char_at(state: &State, page: u32, geom: &PageGeom, pos: Pos2) -> Option<TextP
 }
 
 /// The engine's page point under a screen position: the inverse of `screen_rect`.
-fn page_point(geom: &PageGeom, pos: Pos2) -> (f32, f32) {
+pub(super) fn page_point(geom: &PageGeom, pos: Pos2) -> (f32, f32) {
     let local = (pos - geom.rect.min) / geom.scale;
     let shown = turned(geom.size, geom.turns);
     let (x, y) = (local.x, shown.1 - local.y);

@@ -25,7 +25,15 @@ pub enum ActionId {
     RotateLeft,
     Copy,
     SearchSelection,
+    /// Add a sticky comment.
     Comment,
+    AddTextBox,
+    SaveNote,
+    CancelNote,
+    EditNote,
+    DeleteNote,
+    RemoveComment,
+    RemoveTextBox,
     EquationToLatex,
     /// Highlight the selection in palette colour 1-9.
     Highlight(u8),
@@ -56,6 +64,11 @@ impl ActionId {
             | ActionId::RotateLeft
             | ActionId::SearchSelection
             | ActionId::Comment
+            | ActionId::AddTextBox
+            | ActionId::EditNote
+            | ActionId::DeleteNote
+            | ActionId::RemoveComment
+            | ActionId::RemoveTextBox
             | ActionId::EquationToLatex
             | ActionId::AddColor
             | ActionId::RemoveColor
@@ -67,6 +80,8 @@ impl ActionId {
                 .copied()
                 .unwrap_or(""),
             ActionId::Copy => "Ctrl+C",
+            ActionId::SaveNote => "Ctrl+Enter",
+            ActionId::CancelNote => "Esc",
             ActionId::Find => "Ctrl+F",
             ActionId::FindNext => "F3",
             ActionId::FindPrevious => "Shift+F3",
@@ -102,6 +117,13 @@ impl ActionId {
             ActionId::Copy => "Copy",
             ActionId::SearchSelection => "Search",
             ActionId::Comment => "Comment",
+            ActionId::AddTextBox => "Text box",
+            ActionId::SaveNote => "Save",
+            ActionId::CancelNote => "Cancel",
+            ActionId::EditNote => "Edit",
+            ActionId::DeleteNote => "Delete",
+            ActionId::RemoveComment => "Remove comment",
+            ActionId::RemoveTextBox => "Remove text box",
             ActionId::EquationToLatex => "LaTeX",
             ActionId::Highlight(_) => "Highlight",
             ActionId::AddColor => "Add colour",

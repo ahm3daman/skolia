@@ -1,7 +1,32 @@
-//! The annotation model: turning what the reader selected into what the engine writes into the
-//! PDF. No Pdfium here (ADR-0004); PDFium draws the appearance (ADR-0005).
+//! The annotation model: turning what the reader selected or typed into what the engine writes
+//! into the PDF. No Pdfium here (ADR-0004); PDFium draws the appearance of highlights and
+//! comments (ADR-0005), this crate that of text boxes (ADR-0006).
 
-use engine::Highlight;
+use engine::{Highlight, Note, Rect};
+
+mod text_box;
+
+pub use text_box::text_box;
+
+/// The side of a sticky comment's icon, in points.
+pub const NOTE_SIZE: f32 = 20.0;
+
+/// A box of `size` points with its top left at `at`, moved as little as keeps it on a page of
+/// `page` points. All as displayed, from the page's bottom-left.
+pub fn placed(at: (f32, f32), size: (f32, f32), page: (f32, f32)) -> Rect {
+    let left = at.0.min(page.0 - size.0).max(0.0);
+    let top = at.1.max(size.1).min(page.1);
+    (left, top - size.1, left + size.0, top)
+}
+
+/// A sticky comment saying `text`, its icon's top left at `at`.
+pub fn note(page_index: u32, at: (f32, f32), page: (f32, f32), text: &str) -> Note {
+    Note {
+        page_index,
+        rect: placed(at, (NOTE_SIZE, NOTE_SIZE), page),
+        text: text.to_owned(),
+    }
+}
 
 /// A highlight over `lines`, rects `(left, bottom, right, top)` on the page as displayed, or
 /// `None` if there are none.
@@ -39,5 +64,14 @@ mod tests {
         );
         assert_eq!(made.quads.len(), 2);
         assert_eq!(highlight(0, &[], [0, 0, 0]), None);
+    }
+
+    #[test]
+    fn a_box_is_kept_on_its_page() {
+        let page = (100.0, 200.0);
+        let at = |x, y| placed((x, y), (20.0, 20.0), page);
+        assert_eq!(at(10.0, 150.0), (10.0, 130.0, 30.0, 150.0));
+        assert_eq!(at(95.0, 5.0), (80.0, 0.0, 100.0, 20.0));
+        assert_eq!(at(-5.0, 250.0), (0.0, 180.0, 20.0, 200.0));
     }
 }

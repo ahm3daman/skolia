@@ -26,7 +26,7 @@
 ### F2.4 · Comments and text boxes
 - Done when: Sticky comments and free text boxes placed anywhere; editable and movable; saved the
   same way as F2.3.
-- Status: planned
+- Status: done
 
 ### F2.5 · Save as standard PDF annotations
 - Done when: Every annotation type (highlight, underline, strike, text note, free text, ink,

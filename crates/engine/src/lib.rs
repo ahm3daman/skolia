@@ -10,7 +10,9 @@ use std::thread;
 use pdfium_render::prelude::*;
 use thiserror::Error;
 
+mod annots;
 mod dark;
+mod ffi;
 mod geometry;
 mod marks;
 mod order;
@@ -22,9 +24,9 @@ mod search;
 mod test_support;
 mod text;
 
+pub use annots::{Change, Highlight, Note, Quad, Rect, TextBox};
 pub use dark::Inversion;
-pub use marks::Mark;
-pub use save::{Change, Highlight, Quad};
+pub use marks::{Mark, MarkKind};
 
 /// An error opening or reading a document through the engine thread.
 #[derive(Debug, Error)]
@@ -77,7 +79,7 @@ pub struct RenderedPage {
     pub links: Vec<PageLink>,
     /// The page's text, for selecting it.
     pub chars: Vec<TextChar>,
-    /// The highlights already on the page, for removing them.
+    /// The highlights, comments and text boxes already on the page, for working on them.
     pub marks: Vec<Mark>,
 }
 
