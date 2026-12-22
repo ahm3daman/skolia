@@ -19,6 +19,7 @@ use super::layout::{
 };
 use super::overlays::{
     draw_search_highlights, handle_links, page_mode_action, rotate_menu, show_back_button,
+    show_save_error,
 };
 use super::{select, selection_bar};
 
@@ -175,6 +176,8 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
             }
         });
     }
+
+    show_save_error(ui, state);
 
     // Measured here, below the toolbar and find bar, where the page list really starts.
     let pages_rect = ui.available_rect_before_wrap();
@@ -382,8 +385,8 @@ fn show_page(
         }
     }
 
-    let cached = state.cache.get(key).is_some();
-    if !cached && !state.failed.contains(&key) && !state.pending.contains_key(&key) {
+    let fresh = state.cache.is_fresh(key);
+    if !fresh && !state.failed.contains(&key) && !state.pending.contains_key(&key) {
         let pending = state.request_tile(doc, key);
         state.pending.insert(key, pending);
     }

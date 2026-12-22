@@ -21,7 +21,7 @@
   `.bak`, per `.claude/rules/pdf-engine.md` and ADR-0004). Saving changes the document's content
   hash; the app moves that file's reading position and rotations to the new key after a
   successful save.
-- Status: planned
+- Status: done
 
 ### F2.4 · Comments and text boxes
 - Done when: Sticky comments and free text boxes placed anywhere; editable and movable; saved the

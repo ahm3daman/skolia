@@ -177,7 +177,8 @@
    "group": "mark",
    "phase": 2,
    "done_when": "User-named colours (definition, result, doubt...), keys 1-9 apply them.",
-   "status": "planned"
+   "status": "done",
+   "note": "Keys and swatches write a standard Highlight into the PDF at once (temp file, fsync, rename, .skolia.bak) and it survives reopening: annot/tests/roundtrip.rs (10 tests: rotated, cropped, encrypted, broken, failed save, backup) and a release-build GUI pass with rename, read-only file and reopen. A highlight cannot be removed inside Skolia yet."
   },
   {
    "id": "F2.4",

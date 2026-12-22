@@ -28,6 +28,22 @@ pub(super) fn page_mode_action(mode: PageMode) -> keymap::ActionId {
     }
 }
 
+/// A row saying that a highlight was not saved, until dismissed.
+pub(super) fn show_save_error(ui: &mut Ui, state: &mut State) {
+    let Some(error) = &state.save_error else {
+        return;
+    };
+    let dismissed = ui
+        .horizontal(|ui| {
+            ui.colored_label(ui.visuals().error_fg_color, error);
+            ui.button(keymap::ActionId::DismissError.label()).clicked()
+        })
+        .inner;
+    if dismissed {
+        state.save_error = None;
+    }
+}
+
 /// The right-click menu of a page.
 pub(super) fn rotate_menu(response: &egui::Response, state: &mut State, page: u32) {
     response.context_menu(|ui| {

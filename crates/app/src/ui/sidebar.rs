@@ -209,8 +209,8 @@ fn show_thumbnail(
         state.jump_to_page = Some(page);
     }
 
-    let cached = state.cache.get(key).is_some();
-    if !cached && !state.thumb_failed.contains(&key) && !state.thumb_pending.contains_key(&key) {
+    let fresh = state.cache.is_fresh(key);
+    if !fresh && !state.thumb_failed.contains(&key) && !state.thumb_pending.contains_key(&key) {
         let pending = state.request_tile(doc, key);
         state.thumb_pending.insert(key, pending);
     }

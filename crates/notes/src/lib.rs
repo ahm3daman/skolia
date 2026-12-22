@@ -22,7 +22,15 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_positions.sql"),
     include_str!("../migrations/0002_paths.sql"),
     include_str!("../migrations/0003_rotations.sql"),
+    include_str!("../migrations/0004_palette.sql"),
 ];
+
+/// A highlight colour under the name the reader gave it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PaletteColor {
+    pub name: String,
+    pub rgb: [u8; 3],
+}
 
 /// How much of each end of a file goes into its key.
 const KEY_CHUNK: u64 = 1024 * 1024;
@@ -156,6 +164,58 @@ impl Store {
         Ok(())
     }
 
+    /// Moves a document's position and rotations to the key its changed content has.
+    pub fn rekey(&self, old: &str, new: &str) -> Result<(), NotesError> {
+        if old == new {
+            return Ok(());
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM positions WHERE doc_hash = ?1", [new])?;
+        tx.execute("DELETE FROM rotations WHERE doc_hash = ?1", [new])?;
+        let moved = params![old, new];
+        tx.execute(
+            "UPDATE positions SET doc_hash = ?2 WHERE doc_hash = ?1",
+            moved,
+        )?;
+        tx.execute(
+            "UPDATE rotations SET doc_hash = ?2 WHERE doc_hash = ?1",
+            moved,
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The highlight colours in key order; empty if the reader never changed them.
+    pub fn palette(&self) -> Result<Vec<PaletteColor>, NotesError> {
+        let mut statement = self
+            .conn
+            .prepare("SELECT name, color FROM palette ORDER BY slot")?;
+        let rows = statement.query_map([], |row| {
+            let color: u32 = row.get(1)?;
+            let [_, r, g, b] = color.to_be_bytes();
+            Ok(PaletteColor {
+                name: row.get(0)?,
+                rgb: [r, g, b],
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Replaces the stored highlight colours.
+    pub fn set_palette(&self, palette: &[PaletteColor]) -> Result<(), NotesError> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM palette", [])?;
+        for (slot, entry) in palette.iter().enumerate() {
+            let [r, g, b] = entry.rgb;
+            tx.execute(
+                "INSERT INTO palette (slot, name, color) VALUES (?1, ?2, ?3)",
+                params![slot as i64, entry.name, u32::from_be_bytes([0, r, g, b])],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Every file opened before, most recently used first.
     pub fn recent(&self) -> Result<Vec<PathBuf>, NotesError> {
         let mut statement = self.conn.prepare(
@@ -232,6 +292,40 @@ mod tests {
             .execute_batch("INSERT INTO rotations VALUES ('c', 1, 255), ('c', 2, -4)")
             .unwrap();
         assert_eq!(store.rotations("c").unwrap(), [(1, 3)]);
+    }
+
+    #[test]
+    fn a_new_key_takes_over_the_position_and_rotations() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("test.db")).unwrap();
+        store.save("old", Path::new("a.pdf"), at(3, 1.5)).unwrap();
+        store.set_rotation("old", 2, 1).unwrap();
+        // Left over from a time the file had this content before.
+        store.save("new", Path::new("a.pdf"), at(9, 0.0)).unwrap();
+        store.set_rotation("new", 7, 2).unwrap();
+        store.rekey("old", "new").unwrap();
+        assert_eq!(store.position("new").unwrap(), Some(at(3, 1.5)));
+        assert_eq!(store.rotations("new").unwrap(), [(2, 1)]);
+        assert_eq!(store.position("old").unwrap(), None);
+        assert_eq!(store.rotations("old").unwrap(), []);
+        store.rekey("new", "new").unwrap();
+        assert_eq!(store.position("new").unwrap(), Some(at(3, 1.5)));
+    }
+
+    #[test]
+    fn the_palette_is_kept_in_key_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("test.db")).unwrap();
+        assert_eq!(store.palette().unwrap(), []);
+        let color = |name: &str, rgb| PaletteColor {
+            name: name.into(),
+            rgb,
+        };
+        let palette = [color("Doubt", [255, 178, 188]), color("é", [0, 1, 2])];
+        store.set_palette(&palette).unwrap();
+        assert_eq!(store.palette().unwrap(), palette);
+        store.set_palette(&palette[1..]).unwrap();
+        assert_eq!(store.palette().unwrap(), palette[1..]);
     }
 
     #[test]

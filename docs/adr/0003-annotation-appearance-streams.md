@@ -1,6 +1,6 @@
 # ADR-0003: Annotation writing — go with pdfium-render, generate /AP and /InkList explicitly
 
-Status: superseded by 0004 (crate placement only; the three technical findings below still stand)
+Status: superseded by 0004 (crate placement) and by 0005 (the appearance stream of highlights); the other technical findings below still stand
 
 ## Context
 Phase 0 spike S2 tested whether `pdfium-render` can write Highlight, Ink and FreeText annotations

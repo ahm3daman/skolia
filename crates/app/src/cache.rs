@@ -1,7 +1,7 @@
 //! LRU cache of rendered page textures, capped by estimated GPU memory.
 //! performance.md: tile cache capped (default 512 MB), LRU eviction.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use eframe::egui::{self, TextureHandle};
 
@@ -26,6 +26,8 @@ pub struct TileCache {
     used_bytes: usize,
     entries: HashMap<TileKey, Entry>,
     recency: VecDeque<TileKey>, // least-recently-used at the front
+    /// Tiles of a page the file has since changed: shown until their new render arrives.
+    stale: HashSet<TileKey>,
 }
 
 impl TileCache {
@@ -35,7 +37,19 @@ impl TileCache {
             used_bytes: 0,
             entries: HashMap::new(),
             recency: VecDeque::new(),
+            stale: HashSet::new(),
         }
+    }
+
+    /// Whether `key` needs no render: it is cached and its page has not changed since.
+    pub fn is_fresh(&self, key: TileKey) -> bool {
+        self.entries.contains_key(&key) && !self.stale.contains(&key)
+    }
+
+    /// Marks every cached tile of `page` as out of date.
+    pub fn mark_stale(&mut self, page: u32) {
+        let old = self.entries.keys().filter(|key| key.0 == page);
+        self.stale.extend(old.copied());
     }
 
     /// The texture for `key`, if cached. Marks it most-recently-used.
@@ -69,6 +83,7 @@ impl TileCache {
             self.used_bytes = self.used_bytes.saturating_sub(old.bytes);
         }
         self.used_bytes += bytes;
+        self.stale.remove(&key);
         self.touch(key);
         self.evict_over_cap();
     }
@@ -120,6 +135,20 @@ mod tests {
         assert_eq!(cache.stand_in((0, 500, false, 0)), Some((0, 400, false, 0)));
         assert_eq!(cache.stand_in((0, 500, true, 0)), Some((0, 500, true, 0)));
         assert_eq!(cache.stand_in((2, 500, false, 0)), None);
+    }
+
+    #[test]
+    fn a_changed_page_keeps_its_picture_until_rendered_again() {
+        let ctx = egui::Context::default();
+        let mut cache = TileCache::new(DEFAULT_CAP_BYTES);
+        let (changed, other) = ((0, 400, false, 0), (1, 400, false, 0));
+        cache.insert(&ctx, changed, image(1));
+        cache.insert(&ctx, other, image(1));
+        cache.mark_stale(0);
+        assert!(!cache.is_fresh(changed) && cache.is_fresh(other));
+        assert!(cache.get(changed).is_some());
+        cache.insert(&ctx, changed, image(1));
+        assert!(cache.is_fresh(changed));
     }
 
     #[test]

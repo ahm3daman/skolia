@@ -27,6 +27,11 @@ pub enum ActionId {
     SearchSelection,
     Comment,
     EquationToLatex,
+    /// Highlight the selection in palette colour 1-9.
+    Highlight(u8),
+    AddColor,
+    RemoveColor,
+    DismissError,
 }
 
 impl ActionId {
@@ -48,7 +53,14 @@ impl ActionId {
             | ActionId::RotateLeft
             | ActionId::SearchSelection
             | ActionId::Comment
-            | ActionId::EquationToLatex => "",
+            | ActionId::EquationToLatex
+            | ActionId::AddColor
+            | ActionId::RemoveColor
+            | ActionId::DismissError => "",
+            ActionId::Highlight(slot) => ["", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+                .get(usize::from(slot))
+                .copied()
+                .unwrap_or(""),
             ActionId::Copy => "Ctrl+C",
             ActionId::Find => "Ctrl+F",
             ActionId::FindNext => "F3",
@@ -86,6 +98,10 @@ impl ActionId {
             ActionId::SearchSelection => "Search",
             ActionId::Comment => "Comment",
             ActionId::EquationToLatex => "LaTeX",
+            ActionId::Highlight(_) => "Highlight",
+            ActionId::AddColor => "Add colour",
+            ActionId::RemoveColor => "Remove colour",
+            ActionId::DismissError => "Dismiss",
         }
     }
 }

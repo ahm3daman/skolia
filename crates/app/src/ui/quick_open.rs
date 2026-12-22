@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Context, Key, Modifiers};
 
+use super::selection_bar;
 use crate::app::State;
 
 const MAX_SHOWN: usize = 10;
@@ -33,7 +34,7 @@ fn score(query: &str, text: &str) -> Option<usize> {
     Some(end)
 }
 
-fn file_name(path: &Path) -> String {
+pub fn file_name(path: &Path) -> String {
     path.file_name()
         .unwrap_or(path.as_os_str())
         .to_string_lossy()
@@ -124,7 +125,7 @@ pub fn show(ctx: &Context, state: &mut State) {
     if let Some(path) = chosen {
         // Stop a running search, or the new document queues behind it.
         state.search.close();
-        state.pending_text = None;
+        selection_bar::drop_pending(state);
         state.library.open(path);
         state.quick_open = None;
     } else if escape {

@@ -16,8 +16,8 @@ engine     Pdfium owner thread: open, render tiles, text boxes, search
 ## Rules
 - `engine` is the only crate that touches Pdfium; all calls go over one channel to one thread.
 - `annot` depends on `engine` types only through plain data (page index, rects in PDF user space).
-  `annot` builds QuadPoints and `/AP` bytes; `engine` issues the Pdfium/raw-FFI calls to write and
-  save them (ADR-0004).
+  `annot` builds the QuadPoints (and `/AP` bytes where Pdfium cannot, ADR-0005); `engine` issues
+  the Pdfium calls to write and save them (ADR-0004).
 - `notes` never reads PDF bytes; documents are identified by content hash.
 - `app` contains no PDF or SQL logic; it sends actions and draws state.
 - Long jobs (render, OCR, inference, search) are requests with ids and cancel flags; results return by channel.

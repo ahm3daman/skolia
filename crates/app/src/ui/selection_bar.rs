@@ -4,12 +4,28 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
 
-use eframe::egui::{self, Color32, Context, Id, Pos2, Rect, Sense, Ui, UiBuilder, Vec2};
+use eframe::egui::{self, Context, Id, Key, Modifiers, Pos2, Rect, Sense, Ui, UiBuilder, Vec2};
 use engine::{DocHandle, PagesText};
 use keymap::ActionId;
+use notes::PaletteColor;
 
 use crate::app::State;
+use crate::highlights;
 use crate::selection::{self, Selection};
+
+use super::palette;
+
+const NUMBER_KEYS: [Key; 9] = [
+    Key::Num1,
+    Key::Num2,
+    Key::Num3,
+    Key::Num4,
+    Key::Num5,
+    Key::Num6,
+    Key::Num7,
+    Key::Num8,
+    Key::Num9,
+];
 
 const GAP_ABOVE: f32 = 6.0;
 /// Larger, to clear the + handle that hangs below the last line.
@@ -20,6 +36,8 @@ const GAP_BELOW: f32 = 18.0;
 pub enum TextUse {
     Copy,
     Search,
+    /// Highlight in this palette colour, counted from 0.
+    Highlight(usize),
 }
 
 /// Selected text still waiting for pages that were never rendered.
@@ -49,9 +67,18 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, doc: DocHandle, lines: &[Rect
     if state.quick_open.is_some() {
         return;
     }
-    let copy_key = ctx.input(|i| i.events.contains(&egui::Event::Copy));
-    if copy_key && !ctx.wants_keyboard_input() {
-        start(ctx, state, doc, current, TextUse::Copy);
+    if !ctx.wants_keyboard_input() {
+        if ctx.input(|i| i.events.contains(&egui::Event::Copy)) {
+            start(ctx, state, doc, current, TextUse::Copy);
+        }
+        let slot = ctx.input_mut(|i| {
+            NUMBER_KEYS
+                .iter()
+                .position(|&key| i.consume_key(Modifiers::NONE, key))
+        });
+        if let Some(slot) = slot {
+            start(ctx, state, doc, current, TextUse::Highlight(slot));
+        }
     }
 
     // Not while the selection is still being dragged.
@@ -65,7 +92,13 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, doc: DocHandle, lines: &[Rect
     let last = visible.next_back().copied().unwrap_or(first);
 
     let place = |size| position(first, last, size, area);
-    let wanted = float(ui, Id::new("selection_bar"), place, buttons);
+    let colors = &mut state.palette;
+    let (wanted, changed) = float(ui, Id::new("selection_bar"), place, |ui| {
+        buttons(ui, colors)
+    });
+    if changed {
+        state.library.save_palette(state.palette.clone());
+    }
     if let Some(wanted) = wanted {
         start(ctx, state, doc, current, wanted);
     }
@@ -99,21 +132,16 @@ fn float<R>(
     shown.inner
 }
 
-/// The bar's buttons; the ones whose feature does not exist yet are disabled.
-fn buttons(ui: &mut Ui) -> Option<TextUse> {
-    for (name, [r, g, b]) in theme::HIGHLIGHTS {
-        let swatch = egui::Button::new("")
-            .fill(Color32::from_rgb(r, g, b))
-            .min_size(Vec2::splat(18.0));
-        ui.add_enabled(false, swatch)
-            .on_disabled_hover_text(format!("{name} highlight: not available yet"));
-    }
+/// The bar's buttons; the ones whose feature does not exist yet are disabled. Also says whether
+/// the palette was edited.
+fn buttons(ui: &mut Ui, colors: &mut Vec<PaletteColor>) -> (Option<TextUse>, bool) {
+    let swatches = palette::swatches(ui, colors);
     let later = |ui: &mut Ui, action: ActionId| {
         ui.add_enabled(false, egui::Button::new(action.label()))
             .on_disabled_hover_text("Not available yet");
     };
     later(ui, ActionId::Comment);
-    let mut wanted = None;
+    let mut wanted = swatches.used.map(TextUse::Highlight);
     let copy = ui
         .button(ActionId::Copy.label())
         .on_hover_text(ActionId::Copy.default_shortcut());
@@ -124,7 +152,7 @@ fn buttons(ui: &mut Ui) -> Option<TextUse> {
     if ui.button(ActionId::SearchSelection.label()).clicked() {
         wanted = Some(TextUse::Search);
     }
-    wanted
+    (wanted, swatches.changed)
 }
 
 /// Where the bar's top-left goes: centred above the `first` line, else below the `last`, else
@@ -147,9 +175,28 @@ fn position(first: Rect, last: Rect, size: Vec2, area: Rect) -> Pos2 {
     )
 }
 
+/// Gives up on whatever is waiting for page text, before another file is opened.
+pub(crate) fn drop_pending(state: &mut State) {
+    let dropped = state.pending_text.take();
+    if matches!(dropped.map(|p| p.wanted), Some(TextUse::Highlight(_))) {
+        state.save_error = Some(
+            "Highlight not saved: another file was opened before the page text was read.".into(),
+        );
+    }
+}
+
 /// Does `wanted` with the selected text, first asking the engine for any page not read yet.
 fn start(ctx: &Context, state: &mut State, doc: DocHandle, selection: Selection, wanted: TextUse) {
-    // A newer request replaces one still waiting.
+    let highlight = matches!(wanted, TextUse::Highlight(_));
+    if matches!(wanted, TextUse::Highlight(slot) if slot >= state.palette.len()) {
+        return;
+    }
+    // A waiting highlight is a change to the file: only another highlight replaces it.
+    let waiting = state.pending_text.as_ref().map(|p| p.wanted);
+    if matches!(waiting, Some(TextUse::Highlight(_))) && !highlight {
+        return;
+    }
+    // Otherwise a newer request replaces one still waiting.
     state.pending_text = None;
     if matches!(wanted, TextUse::Search) {
         // A search is replacing this one: stop it holding up the engine, and let the next jump
@@ -202,6 +249,7 @@ fn finish(ctx: &Context, state: &mut State, doc: DocHandle, selection: Selection
             // The find bar is drawn above the pages, so it shows from the next frame.
             ctx.request_repaint();
         }
+        TextUse::Highlight(slot) => highlights::start(state, doc, selection, slot),
     }
 }
 

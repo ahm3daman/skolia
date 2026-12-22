@@ -1,10 +1,21 @@
 //! Theme tokens. For now the page modes; layouts, UI colours and fonts arrive in Phase 6.
 
-/// The highlight colours in the design, as `(name, RGB)`; F2.3 lets the user rename them.
+/// The highlight colours in the design, as `(name, RGB)`; the reader can rename and recolour
+/// them.
 pub const HIGHLIGHTS: [(&str, [u8; 3]); 3] = [
     ("Definition", [255, 224, 120]),
     ("Result", [168, 230, 196]),
     ("Doubt", [255, 178, 188]),
+];
+
+/// Starting colours for the ones the reader adds.
+pub const MORE_HIGHLIGHTS: [[u8; 3]; 6] = [
+    [176, 208, 255],
+    [220, 190, 250],
+    [255, 204, 150],
+    [160, 232, 236],
+    [210, 235, 140],
+    [214, 214, 214],
 ];
 
 /// How the pages themselves are coloured.

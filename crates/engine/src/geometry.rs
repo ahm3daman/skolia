@@ -6,13 +6,8 @@ use pdfium_render::prelude::*;
 /// bottom-left of the visible box, after the page's own `/Rotate` and `/CropBox`, as
 /// `(left, bottom, right, top)`.
 pub(crate) fn shown_rect(page: &PdfPage, rect: PdfRect) -> Option<(f32, f32, f32, f32)> {
-    // Pdfium maps to whole device pixels, so map onto a finer grid than one per point.
-    const PER_POINT: f32 = 8.0;
-    let (width, height) = (page.width().value, page.height().value);
-    let config = PdfRenderConfig::new().set_target_size(
-        (width * PER_POINT).round() as i32,
-        (height * PER_POINT).round() as i32,
-    );
+    let height = page.height().value;
+    let config = fine_grid(page);
     let corner = |x, y| {
         let (x, y) = page.points_to_pixels(x, y, &config).ok()?;
         Some((x as f32 / PER_POINT, height - y as f32 / PER_POINT))
@@ -20,6 +15,30 @@ pub(crate) fn shown_rect(page: &PdfPage, rect: PdfRect) -> Option<(f32, f32, f32
     let a = corner(rect.left(), rect.bottom())?;
     let b = corner(rect.right(), rect.top())?;
     Some((a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1)))
+}
+
+/// The reverse of [`shown_rect`], for one displayed point: where it is in the page's content
+/// space.
+pub(crate) fn page_point(page: &PdfPage, (x, y): (f32, f32)) -> Option<(f32, f32)> {
+    let down = page.height().value - y;
+    let (x, y) = page
+        .pixels_to_points(
+            (x * PER_POINT).round() as i32,
+            (down * PER_POINT).round() as i32,
+            &fine_grid(page),
+        )
+        .ok()?;
+    Some((x.value, y.value))
+}
+
+/// Pdfium maps to whole device pixels, so map onto a finer grid than one per point.
+const PER_POINT: f32 = 8.0;
+
+fn fine_grid(page: &PdfPage) -> PdfRenderConfig {
+    PdfRenderConfig::new().set_target_size(
+        (page.width().value * PER_POINT).round() as i32,
+        (page.height().value * PER_POINT).round() as i32,
+    )
 }
 
 /// Turns a tightly packed RGBA bitmap clockwise by `quarter_turns`, returning its new width

@@ -6,3 +6,7 @@ license-file.workspace = true
 publish.workspace = true
 
 [dependencies]
+engine = { path = "../engine" }
+
+[dev-dependencies]
+tempfile = "3"

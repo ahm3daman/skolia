@@ -2,6 +2,7 @@
 
 pub(crate) mod layout;
 mod overlays;
+pub mod palette;
 pub mod quick_open;
 mod select;
 pub mod selection_bar;

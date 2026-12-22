@@ -9,13 +9,14 @@ use std::sync::Arc;
 use engine::{DocHandle, EngineError, EngineHandle, OutlineNode, PageLink, RenderedPage, TextChar};
 
 use crate::cache::{TileCache, TileKey};
+use crate::highlights;
 use crate::history::History;
 use crate::library::{Library, Opened, Reply};
 use crate::search_state::SearchState;
 use crate::selection::Selection;
 use crate::ui::quick_open::QuickOpen;
 use crate::ui::selection_bar::PendingText;
-use notes::Position;
+use notes::{PaletteColor, Position};
 use theme::PageMode;
 
 /// A render request in flight: its result arrives on `rx`, and setting `cancel` tells the
@@ -104,6 +105,12 @@ pub struct State {
     pub selecting: Option<eframe::egui::Vec2>,
     /// A copy or search waiting for the text of pages never rendered.
     pub pending_text: Option<PendingText>,
+    /// The highlight colours, in key order.
+    pub palette: Vec<PaletteColor>,
+    /// The selection of a highlight being written.
+    pub saving: Option<Selection>,
+    /// Why the last highlight was not written, until dismissed.
+    pub save_error: Option<String>,
     /// The page list's visible height as of the last frame.
     pub view_height: f32,
     /// The viewer pane's size last frame, to notice a resize.
@@ -223,7 +230,9 @@ impl State {
         self.text.clear();
         self.selection = None;
         self.selecting = None;
-        self.pending_text = None;
+        // `save_error` stays: a save that failed must be seen, whatever is opened next.
+        crate::ui::selection_bar::drop_pending(self);
+        self.saving = None;
         self.back_to = None;
         self.jump_to_page = None;
         self.jump_from_link = false;
@@ -255,6 +264,17 @@ impl State {
                         palette.files = Some(files);
                     }
                 }
+                Reply::Palette(colors) => {
+                    if !colors.is_empty() {
+                        self.palette = colors;
+                    }
+                }
+                Reply::Highlighted {
+                    doc,
+                    selection,
+                    pages,
+                    written,
+                } => highlights::finished(self, doc, selection, &pages, written),
             }
         }
     }
@@ -303,6 +323,7 @@ pub struct SkoliaApp {
 
 impl SkoliaApp {
     pub fn new(engine: EngineHandle, library: Library) -> Self {
+        library.request_palette();
         Self {
             state: State {
                 engine,
@@ -333,6 +354,9 @@ impl SkoliaApp {
                 selection: None,
                 selecting: None,
                 pending_text: None,
+                palette: crate::ui::palette::default_palette(),
+                saving: None,
+                save_error: None,
                 view_height: 0.0,
                 last_viewport: None,
                 scroll_to: None,

@@ -2,6 +2,7 @@
 
 mod app;
 mod cache;
+mod highlights;
 mod history;
 mod library;
 mod search_state;

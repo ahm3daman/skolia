@@ -15,12 +15,14 @@ mod geometry;
 mod order;
 mod outline;
 mod render;
+mod save;
 mod search;
 #[cfg(test)]
 mod test_support;
 mod text;
 
 pub use dark::Inversion;
+pub use save::{Highlight, Quad};
 
 /// An error opening or reading a document through the engine thread.
 #[derive(Debug, Error)]
@@ -31,6 +33,11 @@ pub enum EngineError {
     Open(String),
     #[error("could not render page: {0}")]
     Render(String),
+    #[error("{0}")]
+    Save(String),
+    /// The new version is on disk, but the engine no longer has the document.
+    #[error("could not reopen the file: {0}")]
+    SavedNotReopened(String),
     #[error("document handle is no longer open")]
     UnknownDocument,
     #[error("engine thread is gone")]
@@ -128,6 +135,12 @@ enum Request {
         cancel: Arc<AtomicBool>,
         reply: Sender<PagesText>,
     },
+    SaveHighlights {
+        doc: DocHandle,
+        path: PathBuf,
+        highlights: Vec<Highlight>,
+        reply: Sender<Result<(), EngineError>>,
+    },
     CloseDocument {
         doc: DocHandle,
     },
@@ -172,6 +185,7 @@ impl EngineHandle {
                                 .load_pdf_from_file(&path, None)
                                 .map_err(|e| EngineError::Open(e.to_string()))
                                 .map(|doc| {
+                                    save::discard_backup(&path);
                                     let page_sizes = doc
                                         .pages()
                                         .iter()
@@ -230,6 +244,21 @@ impl EngineHandle {
                         } => {
                             let _ = reply.send(text::read_pages(&documents, doc, &pages, &cancel));
                         }
+                        Request::SaveHighlights {
+                            doc,
+                            path,
+                            highlights,
+                            reply,
+                        } => {
+                            let result = save::save_highlights(
+                                &pdfium,
+                                &mut documents,
+                                doc,
+                                &path,
+                                &highlights,
+                            );
+                            let _ = reply.send(result);
+                        }
                         Request::CloseDocument { doc } => {
                             documents.remove(&doc);
                         }
@@ -249,6 +278,26 @@ impl EngineHandle {
         let (reply, result_rx) = mpsc::channel();
         self.tx
             .send(Request::Open { path, reply })
+            .map_err(|_| EngineError::Disconnected)?;
+        result_rx.recv().map_err(|_| EngineError::Disconnected)?
+    }
+
+    /// Writes `highlights` into `doc`'s file at `path` and reloads it under the same handle.
+    /// Blocks until done, so call it from a worker.
+    pub fn save_highlights(
+        &self,
+        doc: DocHandle,
+        path: PathBuf,
+        highlights: Vec<Highlight>,
+    ) -> Result<(), EngineError> {
+        let (reply, result_rx) = mpsc::channel();
+        self.tx
+            .send(Request::SaveHighlights {
+                doc,
+                path,
+                highlights,
+                reply,
+            })
             .map_err(|_| EngineError::Disconnected)?;
         result_rx.recv().map_err(|_| EngineError::Disconnected)?
     }
