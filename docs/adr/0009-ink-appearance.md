@@ -1,6 +1,6 @@
 # ADR-0009: Ink is drawn as filled outlines appended to the annotation
 
-Status: proposed (2026-12-22)
+Status: accepted (2026-12-22, owner agreed)
 
 ## Context
 Pen strokes must follow pressure, and a marker must keep the text under it dark. Pdfium's ink
@@ -25,5 +25,6 @@ the border. The marker's path is blended `Multiply`; pen and pencil are `Normal`
   stay as they are.
 - `/InkList` holds the centre line and `/BS` or `/Border` one width. A reader that redraws the ink
   (perhaps Acrobat, once it is moved or recoloured) loses the pressure and the blend; not tried.
-- About 80 bytes of file per pen sample. F3.3 should measure thinning the samples.
+- About 80 bytes of file per sample drawn. F3.3 thins samples before drawing (about 60 % smaller
+  at a 0.1 pt limit on a made-up stroke, S3); SQLite keeps them all.
 - A new `pdfium.dll` must be checked for the blend mode and widths; F3.3's round-trip tests do it.

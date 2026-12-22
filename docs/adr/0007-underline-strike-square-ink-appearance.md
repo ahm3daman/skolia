@@ -1,6 +1,6 @@
 # ADR-0007: Appearances of underline, strike-out, square and ink
 
-Status: accepted (2026-12-22, owner agreed)
+Status: accepted (2026-12-22, owner agreed); how ink is drawn is superseded by 0009
 
 ## Context
 ADR-0003 asks for an explicit `/AP` on every annotation; ADR-0005 lets Pdfium draw highlights.

@@ -2,10 +2,10 @@
 
 - Current phase: 3 — Pen
 - Next task: F3.1 brushes (`docs/phases/phase-3.md`; "Before the features" is done)
-- Blocked on: owner's barrel-button test and pen recording (needed for F3.1 replay test and F3.2); owner to accept ADR-0009 (before F3.3 draws ink that way)
-- Last updated: 2026-12-22
+- Blocked on: owner's barrel-button test and pen recording (needed for F3.1 replay test and F3.2)- Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: Owner accepted ADR-0009; thinning pen samples (0.1 pt limit) cuts ink size about 60% on a made-up stroke, for F3.3.
 - 2026-12-22: Pressure ink and a marker that keeps text black proven in Acrobat and Poppler (ADR-0009, proposed); corpus has another program's ink.
 - 2026-12-22: Phase 3 kicked off: plan approved, code graph and git hooks set up, oversized files split before features.
 - 2026-12-22: Fixed the four review bugs: vanishing "not saved", uneditable sticky notes, tiny-window crash; no new text box on a turned page.

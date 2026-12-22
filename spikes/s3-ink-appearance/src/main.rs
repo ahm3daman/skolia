@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 use pdfium_render::prelude::*;
 
+mod thin;
+
 const INK: c_int = 15; // FPDF_ANNOT_INK
 const COLOR: u32 = 0; // FPDFANNOT_COLORTYPE_Color
 const WINDING: c_int = 2; // FPDF_FILLMODE_WINDING
@@ -40,15 +42,17 @@ fn wave((x, y): (f32, f32), length: f32, rise: f32, steps: usize, widest: f32) -
         .collect()
 }
 
-/// Whether the line turns enough at sample `i` to need a circle there: the ends, and any bend
-/// of over about 10 degrees. Elsewhere a triangle fills the gap between the two pieces.
+/// Whether sample `i` needs a circle: the ends, and any bend where the straight side of a
+/// triangle would fall more than 0.05 pt inside the round edge. Elsewhere the triangle does.
 fn bends(samples: &[Sample], i: usize) -> bool {
     if i == 0 || i + 1 == samples.len() {
         return true;
     }
     let heading = |a: Sample, b: Sample| (b.1 - a.1).atan2(b.0 - a.0);
     let turn = heading(samples[i], samples[i + 1]) - heading(samples[i - 1], samples[i]);
-    turn.sin().abs() > 0.17 || turn.cos() < 0.0
+    // The shorter way round.
+    let turn = turn.sin().atan2(turn.cos());
+    samples[i].2 / 2.0 * (1.0 - (turn / 2.0).cos()) > 0.05
 }
 
 /// Adds the stroke's outline to a new path: a four-sided piece between neighbouring samples, and
@@ -458,6 +462,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 bigger.len() - plain.len()
             );
         }
+
+        thin::measure(b, &plain, &out)?;
     }
     Ok(())
 }
