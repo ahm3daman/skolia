@@ -8,7 +8,7 @@
 
 ### F3.1 · Brushes: pen, pencil, marker, eraser; colour, size, opacity
 - Done when: Brush panel sets type, colour, size and opacity; marker is translucent and stays under text.
-- Status: planned
+- Status: done
 
 ### F3.2 · Pen/mouse auto-switch and barrel-button eraser
 - Done when: Pen draws, mouse selects, no mode switching; barrel button erases while held.

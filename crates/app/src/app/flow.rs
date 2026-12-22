@@ -11,6 +11,7 @@ use super::*;
 use crate::library::tests::engine;
 use crate::selection::Selection;
 
+mod brushes;
 /// What has gone wrong before, and must not again.
 mod faults;
 

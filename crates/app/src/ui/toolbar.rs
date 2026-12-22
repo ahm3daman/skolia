@@ -5,6 +5,7 @@ use engine::{DocHandle, MarkKind};
 
 use crate::app::{State, ZoomMode};
 
+use super::brush_panel;
 use super::layout::{zoomed_in, zoomed_out};
 use super::overlays::page_mode_action;
 
@@ -42,8 +43,15 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, scale: f32) -> Option<ZoomMod
         ] {
             let armed = state.tool == Some(tool);
             if ui.selectable_label(armed, action.label()).clicked() {
+                brush_panel::hold(state, None);
                 state.tool = (!armed).then_some(tool);
             }
+        }
+        // Picks up the brush last held; its card chooses another.
+        let held = state.ink.held;
+        let pen = ui.selectable_label(held.is_some(), keymap::ActionId::BrushPen.label());
+        if pen.clicked() {
+            brush_panel::hold(state, held.is_none().then_some(state.ink.last));
         }
         requested
     })

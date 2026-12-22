@@ -89,6 +89,7 @@ dependencies = [
  "anyhow",
  "eframe",
  "engine",
+ "ink",
  "keymap",
  "notes",
  "tempfile",

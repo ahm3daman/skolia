@@ -13,6 +13,7 @@ use engine::{
 
 use crate::cache::{TileCache, TileKey};
 use crate::history::History;
+use crate::ink_state::InkState;
 use crate::library::Library;
 use crate::search_state::SearchState;
 use crate::selection::Selection;
@@ -123,6 +124,8 @@ pub struct State {
     pub menu_mark: Option<(u32, Mark)>,
     /// What the next click or drag on a page makes: a text box or an area highlight.
     pub tool: Option<MarkKind>,
+    /// The brush in hand and the ink drawn so far.
+    pub ink: InkState,
     /// An area highlight drawn out and waiting for its colour: its page and rectangle.
     pub area: Option<(u32, engine::Rect)>,
     /// The open comment or text box editor.
@@ -294,6 +297,7 @@ impl SkoliaApp {
                 marks: HashMap::new(),
                 menu_mark: None,
                 tool: None,
+                ink: InkState::new(),
                 area: None,
                 editor: None,
                 drag: None,

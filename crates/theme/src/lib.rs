@@ -18,6 +18,36 @@ pub const MORE_HIGHLIGHTS: [[u8; 3]; 6] = [
     [214, 214, 214],
 ];
 
+/// Pen and pencil colours; the first is the pen's to start with.
+pub const INK: [[u8; 3]; 5] = [
+    [36, 34, 44],
+    [122, 78, 214],
+    [214, 64, 56],
+    [38, 140, 96],
+    [40, 100, 200],
+];
+
+/// Marker colours, stronger than the highlights: the marker is see-through.
+pub const MARKERS: [[u8; 3]; 5] = [
+    [255, 214, 10],
+    [70, 214, 120],
+    [255, 110, 160],
+    [70, 170, 255],
+    [255, 150, 40],
+];
+
+/// The pencil's starting colour.
+pub const GRAPHITE: [u8; 3] = [92, 92, 100];
+
+/// `rgb` as it looks on a dark page whose white became `background` and black `foreground`:
+/// lightness flipped, hue kept, as the engine does to the page itself.
+pub fn inverted(rgb: [u8; 3], (background, foreground): (u8, u8)) -> [u8; 3] {
+    let [r, g, b] = rgb.map(i32::from);
+    let flip = 255 - r.max(g).max(b) - r.min(g).min(b);
+    let range = i32::from(foreground) - i32::from(background);
+    [r, g, b].map(|c| (i32::from(background) + (c + flip) * range / 255).clamp(0, 255) as u8)
+}
+
 /// How the pages themselves are coloured.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PageMode {
@@ -48,5 +78,18 @@ impl PageMode {
     /// For a mode that needs its own inverted render, the grey levels white and black become.
     pub fn inverted_levels(self) -> Option<(u8, u8)> {
         (self == PageMode::Dark).then_some((32, 210))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn black_ink_turns_light_on_a_dark_page_and_colours_keep_their_hue() {
+        assert_eq!(inverted([0, 0, 0], (32, 210)), [210, 210, 210]);
+        assert_eq!(inverted([255, 255, 255], (32, 210)), [32, 32, 32]);
+        let [r, g, b] = inverted([200, 40, 40], (32, 210));
+        assert!(r > g && g == b);
     }
 }

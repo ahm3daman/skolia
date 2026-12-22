@@ -45,6 +45,11 @@ pub enum ActionId {
     /// The same, for a highlight that carries a comment.
     RemoveHighlightAndNote,
     DismissError,
+    /// Picks up a brush, or puts it down if it is in hand.
+    BrushPen,
+    BrushPencil,
+    BrushMarker,
+    BrushEraser,
 }
 
 impl ActionId {
@@ -92,6 +97,10 @@ impl ActionId {
             ActionId::Back => "Alt+Left",
             ActionId::Forward => "Alt+Right",
             ActionId::QuickOpen => "Ctrl+P",
+            ActionId::BrushPen => "P",
+            ActionId::BrushPencil => "Shift+P",
+            ActionId::BrushMarker => "M",
+            ActionId::BrushEraser => "E",
         }
     }
 
@@ -135,6 +144,10 @@ impl ActionId {
             ActionId::RemoveHighlight => "Remove highlight",
             ActionId::RemoveHighlightAndNote => "Remove highlight and its comment",
             ActionId::DismissError => "Dismiss",
+            ActionId::BrushPen => "Pen",
+            ActionId::BrushPencil => "Pencil",
+            ActionId::BrushMarker => "Marker",
+            ActionId::BrushEraser => "Eraser",
         }
     }
 }

@@ -242,8 +242,10 @@ pub(super) fn on_comments(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom
     }
     let commented = |m: &Mark| m.kind == MarkKind::Highlight && !m.text.is_empty();
     let marks = picked(state, page, commented);
-    // An armed tool places onto whatever is there, and a Shift-click extends the selection.
-    let live = state.tool.is_none() && !ui.input(|i| i.modifiers.shift);
+    // An armed tool places onto whatever is there, a brush draws over it, and a Shift-click
+    // extends the selection.
+    let free = state.tool.is_none() && state.ink.held.is_none();
+    let live = free && !ui.input(|i| i.modifiers.shift);
     on_words(ui, state, page, geom, &marks, live);
 }
 

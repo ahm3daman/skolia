@@ -32,6 +32,7 @@ impl State {
         self.menu_mark = None;
         self.changing = false;
         self.tool = None;
+        self.ink.clear();
         self.area = None;
         crate::ui::note_editor::close(self);
         self.drag = None;

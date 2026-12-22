@@ -234,8 +234,12 @@ pub fn show(ctx: &Context, state: &mut State) {
     let changing = state.changing;
     let Some(editor) = &mut state.editor else {
         let escape = |i: &mut egui::InputState| i.consume_key(Modifiers::NONE, Key::Escape);
-        let armed = state.tool.is_some() || state.drag.is_some() || state.area.is_some();
+        let armed = state.tool.is_some()
+            || state.ink.held.is_some()
+            || state.drag.is_some()
+            || state.area.is_some();
         if armed && ctx.input_mut(escape) {
+            state.ink.hold(None);
             state.tool = None;
             state.drag = None;
             state.area = None;

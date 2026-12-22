@@ -20,7 +20,7 @@ use super::layout::{
 use super::overlays::{
     draw_search_highlights, handle_links, page_menu, show_back_button, show_save_error,
 };
-use super::{area, note_boxes, select, selection_bar, toolbar};
+use super::{area, brush_panel, ink, note_boxes, select, selection_bar, toolbar};
 
 /// Paints the viewer pane for the current state.
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
@@ -84,6 +84,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         }
     });
 
+    brush_panel::keys(ctx, state);
     new_zoom = toolbar::show(ui, state, old_layout.scale).or(new_zoom);
     toolbar::find(ui, ctx, state, doc);
     show_save_error(ui, state);
@@ -254,9 +255,12 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     select::follow_drag(ctx, state, output.inner_rect, content);
     selection_bar::show(ui, state, doc, &selected_lines, output.inner_rect);
     area::show(ui, state, area_shown, output.inner_rect);
+    brush_panel::show(ctx, state, output.inner_rect);
     // A drag let go of where its page no longer is, or in another window: nothing moves.
     if !ctx.input(|i| i.pointer.primary_down() && i.focused) {
         state.drag = None;
+        // Likewise a stroke, which is kept as far as it got.
+        state.ink.finish();
     }
     state.retain_tiles(|key| visible_keys.contains(&key));
 
@@ -320,11 +324,18 @@ fn show_page(
     // Before the links, so they stay on top.
     let sense = egui::Sense::click_and_drag();
     let background = ui.interact(rect, ui.id().with(("page", page)), sense);
-    page_menu(&background, state, page, &geom);
+    // While a brush is held the pointer only draws: no menu, links or boxes to catch it.
+    let drawing = state.ink.held.is_some();
+    if !drawing {
+        page_menu(&background, state, page, &geom);
+    }
+    ink::on_page(ui, state, page, &geom, &background);
     draw_search_highlights(ui, &state.search, page, &geom);
     note_boxes::on_comments(ui, state, page, &geom);
     handle_links(ui, state, page, &geom);
-    note_boxes::on_page(ui, state, page, &geom);
+    if !drawing {
+        note_boxes::on_page(ui, state, page, &geom);
+    }
     note_boxes::place(ui, state, page, &geom, &background);
     // After the links, so the + handle stays on top of them.
     let lines = select::on_page(ui, state, page, &geom, &background);

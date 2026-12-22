@@ -38,8 +38,8 @@ pub(super) fn on_page(
     }
     let dragged_to = last_seen(ui.ctx());
 
-    if state.tool.is_some() {
-        // The click places a comment or text box instead.
+    if state.tool.is_some() || state.ink.held.is_some() {
+        // The click places a comment or text box, or draws, instead.
     } else if background.drag_started_by(PointerButton::Primary) {
         let at = press.and_then(|p| char_at(state, page, geom, p));
         state.selection = selection::pressed(state.selection, at, shift);

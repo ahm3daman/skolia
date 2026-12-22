@@ -4,6 +4,7 @@ mod annotations;
 mod app;
 mod cache;
 mod history;
+mod ink_state;
 mod library;
 mod search_state;
 mod selection;
@@ -52,10 +53,14 @@ fn main() -> anyhow::Result<()> {
     let mut native_options = eframe::NativeOptions::default();
     native_options.wgpu_options.power_preference = eframe::wgpu::util::power_preference_from_env()
         .unwrap_or(eframe::wgpu::PowerPreference::LowPower);
+    native_options.depth_buffer = ui::ink_gpu::DEPTH_BITS;
+    native_options.multisampling = ui::ink_gpu::SAMPLES;
     eframe::run_native(
         "Skolia",
         native_options,
         Box::new(move |cc| {
+            let render_state = cc.wgpu_render_state.as_ref();
+            ui::ink_gpu::install(render_state.ok_or("no wgpu renderer")?);
             let library = library::Library::spawn(
                 engine.clone(),
                 notes::default_db_path(),
