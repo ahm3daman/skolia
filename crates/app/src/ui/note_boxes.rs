@@ -203,12 +203,11 @@ pub(super) fn on_comments(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom
     if let Some(editor) = &mut state.editor {
         editor.follow(ui.ctx(), ui.clip_rect(), page, geom);
     }
+    let commented = |m: &Mark| m.kind == MarkKind::Highlight && !m.text.is_empty();
+    let marks = picked(state, page, commented);
     // An armed tool places onto whatever is there, and a Shift-click extends the selection.
-    if state.tool.is_none() && !ui.input(|i| i.modifiers.shift) {
-        let commented = |m: &Mark| m.kind == MarkKind::Highlight && !m.text.is_empty();
-        let marks = picked(state, page, commented);
-        on_words(ui, state, page, geom, &marks);
-    }
+    let live = state.tool.is_none() && !ui.input(|i| i.modifiers.shift);
+    on_words(ui, state, page, geom, &marks, live);
 }
 
 /// Makes the page's sticky notes and text boxes respond.

@@ -295,6 +295,11 @@ fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
         .text
         .ends_with(" again"));
 
+    // Its icon, just off the first word, opens it too.
+    window.click(on_screen(line.0, line.3) - vec2(3.0, 3.0));
+    assert!(window.app.state.editor.is_some(), "a click on the icon");
+    window.click(pos2(780.0, 600.0));
+
     window.click(start.lerp(end, 0.5));
     window.press("Delete");
     window.until("the removal", |s| !s.changing && rendered(s));

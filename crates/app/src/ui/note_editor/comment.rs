@@ -37,21 +37,60 @@ pub(in crate::ui) fn comment_on(ctx: &Context, state: &mut State, selection: Sel
     }
 }
 
-/// The words that carry a comment: hover to read it, click to edit it. They only sense clicks, so
-/// a drag across them still selects text.
+/// Where the mark of a comment goes: off the top left corner of its words' first line, in the
+/// space above and before them, so that it hides none of them.
+fn badge(first: egui::Rect) -> egui::Rect {
+    let side = (first.height() * 0.8).clamp(8.0, 14.0);
+    let corner = first.left_top() + Vec2::splat(2.0);
+    egui::Rect::from_min_max(corner - Vec2::splat(side), corner)
+}
+
+/// A small speech bubble, its tail towards the words.
+fn bubble(ui: &Ui, area: egui::Rect) {
+    let look = ui.visuals().selection;
+    let (side, line) = (area.width(), (1.0, look.stroke.color));
+    let body = egui::Rect::from_min_size(area.min, vec2(side, side * 0.75));
+    let tail = vec![
+        pos2(body.center().x, body.bottom()),
+        pos2(body.right() - side * 0.15, body.bottom()),
+        area.right_bottom(),
+    ];
+    let painter = ui.painter();
+    painter.rect(body, side * 0.2, look.bg_fill, line);
+    painter.add(egui::Shape::convex_polygon(tail, look.bg_fill, line));
+    for down in [0.35, 0.65] {
+        let y = body.top() + body.height() * down;
+        let ends = [body.left() + side * 0.2, body.right() - side * 0.2];
+        painter.hline(ends[0]..=ends[1], y, line);
+    }
+}
+
+/// The words that carry a comment, each marked with a bubble. While `live`, hover the words or
+/// the bubble to read it and click to edit it. They only sense clicks, so a drag across them
+/// still selects text.
 pub(in crate::ui) fn on_words(
     ui: &Ui,
     state: &mut State,
     page: u32,
     geom: &PageGeom,
     marks: &[Mark],
+    live: bool,
 ) {
     for mark in marks {
-        for (line, &rect) in mark.rects.iter().enumerate() {
-            let id = ui.id().with(("comment", page, mark.index, line));
-            let sense = egui::Sense::click();
+        let lines = mark.rects.iter().map(|&rect| screen_rect(geom, rect));
+        let lines: Vec<egui::Rect> = lines.collect();
+        let Some(&first) = lines.first() else {
+            continue;
+        };
+        let icon = badge(first);
+        bubble(ui, icon);
+        if !live {
+            continue;
+        }
+        for (part, rect) in lines.into_iter().chain([icon]).enumerate() {
+            let id = ui.id().with(("comment", page, mark.index, part));
             let mut response = ui
-                .interact(screen_rect(geom, rect), id, sense)
+                .interact(rect, id, egui::Sense::click())
                 .on_hover_cursor(CursorIcon::PointingHand);
             if state.drag.is_none() && state.editor.is_none() {
                 response = response.on_hover_text(&mark.text);
@@ -159,6 +198,15 @@ mod tests {
 
     fn rect(left: f32, top: f32, right: f32, bottom: f32) -> egui::Rect {
         egui::Rect::from_min_max(pos2(left, top), pos2(right, bottom))
+    }
+
+    #[test]
+    fn a_comments_icon_sits_above_and_before_its_words() {
+        for height in [6.0, 15.0, 60.0] {
+            let line = rect(100.0, 200.0, 400.0, 200.0 + height);
+            let over = badge(line).intersect(line);
+            assert!(over.width() <= 2.0 && over.height() <= 2.0, "{over:?}");
+        }
     }
 
     #[test]
