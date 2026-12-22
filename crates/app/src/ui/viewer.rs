@@ -271,9 +271,8 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     } else {
         None
     };
-    if let Some(offset) = state.scroll_to.take() {
-        forced_offset = Some(offset);
-    }
+    // Asked for last frame (Back, a drag scrolling on); a zoom or jump made now outranks it.
+    forced_offset = forced_offset.or(state.scroll_to.take());
     if let Some(to) = to {
         state.back_to = None;
         let visible = Vec2::new(viewport_w, state.view_height);
@@ -336,6 +335,8 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     state.scroll_offset = output.state.offset;
     state.view_height = output.inner_rect.height();
     show_back_button(ctx, state, &layout, output.inner_rect);
+    let content = Vec2::new(layout.content_width, layout.total_height);
+    select::follow_drag(ctx, state, output.inner_rect, content);
     selection_bar::show(ui, state, doc, &selected_lines, output.inner_rect);
     state.retain_tiles(|key| visible_keys.contains(&key));
 

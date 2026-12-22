@@ -160,7 +160,7 @@
    "phase": 2,
    "done_when": "Drag selects text by character boxes; a + handle at the end extends it; Shift-click extends too.",
    "status": "done",
-   "note": "Unit and pdfium tests (selection.rs, engine text.rs), and drag, + handle, Shift-click and double-click word tried in the release build on the two-column test PDF. Dragging past the window edge does not auto-scroll yet. Pages that store formulas after the text (Chrome print-to-PDF) are put back in reading order (order.rs tests); stacked parts such as sum limits may still copy out of order."
+   "note": "Unit and pdfium tests (selection.rs, engine text.rs), and drag, + handle, Shift-click and double-click word tried in the release build on the two-column test PDF. A drag at or past an edge of the view scrolls on (select.rs test). Pages that store formulas after the text (Chrome print-to-PDF) are put back in reading order (order.rs tests); stacked parts such as sum limits may still copy out of order."
   },
   {
    "id": "F2.2",

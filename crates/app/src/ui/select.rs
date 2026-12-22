@@ -1,6 +1,6 @@
 //! Selecting a page's text with the pointer, and painting the selection and its + handle.
 
-use eframe::egui::{self, PointerButton, Pos2, Ui, Vec2};
+use eframe::egui::{self, Context, PointerButton, Pos2, Rect, Ui, Vec2};
 
 use crate::app::State;
 use crate::selection::{self, Selection, TextPos};
@@ -8,6 +8,12 @@ use crate::selection::{self, Selection, TextPos};
 use super::layout::{screen_rect, turn_rect, turned, PageGeom, PAGE_GAP};
 
 const HANDLE_RADIUS: f32 = 8.0;
+/// A drag this close to an edge of the view, or past it, scrolls.
+const SCROLL_EDGE: f32 = 16.0;
+/// Points past which being further out scrolls no faster.
+const SCROLL_REACH: f32 = 150.0;
+/// Points scrolled a second for each point past the edge.
+const SCROLL_RATE: f32 = 10.0;
 
 /// Handles the pointer on one visible page, then paints that page's part of the selection and
 /// returns the screen rects of its lines.
@@ -18,17 +24,19 @@ pub(super) fn on_page(
     geom: &PageGeom,
     background: &egui::Response,
 ) -> Vec<egui::Rect> {
-    let (down, pointer, press, shift) = ui.input(|i| {
+    let (held, pointer, press, shift) = ui.input(|i| {
         (
-            i.pointer.primary_down(),
+            // Once another window has the keyboard, the button's release may never arrive.
+            i.pointer.primary_down() && i.focused,
             i.pointer.latest_pos(),
             i.pointer.press_origin(),
             i.modifiers.shift,
         )
     });
-    if !down {
+    if !held {
         state.selecting = None;
     }
+    let dragged_to = last_seen(ui.ctx());
 
     if background.drag_started_by(PointerButton::Primary) {
         let at = press.and_then(|p| char_at(state, page, geom, p));
@@ -54,9 +62,11 @@ pub(super) fn on_page(
     }
 
     // A drag can run onto other pages, so whichever page is level with the pointer takes it.
-    if let (Some(grab), Some(pointer), Some(current)) = (state.selecting, pointer, state.selection)
+    if let (Some(grab), Some(pointer), Some(current)) =
+        (state.selecting, dragged_to, state.selection)
     {
-        let point = pointer + grab;
+        // Past the view's edge the selection stops at what shows, and `follow_drag` scrolls on.
+        let point = ui.clip_rect().clamp(pointer + grab);
         if (geom.rect.top() - PAGE_GAP..geom.rect.bottom()).contains(&point.y) {
             if let Some(at) = char_at(state, page, geom, point) {
                 state.selection = Some(Selection {
@@ -70,6 +80,42 @@ pub(super) fn on_page(
     let mut lines = Vec::new();
     paint(ui, state, page, geom, &mut lines);
     lines
+}
+
+/// Scrolls on while a selection is dragged at or past an edge of `view`, over `content` points.
+pub(super) fn follow_drag(ctx: &Context, state: &mut State, view: Rect, content: Vec2) {
+    let dt = ctx.input(|i| i.stable_dt);
+    let (Some(_), Some(pointer)) = (state.selecting, last_seen(ctx)) else {
+        return;
+    };
+    let max = (content - view.size()).max(Vec2::ZERO);
+    let to = (state.scroll_offset + edge_step(pointer, view, dt)).clamp(Vec2::ZERO, max);
+    if to != state.scroll_offset {
+        state.scroll_to = Some(to);
+        ctx.request_repaint();
+    }
+}
+
+/// Where the pointer is, or was last: Windows may report the mouse as gone once it is outside
+/// the window, even with a button still held.
+fn last_seen(ctx: &Context) -> Option<Pos2> {
+    let id = egui::Id::new("last_pointer");
+    match ctx.input(|i| i.pointer.latest_pos()) {
+        Some(pos) => {
+            ctx.data_mut(|d| d.insert_temp(id, pos));
+            Some(pos)
+        }
+        None => ctx.data(|d| d.get_temp(id)),
+    }
+}
+
+/// How far a drag at `pointer` scrolls in `dt` seconds: not at all well inside `view`, and faster
+/// the further past an edge it is.
+fn edge_step(pointer: Pos2, view: Rect, dt: f32) -> Vec2 {
+    let inner = view.shrink(SCROLL_EDGE);
+    let past = pointer - inner.clamp(pointer);
+    // A long frame must not throw the view.
+    past.clamp(Vec2::splat(-SCROLL_REACH), Vec2::splat(SCROLL_REACH)) * SCROLL_RATE * dt.min(0.05)
 }
 
 fn char_at(state: &State, page: u32, geom: &PageGeom, pos: Pos2) -> Option<TextPos> {
@@ -154,5 +200,32 @@ mod tests {
             let corner = screen_rect(&geom, (50.0, 70.0, 50.0, 70.0)).min;
             assert_eq!(page_point(&geom, corner), (50.0, 70.0), "{turns} turns");
         }
+    }
+
+    #[test]
+    fn a_pointer_that_leaves_is_remembered_where_it_was() {
+        let ctx = Context::default();
+        let at = Pos2::new(30.0, 900.0);
+        for event in [egui::Event::PointerMoved(at), egui::Event::PointerGone] {
+            let input = egui::RawInput {
+                events: vec![event],
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| assert_eq!(last_seen(ctx), Some(at)));
+        }
+    }
+
+    #[test]
+    fn a_drag_scrolls_only_at_the_edges_and_faster_further_out() {
+        let view = Rect::from_min_max(Pos2::new(0.0, 100.0), Pos2::new(800.0, 700.0));
+        let step = |x, y| edge_step(Pos2::new(x, y), view, 0.01);
+        assert_eq!(step(400.0, 400.0), Vec2::ZERO);
+        // Just inside the bottom edge, then beyond it, then far beyond: no faster.
+        assert!((step(400.0, 690.0) - Vec2::new(0.0, 0.6)).length() < 1e-4);
+        assert!(step(400.0, 750.0).y > step(400.0, 700.0).y);
+        assert_eq!(step(400.0, 2000.0), step(400.0, 3000.0));
+        // Above the view, over the toolbar, goes back up; sideways works the same.
+        assert!(step(400.0, 60.0).y < 0.0);
+        assert!(step(820.0, 400.0).x > 0.0);
     }
 }
