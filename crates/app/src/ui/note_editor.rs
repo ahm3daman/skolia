@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use eframe::egui::{self, Context, Id, Key, Modifiers, Pos2, Ui};
-use engine::{Change, Mark, MarkKind};
+use engine::{Change, Mark, MarkKind, Rect};
 use keymap::ActionId;
 
 use crate::annotations;
@@ -13,8 +13,8 @@ use crate::selection::Selection;
 
 /// Where the editor's text is to go.
 enum Target {
-    /// A new one, its top left here.
-    New((f32, f32)),
+    /// A new one, its top left here; a text box dragged out also has a width and height.
+    New((f32, f32), Option<(f32, f32)>),
     Existing(Mark),
 }
 
@@ -41,7 +41,7 @@ pub struct Editor {
 impl Editor {
     fn new(page: u32, kind: MarkKind, page_size: (f32, f32), target: Target, at: Pos2) -> Self {
         let text = match &target {
-            Target::New(_) => String::new(),
+            Target::New(..) => String::new(),
             Target::Existing(mark) => mark.text.clone(),
         };
         static OPENED: AtomicU64 = AtomicU64::new(0);
@@ -66,10 +66,20 @@ impl Editor {
         }
     }
 
+    /// The rectangle dragged out on `page` for the text box being typed, to keep on screen.
+    pub(super) fn drawn(&self, page: u32) -> Option<Rect> {
+        match self.target {
+            Target::New((left, top), Some((width, height))) if self.page == page => {
+                Some((left, top - height, left + width, top))
+            }
+            _ => None,
+        }
+    }
+
     /// Whether the text differs from what the file holds.
     fn changed(&self) -> bool {
         let before = match &self.target {
-            Target::New(_) => "",
+            Target::New(..) => "",
             Target::Existing(mark) => &mark.text,
         };
         self.text.trim_end() != before.trim_end()
@@ -92,22 +102,23 @@ impl Editor {
         }
         let (page_index, page_size) = (self.page, self.page_size);
         let text = self.text.trim_end();
-        let letter = |at, replacing| Edit::Letter {
+        let letter = |at, size, replacing| Edit::Letter {
             page_index,
             at,
             page_size,
             text: text.to_owned(),
-            width: None,
+            size,
+            keep_bottom: false,
             replacing,
         };
         Some(match (&self.target, self.kind) {
-            (Target::New(at), MarkKind::TextBox) => letter(*at, None),
-            (Target::New(at), _) => Edit::Ready(Change::AddNote(annot::note(
+            (Target::New(at, size), MarkKind::TextBox) => letter(*at, *size, None),
+            (Target::New(at, _), _) => Edit::Ready(Change::AddNote(annot::note(
                 page_index, *at, page_size, text,
             ))),
             (Target::Existing(mark), MarkKind::TextBox) => {
                 let &(left, _, _, top) = mark.rects.first()?;
-                letter((left, top), Some(mark.clone()))
+                letter((left, top), None, Some(mark.clone()))
             }
             (Target::Existing(mark), _) => Edit::Ready(Change::EditNote {
                 page_index,
@@ -140,18 +151,20 @@ fn open(state: &mut State, editor: Editor) {
     }
 }
 
-/// An editor for a new comment or text box with its top left at page point `at`.
+/// An editor for a new comment or text box with its top left at page point `at`, a text box of
+/// `size` if one was dragged out.
 pub(super) fn open_new(
     state: &mut State,
     kind: MarkKind,
     page: u32,
     page_size: (f32, f32),
     at: (f32, f32),
+    size: Option<(f32, f32)>,
     screen: Pos2,
 ) {
     open(
         state,
-        Editor::new(page, kind, page_size, Target::New(at), screen),
+        Editor::new(page, kind, page_size, Target::New(at, size), screen),
     );
 }
 
@@ -194,6 +207,7 @@ pub(super) fn comment_on(ctx: &Context, state: &mut State, selection: Selection)
         page,
         size,
         (last.2, last.3),
+        None,
         screen,
     );
 }
@@ -206,8 +220,9 @@ pub fn show(ctx: &Context, state: &mut State) {
     let changing = state.changing;
     let Some(editor) = &mut state.editor else {
         let escape = |i: &mut egui::InputState| i.consume_key(Modifiers::NONE, Key::Escape);
-        if state.tool.is_some() && ctx.input_mut(escape) {
+        if (state.tool.is_some() || state.drag.is_some()) && ctx.input_mut(escape) {
             state.tool = None;
+            state.drag = None;
         }
         return;
     };
@@ -321,7 +336,7 @@ mod tests {
 
     #[test]
     fn only_typed_text_is_unsaved() {
-        let mut new = editor(MarkKind::Comment, Target::New((1.0, 2.0)));
+        let mut new = editor(MarkKind::Comment, Target::New((1.0, 2.0), None));
         assert!(!new.unsaved() && new.edit().is_none());
         new.text = " \n".into();
         assert!(!new.unsaved() && new.edit().is_none());

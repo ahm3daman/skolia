@@ -1,5 +1,6 @@
-//! The comments and text boxes a page has, under the pointer: hover to read one or to see a box's
-//! outline, click to edit, drag to move, drag a box's corner to set its width.
+//! The comments and text boxes of a page, under the pointer: hover to read one or to see a box's
+//! outline, click to edit, drag to move, drag a corner to resize a box, and drag across the page
+//! with the text box tool to draw a new one.
 
 use eframe::egui::{self, CursorIcon, PointerButton, Pos2, Ui, Vec2};
 use engine::{Mark, MarkKind, Rect};
@@ -9,29 +10,35 @@ use crate::app::State;
 use crate::library::Edit;
 
 use super::layout::{screen_rect, PageGeom};
-use super::note_editor::open_existing;
+use super::note_editor::{open_existing, open_new};
 use super::overlays::page_menu;
-use super::select::page_point;
+use super::select::{last_seen, page_point};
 
 /// How near a corner takes hold of it, and how big its square is drawn, in logical pixels.
 const GRIP: f32 = 6.0;
+/// A new box dragged out no wider and no taller than this, in logical pixels, was a click.
+const CLICK: f32 = 8.0;
+/// Points: the height of a box of one line, so pulling one flat changes nothing.
+const LEAST_HEIGHT: f32 = 17.4;
 
-/// A comment or text box being dragged.
+/// A comment or text box being dragged, or a new text box being drawn.
 pub struct Drag {
     page: u32,
-    mark: Mark,
+    /// The one held; `None` for a new one.
+    mark: Option<Mark>,
     hold: Hold,
 }
 
 /// What of it is held.
 #[derive(Clone, Copy)]
 enum Hold {
-    /// All of it, taken at this page point.
+    /// All of it, or a new box's first corner: the page point it was taken at.
     Body((f32, f32)),
-    /// A corner, on the left or the right of the box as the page has it, taken at this `x`.
-    Side {
+    /// A corner, named by the sides it joins as the page has them.
+    Corner {
         left: bool,
-        from_x: f32,
+        top: bool,
+        from: (f32, f32),
         cursor: CursorIcon,
     },
 }
@@ -42,17 +49,30 @@ fn moved(rect: Rect, from: (f32, f32), to: (f32, f32), page: (f32, f32)) -> Rect
     annot::placed(top_left, (rect.2 - rect.0, rect.3 - rect.1), page)
 }
 
-/// The left edge and width of the box `rect` with its `left`-hand or right-hand side pulled `by`
-/// points rightwards. The other side stays put.
-fn resized(rect: Rect, left: bool, by: f32, page_width: f32) -> (f32, f32) {
-    let has = rect.2 - rect.0;
-    let (wanted, room) = if left {
-        (has - by, rect.2)
+/// The box `rect` with the corner on its `left` or right, `top` or bottom sides pulled `by`
+/// points. The opposite corner stays put.
+fn resized(rect: Rect, (left, top): (bool, bool), by: (f32, f32), page: (f32, f32)) -> Rect {
+    // A side goes only as far as the page does.
+    let (wider, room_x) = if left {
+        (-by.0, rect.2)
     } else {
-        (has + by, page_width - rect.0)
+        (by.0, page.0 - rect.0)
     };
-    let width = annot::box_width(wanted.min(room), page_width);
-    (if left { rect.2 - width } else { rect.0 }, width)
+    let (taller, room_y) = if top {
+        (by.1, page.1 - rect.1)
+    } else {
+        (-by.1, rect.3)
+    };
+    let width = annot::box_width((rect.2 - rect.0 + wider).min(room_x), page.0);
+    let height = (rect.3 - rect.1 + taller).min(room_y).max(LEAST_HEIGHT);
+    let x = if left { rect.2 - width } else { rect.0 };
+    let y = if top { rect.1 } else { rect.3 - height };
+    (x, y, x + width, y + height)
+}
+
+/// The rectangle between two page points, whichever way it was drawn.
+fn spanned(a: (f32, f32), b: (f32, f32)) -> Rect {
+    (a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1))
 }
 
 /// The corner of `shown` that `pos` takes hold of. The middle half is left for moving, however
@@ -84,7 +104,7 @@ fn resize_cursor(shown: egui::Rect, corner: Pos2) -> CursorIcon {
     }
 }
 
-/// A box's outline, with a square at each corner if its width can be set.
+/// A box's outline, with a square at each corner if it can be resized.
 fn outline(ui: &Ui, shown: egui::Rect, sizable: bool) {
     let color = ui.visuals().selection.stroke.color;
     ui.painter().rect_stroke(shown, 0.0, (1.0, color));
@@ -93,6 +113,80 @@ fn outline(ui: &Ui, shown: egui::Rect, sizable: bool) {
             let square = egui::Rect::from_center_size(corner, Vec2::splat(GRIP));
             ui.painter().rect_filled(square, 0.0, color);
         }
+    }
+}
+
+/// The see-through rectangle of a box being drawn, moved or resized.
+fn preview(ui: &Ui, shown: egui::Rect) {
+    let look = ui.visuals().selection;
+    let fill = look.bg_fill.gamma_multiply(0.3);
+    ui.painter()
+        .rect(shown, 0.0, fill, (1.0, look.stroke.color));
+}
+
+/// What an armed tool does on a page: a click places a comment or text box, and a drag draws the
+/// text box's rectangle.
+pub(super) fn place(
+    ui: &Ui,
+    state: &mut State,
+    page: u32,
+    geom: &PageGeom,
+    background: &egui::Response,
+) {
+    // The rectangle drawn stays while its words are typed.
+    if let Some(rect) = state.editor.as_ref().and_then(|editor| editor.drawn(page)) {
+        preview(ui, screen_rect(geom, rect));
+    }
+    let Some(kind) = state.tool else { return };
+    if background.hovered() || background.dragged() {
+        ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+    }
+    let clicked = background
+        .interact_pointer_pos()
+        .filter(|_| background.clicked());
+    if let Some(at) = clicked {
+        state.tool = None;
+        let point = page_point(geom, at);
+        open_new(state, kind, page, geom.size, point, None, at);
+        return;
+    }
+    if kind == MarkKind::TextBox && background.drag_started_by(PointerButton::Primary) {
+        let press = ui.input(|i| i.pointer.press_origin());
+        state.drag = press.map(|press| Drag {
+            page,
+            mark: None,
+            hold: Hold::Body(page_point(geom, press)),
+        });
+    }
+    let from = match &state.drag {
+        Some(Drag {
+            page: on,
+            mark: None,
+            hold: Hold::Body(from),
+        }) if *on == page => *from,
+        _ => return,
+    };
+    let Some(pointer) = last_seen(ui.ctx()) else {
+        return;
+    };
+    let pointer = geom.rect.clamp(pointer);
+    let rect = spanned(from, page_point(geom, pointer));
+    let shown = screen_rect(geom, rect);
+    preview(ui, shown);
+    if background.drag_stopped() {
+        state.drag = None;
+        state.tool = None;
+        let meant = shown.width() > CLICK || shown.height() > CLICK;
+        let size = meant.then_some((rect.2 - rect.0, rect.3 - rect.1));
+        open_new(
+            state,
+            kind,
+            page,
+            geom.size,
+            (rect.0, rect.3),
+            size,
+            pointer,
+        );
     }
 }
 
@@ -113,7 +207,7 @@ pub(super) fn on_page(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
         };
         let shown = screen_rect(geom, rect);
         let text_box = mark.kind == MarkKind::TextBox;
-        // Only Skolia's own can be lettered again in another width.
+        // Only Skolia's own can be lettered again in another size.
         let sizable = text_box && mark.ours && !annotations::busy(state);
         let (press, pointer) = ui.input(|i| (i.pointer.press_origin(), i.pointer.latest_pos()));
         // Outside the box only a corner's square is its own, and only while the pointer is on
@@ -153,59 +247,67 @@ pub(super) fn on_page(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
             state.drag = press.map(|press| {
                 let from = page_point(geom, press);
                 let hold = match corner_at(shown, press).filter(|_| sizable) {
-                    Some(corner) => Hold::Side {
+                    Some(corner) => Hold::Corner {
                         left: from.0 < (rect.0 + rect.2) / 2.0,
-                        from_x: from.0,
+                        top: from.1 > (rect.1 + rect.3) / 2.0,
+                        from,
                         cursor: resize_cursor(shown, corner),
                     },
                     None => Hold::Body(from),
                 };
                 Drag {
                     page,
-                    mark: mark.clone(),
+                    mark: Some(mark.clone()),
                     hold,
                 }
             });
         }
         let held = state.drag.as_ref();
-        let Some(drag) = held.filter(|d| d.page == page && d.mark == mark) else {
+        let Some(drag) = held.filter(|d| d.page == page && d.mark.as_ref() == Some(&mark)) else {
             if text_box && state.drag.is_none() && response.hovered() {
                 outline(ui, shown, sizable);
             }
             continue;
         };
-        let Some(pointer) = pointer else { continue };
+        let Some(pointer) = last_seen(ui.ctx()) else {
+            continue;
+        };
         let pointer = page_point(geom, pointer);
         let dropped = response.drag_stopped();
         match drag.hold {
             Hold::Body(from) => {
                 let to = moved(rect, from, pointer, geom.size);
                 if !dropped {
-                    outline(ui, screen_rect(geom, to), false);
+                    preview(ui, screen_rect(geom, to));
                 } else if (to.0 - rect.0).abs() + (to.1 - rect.1).abs() > 1.0 {
                     // A shaky click is not a move.
                     annotations::move_to(state, page, mark, to);
                 }
             }
-            Hold::Side {
+            Hold::Corner {
                 left,
-                from_x,
+                top,
+                from,
                 cursor,
             } => {
-                let by = pointer.0 - from_x;
-                let (x, width) = resized(rect, left, by, geom.size.0);
+                let by = (pointer.0 - from.0, pointer.1 - from.1);
+                let to = resized(rect, (left, top), by, geom.size);
+                let (width, height) = (to.2 - to.0, to.3 - to.1);
+                // A long press that goes nowhere is a drag to egui.
+                let changed = (by.0.abs() > 1.0 || by.1.abs() > 1.0)
+                    && ((width - (rect.2 - rect.0)).abs() > 1.0
+                        || (height - (rect.3 - rect.1)).abs() > 1.0);
                 if !dropped {
                     ui.ctx().set_cursor_icon(cursor);
-                    let to = screen_rect(geom, (x, rect.1, x + width, rect.3));
-                    outline(ui, to, true);
-                } else if by.abs() > 1.0 && (width - (rect.2 - rect.0)).abs() > 1.0 {
-                    // Both: a drag straight down must not widen a box narrower than the minimum.
+                    preview(ui, screen_rect(geom, to));
+                } else if changed {
                     let edit = Edit::Letter {
                         page_index: page,
-                        at: (x, rect.3),
+                        at: (to.0, to.3),
                         page_size: geom.size,
                         text: mark.text.clone(),
-                        width: Some(width),
+                        size: Some((width, height)),
+                        keep_bottom: top,
                         replacing: Some(mark),
                     };
                     annotations::change_page(state, edit);
@@ -238,19 +340,48 @@ mod tests {
     }
 
     #[test]
-    fn a_pulled_side_sets_the_width_and_the_other_side_stays() {
-        let rect = (50.0, 20.0, 150.0, 40.0);
-        assert_eq!(resized(rect, false, -30.0, 200.0), (50.0, 70.0));
-        assert_eq!(resized(rect, true, 40.0, 200.0), (90.0, 60.0));
-        // As far as the page goes, and no narrower than a box can be.
-        assert_eq!(resized(rect, false, 999.0, 200.0), (50.0, 150.0));
-        assert_eq!(resized(rect, true, -999.0, 200.0), (0.0, 150.0));
-        let narrowest = annot::box_width(0.0, 200.0);
-        assert_eq!(resized(rect, false, -999.0, 200.0), (50.0, narrowest));
+    fn a_pulled_corner_sets_both_sides_and_the_opposite_one_stays() {
+        let rect = (50.0, 100.0, 150.0, 140.0);
+        let page = (200.0, 260.0);
+        let pulled = |sides, by| resized(rect, sides, by, page);
+        // Left and right, top and bottom; page `y` goes up.
         assert_eq!(
-            resized(rect, true, 999.0, 200.0),
-            (150.0 - narrowest, narrowest)
+            pulled((false, false), (-30.0, -20.0)),
+            (50.0, 80.0, 120.0, 140.0)
         );
+        assert_eq!(
+            pulled((true, false), (40.0, 10.0)),
+            (90.0, 110.0, 150.0, 140.0)
+        );
+        assert_eq!(
+            pulled((false, true), (10.0, 30.0)),
+            (50.0, 100.0, 160.0, 170.0)
+        );
+        assert_eq!(
+            pulled((true, true), (-10.0, -5.0)),
+            (40.0, 100.0, 150.0, 135.0)
+        );
+        // As far as the page goes, and no smaller than a box can be.
+        assert_eq!(
+            pulled((false, false), (999.0, -999.0)),
+            (50.0, 0.0, 200.0, 140.0)
+        );
+        assert_eq!(
+            pulled((true, true), (-999.0, 999.0)),
+            (0.0, 100.0, 150.0, 260.0)
+        );
+        let least = annot::box_width(0.0, page.0);
+        assert_eq!(
+            pulled((false, false), (-999.0, 999.0)),
+            (50.0, 140.0 - LEAST_HEIGHT, 50.0 + least, 140.0)
+        );
+    }
+
+    #[test]
+    fn a_box_can_be_drawn_in_any_direction() {
+        let rect = (10.0, 20.0, 60.0, 90.0);
+        assert_eq!(spanned((10.0, 90.0), (60.0, 20.0)), rect);
+        assert_eq!(spanned((60.0, 20.0), (10.0, 90.0)), rect);
     }
 
     #[test]

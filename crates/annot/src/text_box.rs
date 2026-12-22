@@ -15,8 +15,11 @@ const LEADING: f32 = 14.4;
 const PAD: f32 = 2.0;
 /// A box grows with its text up to this width, then the text wraps.
 const MAX_WIDTH: f32 = 200.0;
-/// As narrow as a box can be made.
-const MIN_WIDTH: f32 = 30.0;
+/// As narrow as a box can be made: no text letters narrower, so this never widens one.
+const MIN_WIDTH: f32 = SIZE + 2.0 * PAD;
+/// A width read back from the file is on the engine's grid of eighths of a point, so it may be a
+/// little under what its lines were wrapped to.
+const SLACK: f32 = 0.25;
 
 /// `width` brought within what a text box can be made on a page `page_width` wide.
 pub fn box_width(width: f32, page_width: f32) -> f32 {
@@ -25,7 +28,8 @@ pub fn box_width(width: f32, page_width: f32) -> f32 {
 
 /// A text box holding `text`, its top left at `at` or as near as the `page` allows, lettered in
 /// the TrueType or OpenType font `font`. It is `width` wide (see [`box_width`]), or with `None`
-/// as wide as the text asks; its height always fits the text. `None` if the font cannot be read.
+/// as wide as the text asks, and `min_height` tall or as tall as its text if that is more. `None`
+/// if the font cannot be read.
 pub fn text_box(
     font: &[u8],
     page_index: u32,
@@ -33,6 +37,7 @@ pub fn text_box(
     page: (f32, f32),
     text: &str,
     width: Option<f32>,
+    min_height: f32,
 ) -> Option<TextBox> {
     let face = Face::parse(font, 0).ok()?;
     let scale = SIZE / f32::from(face.units_per_em());
@@ -46,7 +51,7 @@ pub fn text_box(
         .filter(|&c| c == '\n' || !c.is_control())
         .collect();
     let width = width.map(|width| box_width(width, page.0));
-    let widest = width.unwrap_or(MAX_WIDTH.min(page.0));
+    let widest = width.map_or(MAX_WIDTH.min(page.0), |width| width + SLACK);
     let lines = wrap(&printable, widest - 2.0 * PAD, advance);
 
     let longest = lines
@@ -55,7 +60,8 @@ pub fn text_box(
         .fold(SIZE, f32::max);
     let ascent = f32::from(face.ascender()) * scale;
     let descent = -f32::from(face.descender()) * scale;
-    let height = 2.0 * PAD + ascent + descent + (lines.len() - 1) as f32 * LEADING;
+    let fit = 2.0 * PAD + ascent + descent + (lines.len() - 1) as f32 * LEADING;
+    let height = fit.max(min_height.min(page.1));
     let width = width.unwrap_or(longest + 2.0 * PAD);
 
     let mut paths = String::new();
@@ -217,7 +223,32 @@ mod tests {
     }
 
     fn sized(text: &str, width: Option<f32>) -> TextBox {
-        text_box(&arial(), 0, (100.0, 700.0), (600.0, 800.0), text, width).expect("a box")
+        tall(text, width, 0.0)
+    }
+
+    fn tall(text: &str, width: Option<f32>, min_height: f32) -> TextBox {
+        let (at, page) = ((100.0, 700.0), (600.0, 800.0));
+        text_box(&arial(), 0, at, page, text, width, min_height).expect("a box")
+    }
+
+    #[test]
+    fn a_box_is_as_tall_as_asked_unless_its_text_needs_more() {
+        let height = |b: &TextBox| b.rect.3 - b.rect.1;
+        let asked = tall("one line", Some(100.0), 90.0);
+        assert_eq!((height(&asked), asked.rect.3), (90.0, 700.0));
+        // Its words stay at the top of it.
+        assert_eq!(tall("Hi", None, 90.0).rect.3, 700.0);
+        assert!(height(&tall(&"line\n".repeat(10), Some(100.0), 20.0)) > 100.0);
+        assert_eq!(height(&tall("x", None, 9999.0)), 800.0);
+    }
+
+    #[test]
+    fn a_width_read_back_a_shade_narrow_does_not_wrap_again() {
+        for text in ["Hi", "several words in the margin"] {
+            let auto = sized(text, None).rect;
+            let again = sized(text, Some(auto.2 - auto.0 - 0.125)).rect;
+            assert_eq!(again.3 - again.1, auto.3 - auto.1, "{text}");
+        }
     }
 
     #[test]
@@ -247,7 +278,7 @@ mod tests {
         assert!(long.3 - long.1 > 5.0 * (short.3 - short.1));
 
         let corner =
-            text_box(&arial(), 0, (599.0, 1.0), (600.0, 800.0), "edge", None).expect("a box");
+            text_box(&arial(), 0, (599.0, 1.0), (600.0, 800.0), "edge", None, 0.0).expect("a box");
         assert!(corner.rect.2 <= 600.0 && corner.rect.1 >= 0.0);
     }
 
@@ -274,7 +305,7 @@ mod tests {
     #[test]
     fn an_unreadable_font_makes_no_box() {
         assert_eq!(
-            text_box(b"not a font", 0, (0.0, 0.0), (10.0, 10.0), "x", None),
+            text_box(b"not a font", 0, (0.0, 0.0), (10.0, 10.0), "x", None, 0.0),
             None
         );
     }

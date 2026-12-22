@@ -17,8 +17,11 @@ pub enum Edit {
         at: (f32, f32),
         page_size: (f32, f32),
         text: String,
-        /// The width it was dragged to; `None` leaves it as it was, or to the text.
-        width: Option<f32>,
+        /// The width and least height it was drawn or dragged to; `None` leaves them as they
+        /// were, or to the text.
+        size: Option<(f32, f32)>,
+        /// The top was the side pulled: height the words need beyond `size` goes upward.
+        keep_bottom: bool,
         replacing: Option<Mark>,
     },
 }
@@ -112,26 +115,37 @@ fn ready(edit: Edit, font: &mut Option<Vec<u8>>) -> Result<Change, String> {
             at,
             page_size,
             text,
-            width,
+            size,
+            keep_bottom,
             replacing,
         } => {
             let font = lettering_font(font)?;
-            let letter = |text: &str, width| {
-                annot::text_box(font, page_index, at, page_size, text, width)
+            let letter = |text: &str, at, width, min_height| {
+                annot::text_box(font, page_index, at, page_size, text, width, min_height)
                     .ok_or("the Arial font could not be used")
             };
-            // New words keep a width that was dragged out: one the old words would not have got
+            let old = replacing
+                .as_ref()
+                .and_then(|m| m.rects.first().map(|r| (m, r)));
+            // New words keep a size that was dragged out: one the old words would not have got
             // by themselves, so nothing about it has to be stored.
-            let old = replacing.as_ref().filter(|_| width.is_none());
-            let width = match old.and_then(|m| m.rects.first().map(|r| (m, r))) {
-                Some((mark, rect)) => {
-                    let auto = letter(&mark.text, None)?.rect;
-                    let has = rect.2 - rect.0;
-                    Some(has).filter(|has| (has - (auto.2 - auto.0)).abs() > 0.5)
+            let (width, min_height) = match (size, old) {
+                (Some((width, height)), _) => (Some(width), height),
+                (None, Some((mark, rect))) => {
+                    let (has_width, has_height) = (rect.2 - rect.0, rect.3 - rect.1);
+                    let auto = letter(&mark.text, at, None, 0.0)?.rect;
+                    let width = Some(has_width).filter(|w| (w - (auto.2 - auto.0)).abs() > 0.5);
+                    let fit = letter(&mark.text, at, width, 0.0)?.rect;
+                    let taller = has_height > fit.3 - fit.1 + 0.5;
+                    (width, if taller { has_height } else { 0.0 })
                 }
-                None => width,
+                (None, None) => (None, 0.0),
             };
-            let new = letter(&text, width)?;
+            let mut new = letter(&text, at, width, min_height)?;
+            let height = new.rect.3 - new.rect.1;
+            if keep_bottom && height > min_height {
+                new = letter(&text, (at.0, at.1 - min_height + height), width, min_height)?;
+            }
             // A box taller than the page would hang off it, its last lines shown nowhere.
             if new.rect.1 < 0.0 {
                 return Err("the text is too long for one box on this page".into());
@@ -190,7 +204,8 @@ mod tests {
             at: (10.0, 300.0),
             page_size: (300.0, 400.0),
             text,
-            width: None,
+            size: None,
+            keep_bottom: false,
             replacing: None,
         };
         let mut font = None;
@@ -200,18 +215,43 @@ mod tests {
     }
 
     #[test]
-    fn new_words_keep_a_dragged_width_and_an_automatic_one_follows_them() {
+    fn a_top_pulled_below_the_words_leaves_the_bottom_where_it_was() {
+        // Pulled by the top to 20 tall, on a bottom at 280.
+        let rect = |keep_bottom| {
+            let edit = Edit::Letter {
+                page_index: 0,
+                at: (10.0, 300.0),
+                page_size: (300.0, 400.0),
+                text: "one\ntwo\nthree".into(),
+                size: Some((100.0, 20.0)),
+                keep_bottom,
+                replacing: None,
+            };
+            let Ok(Change::AddTextBox(new)) = ready(edit, &mut None) else {
+                panic!("no box");
+            };
+            new.rect
+        };
+        assert!((rect(true).1 - 280.0).abs() < 0.01, "{:?}", rect(true));
+        assert!(rect(true).3 > 320.0);
+        assert_eq!(rect(false).3, 300.0);
+    }
+
+    #[test]
+    fn new_words_keep_a_drawn_size_and_an_automatic_one_follows_them() {
         let mut font = None;
-        let mut width = |old: &str, has: Option<f32>, new: &str| {
-            let letter = |text: &str, width, replacing| Edit::Letter {
+        // The size of a box lettered with `old`, drawn to `drawn`, once its words are `new`.
+        let mut size = |old: &str, drawn: Option<(f32, f32)>, new: &str| {
+            let letter = |text: &str, size, replacing| Edit::Letter {
                 page_index: 0,
                 at: (10.0, 300.0),
                 page_size: (300.0, 400.0),
                 text: text.to_owned(),
-                width,
+                size,
+                keep_bottom: false,
                 replacing,
             };
-            let Ok(Change::AddTextBox(before)) = ready(letter(old, has, None), &mut font) else {
+            let Ok(Change::AddTextBox(before)) = ready(letter(old, drawn, None), &mut font) else {
                 panic!("no box");
             };
             let mark = Mark {
@@ -226,13 +266,15 @@ mod tests {
             else {
                 panic!("no box");
             };
-            new.rect.2 - new.rect.0
+            (new.rect.2 - new.rect.0, new.rect.3 - new.rect.1)
         };
-        assert_eq!(
-            width("some words", Some(120.0), "more words than before"),
-            120.0
-        );
-        assert!(width("Hi", None, "a good deal longer than that") > 100.0);
+        let drawn = size("some words", Some((120.0, 90.0)), "more words than before");
+        assert_eq!(drawn, (120.0, 90.0));
+        let (width, height) = size("Hi", None, "a good deal longer than that");
+        assert!(width > 100.0 && height < 25.0);
+        // A height nobody chose does not outlast the words that needed it.
+        let (width, height) = size("one\ntwo\nthree", None, "one");
+        assert!(width < 40.0 && height < 25.0, "{width} {height}");
     }
 
     #[test]
@@ -281,7 +323,8 @@ mod tests {
                 at: (300.0, 200.0),
                 page_size: info.page_sizes[0],
                 text: "in the margin".into(),
-                width: None,
+                size: None,
+                keep_bottom: false,
                 replacing: None,
             },
             origin: Origin::Editor,

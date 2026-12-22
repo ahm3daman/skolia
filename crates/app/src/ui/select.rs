@@ -100,7 +100,7 @@ pub(super) fn follow_drag(ctx: &Context, state: &mut State, view: Rect, content:
 
 /// Where the pointer is, or was last: Windows may report the mouse as gone once it is outside
 /// the window, even with a button still held.
-fn last_seen(ctx: &Context) -> Option<Pos2> {
+pub(super) fn last_seen(ctx: &Context) -> Option<Pos2> {
     let id = egui::Id::new("last_pointer");
     match ctx.input(|i| i.pointer.latest_pos()) {
         Some(pos) => {
