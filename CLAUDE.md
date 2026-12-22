@@ -51,7 +51,7 @@ Fully offline. Windows 10/11 first.
 - Do not change the phase plan or acceptance criteria on your own; propose the change and ask.
 
 ## Tools in this setup
-- graphify: for "where is X / what calls Y / how does this span files", query the graph (`/graphify query ...`) before grepping.
+- graphify: for "where is X / what calls Y / how does this span files", query the graph before grepping: `~/.local/bin/graphify.exe` (not on Git Bash's PATH) with `def`, `callers` or `callees NAME`, `outline FILE`, or `query "<question>"`. Code only; docs are not in it.
 - RTK compresses command output through a hook; if you need raw output, use `rtk bypass <cmd>`.
 - Ponytail: keep changes minimal; no speculative abstractions.
 
