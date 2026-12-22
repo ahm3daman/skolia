@@ -1,11 +1,12 @@
 # Status
 
-- Current phase: 2 — Annotations
-- Next task: `phase-kickoff` for phase 3 (phase 2 passed and is tagged `phase-2-done`)
-- Blocked on: nothing
+- Current phase: 3 — Pen
+- Next task: finish "Before the features" in `docs/phases/phase-3.md` (files split; next the other-program ink page and the ADR-0009 proof), then F3.1
+- Blocked on: owner's barrel-button test and pen recording (needed for F3.1 replay test and F3.2)
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: Phase 3 kicked off: plan approved, code graph and git hooks set up, oversized files split before features.
 - 2026-12-22: Fixed the four review bugs: vanishing "not saved", uneditable sticky notes, tiny-window crash; no new text box on a turned page.
 - 2026-12-22: Phase 2 review: gate passed on a real 529-page book in Acrobat and Poppler; four bugs found, none blocking. Owner confirmed text boxes, selecting and colours by hand.
 - 2026-12-22: F2.6 done: area highlight (button, drag, colour), saved as a Highlight (ADR-0008); all phase 2 features built. Owner confirmed the feel by hand.

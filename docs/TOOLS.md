@@ -8,6 +8,7 @@ Vetted on 2026-12-18 with NVIDIA SkillSpector v2.14.0 (`skillspector scan <path>
 - Scan: hooks SAFE (0). SKILL.md scored CRITICAL (14 findings); read by hand, all false positives (cache cleanup `rm -f graphify-out/.graphify_*.json`, "without warning" in its own prompt text, unpinned `uv tool run`).
 - Notes: code is parsed locally (tree-sitter); the semantic pass uses your own Claude session. Query log at `~/.cache/graphify-queries.log` (turn off with `GRAPHIFY_QUERY_LOG_DISABLE=1`). Respect `.graphifyignore` (already in this repo).
 - Verdict: acceptable. Pin the version.
+- In this repo (2026-12-22, v0.9.131): code-only graph in `graphify-out/` (not committed), built with `graphify update .` and rebuilt by git hooks (`graphify hook install`; delete the `.gitattributes` it writes). If `graphify` is not on PATH, it is at `~/.local/bin/graphify.exe`. Docs are not in the graph.
 
 ## RTK — Rust Token Killer (shrinks command output)
 - Official: github.com/rtk-ai/rtk. Main binary Apache-2.0; the optional `rtk-proxy` daemon and compression engine are BUSL-1.1.
