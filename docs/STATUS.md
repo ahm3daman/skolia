@@ -1,11 +1,12 @@
 # Status
 
-- Current phase: 1 — Core viewer
-- Next task: `/phase-kickoff 2` (Phase 1 passed and is tagged `phase-1-done`)
+- Current phase: 2 — Annotations
+- Next task: F2.1 (selection with + handle and Shift-click)
 - Blocked on: nothing
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: Phase 2 kicked off: plan approved, ADR-0004 (engine owns Pdfium calls), tests/corpus built, oversized files split before features.
 - 2026-12-22: Scrolling made smooth (direct touchpad input, display GPU); phase 1 passed. Model: Sonnet only.
 - 2026-12-21: Workflow updated from Phase 0/1 lessons (docs/WORKFLOW.md); check.ps1 now really fails on errors and runs all tests.
 - 2026-12-21: Phase 1 review written; all nine features met; checked against a 529-page book.
