@@ -205,7 +205,7 @@
    "phase": 2,
    "done_when": "Drag a rectangle to highlight regions (figures, scans) with no text layer.",
    "status": "done",
-   "note": "Toolbar button, drag, then a swatch or 1-9; saved as a Highlight (ADR-0008). Tested on a scan and turned pages (annot/tests/roundtrip/area.rs, app flow test), driven once in the release build and shown in Acrobat and Poppler. One page per rectangle, no resizing; hand feel not yet checked."
+   "note": "Toolbar button, drag, then a swatch or 1-9; saved as a Highlight (ADR-0008). Tested on a scan and turned pages (annot/tests/roundtrip/area.rs, app flow test), driven once in the release build and shown in Acrobat and Poppler. One page per rectangle, no resizing; the owner confirmed the feel by hand."
   },
   {
    "id": "F3.1",
