@@ -214,7 +214,7 @@
    "phase": 3,
    "done_when": "Brush panel sets type, colour, size and opacity; marker is translucent and stays under text.",
    "status": "done",
-   "note": "Card over the page with pressure response too; own GPU pipeline multiplies the marker (ADR-0011), seen with a mouse on paper and dark pages; window test and replay of the HS64 recording. Ink is not saved until F3.3; lag, pressure feel and marker look not yet checked by the owner."
+   "note": "Card over the page with pressure response too; own GPU pipeline multiplies the marker (ADR-0011), seen with a mouse on paper and dark pages; window test and replay of the HS64 recording. Ink is not saved until F3.3; the owner confirmed lag, pressure feel and marker look in the release build."
   },
   {
    "id": "F3.2",

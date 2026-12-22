@@ -116,7 +116,7 @@ _Gate: Highlights, comments and text boxes made here open correctly in Acrobat o
 ### Phase 3 — Pen
 _Gate: Strokes follow pressure with no visible lag, the barrel button erases, and ink shows in other readers._
 
-- [x] **F3.1** Brushes: pen, pencil, marker, eraser; colour, size, opacity — `done` · Pen and ink — Card over the page with pressure response too; own GPU pipeline multiplies the marker (ADR-0011), seen with a mouse on paper and dark pages; window test and replay of the HS64 recording. Ink is not saved until F3.3; lag, pressure feel and marker look not yet checked by the owner.
+- [x] **F3.1** Brushes: pen, pencil, marker, eraser; colour, size, opacity — `done` · Pen and ink — Card over the page with pressure response too; own GPU pipeline multiplies the marker (ADR-0011), seen with a mouse on paper and dark pages; window test and replay of the HS64 recording. Ink is not saved until F3.3; the owner confirmed lag, pressure feel and marker look in the release build.
 - [ ] **F3.2** Pen/mouse auto-switch and barrel-button eraser — `planned` · Pen and ink
 - [ ] **F3.3** Ink saving (PDF ink + raw strokes in SQLite) — `planned` · Pen and ink
 

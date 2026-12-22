@@ -6,7 +6,7 @@
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
-- 2026-12-22: F3.1 brushes done, ink in memory only (ADR-0011). Owner still to check lag, pressure feel and marker look in the release build.
+- 2026-12-22: F3.1 brushes done, ink in memory only (ADR-0011). Owner confirmed lag, pressure feel and marker look in the release build.
 - 2026-12-22: Pen button test: no barrel flag, so F3.2 cannot read it; pen recording saved in `crates/ink/tests/data/` for replay.
 - 2026-12-22: Owner accepted ADR-0009; thinning pen samples (0.1 pt limit) cuts ink size about 60% on a made-up stroke, for F3.3.
 - 2026-12-22: Pressure ink and a marker that keeps text black proven in Acrobat and Poppler (ADR-0009, proposed); corpus has another program's ink.
