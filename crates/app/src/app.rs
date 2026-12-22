@@ -14,6 +14,7 @@ use crate::library::{Library, Opened, Reply};
 use crate::search_state::SearchState;
 use crate::selection::Selection;
 use crate::ui::quick_open::QuickOpen;
+use crate::ui::selection_bar::PendingText;
 use notes::Position;
 use theme::PageMode;
 
@@ -101,6 +102,8 @@ pub struct State {
     /// Set while the pointer is dragging the selection's end: where the end aims, relative to
     /// the pointer.
     pub selecting: Option<eframe::egui::Vec2>,
+    /// A copy or search waiting for the text of pages never rendered.
+    pub pending_text: Option<PendingText>,
     /// The page list's visible height as of the last frame.
     pub view_height: f32,
     /// The viewer pane's size last frame, to notice a resize.
@@ -220,6 +223,7 @@ impl State {
         self.text.clear();
         self.selection = None;
         self.selecting = None;
+        self.pending_text = None;
         self.back_to = None;
         self.jump_to_page = None;
         self.jump_from_link = false;
@@ -328,6 +332,7 @@ impl SkoliaApp {
                 text: HashMap::new(),
                 selection: None,
                 selecting: None,
+                pending_text: None,
                 view_height: 0.0,
                 last_viewport: None,
                 scroll_to: None,

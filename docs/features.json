@@ -167,8 +167,9 @@
    "name": "Floating selection bar",
    "group": "mark",
    "phase": 2,
-   "done_when": "Bar appears above a selection: colours, comment, copy, LaTeX, search.",
-   "status": "planned"
+   "done_when": "Bar appears above a selection: colours, comment, copy, LaTeX, search; colours, comment and LaTeX disabled until F2.3, F2.4 and Phase 5.",
+   "status": "done",
+   "note": "Copy (button, Ctrl+C) reads never-rendered pages too and search fills the find bar; tried in the release build, plus unit tests for text and placement. A word hyphenated across lines copies whole, but search does not find it where it is split."
   },
   {
    "id": "F2.3",

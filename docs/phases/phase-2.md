@@ -11,9 +11,9 @@
 - Status: done
 
 ### F2.2 · Floating selection bar
-- Done when: Bar appears above a selection: colours, comment, copy, LaTeX, search. LaTeX is shown
-  disabled (equation-to-LaTeX arrives in Phase 5); the rest work now.
-- Status: planned
+- Done when: Bar appears above a selection: colours, comment, copy, LaTeX, search. Copy and search
+  work now. Colours, comment and LaTeX are shown disabled until F2.3, F2.4 and Phase 5.
+- Status: done
 
 ### F2.3 · Named highlight palette, saved
 - Done when: User-named colours (definition, result, doubt...), keys 1-9 apply them, and a

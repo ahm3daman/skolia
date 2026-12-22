@@ -20,7 +20,7 @@ use super::layout::{
 use super::overlays::{
     draw_search_highlights, handle_links, page_mode_action, rotate_menu, show_back_button,
 };
-use super::select;
+use super::{select, selection_bar};
 
 /// Paints the viewer pane for the current state.
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
@@ -285,7 +285,10 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         scroll_area = scroll_area.scroll_offset(offset);
     }
 
+    // Read before the scroll area takes it.
+    let wheeling = ctx.input(|i| i.smooth_scroll_delta != Vec2::ZERO);
     let mut visible_keys = HashSet::new();
+    let mut selected_lines = Vec::new();
     let output = scroll_area.show_viewport(ui, |ui, viewport_rect| {
         ui.set_width(layout.content_width);
         ui.set_height(layout.total_height);
@@ -324,15 +327,24 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
                 turns: state.turns(page as u32),
                 scale: layout.scale,
             };
-            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect), |ui| {
-                show_page(ui, ctx, state, doc, page as u32, render_width, geom);
+            let area = egui::UiBuilder::new().max_rect(rect);
+            let shown = ui.allocate_new_ui(area, |ui| {
+                show_page(ui, ctx, state, doc, page as u32, render_width, geom)
             });
+            selected_lines.extend(shown.inner);
         }
     });
 
     state.scroll_offset = output.state.offset;
     state.view_height = output.inner_rect.height();
     show_back_button(ctx, state, &layout, output.inner_rect);
+    // The selection bar is its own layer, which would swallow the wheel if it slid under the
+    // pointer, so it stays away while scrolling.
+    if wheeling {
+        selected_lines.clear();
+        ctx.request_repaint();
+    }
+    selection_bar::show(ctx, state, doc, &selected_lines, output.inner_rect);
     state.retain_tiles(|key| visible_keys.contains(&key));
 
     if !state.pending.is_empty() || state.search.is_searching() {
@@ -348,7 +360,7 @@ fn show_page(
     page: u32,
     render_width: u32,
     geom: PageGeom,
-) {
+) -> Vec<egui::Rect> {
     let rect = geom.rect;
     let key = state.tile_key(page, render_width);
 
@@ -398,5 +410,5 @@ fn show_page(
     draw_search_highlights(ui, &state.search, page, &geom);
     handle_links(ui, state, page, &geom);
     // After the links, so the + handle stays on top of them.
-    select::on_page(ui, state, page, &geom, &background);
+    select::on_page(ui, state, page, &geom, &background)
 }

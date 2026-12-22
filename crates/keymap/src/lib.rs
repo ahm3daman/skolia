@@ -23,6 +23,10 @@ pub enum ActionId {
     PageDark,
     RotateRight,
     RotateLeft,
+    Copy,
+    SearchSelection,
+    Comment,
+    EquationToLatex,
 }
 
 impl ActionId {
@@ -41,7 +45,11 @@ impl ActionId {
             | ActionId::PageDim
             | ActionId::PageDark
             | ActionId::RotateRight
-            | ActionId::RotateLeft => "",
+            | ActionId::RotateLeft
+            | ActionId::SearchSelection
+            | ActionId::Comment
+            | ActionId::EquationToLatex => "",
+            ActionId::Copy => "Ctrl+C",
             ActionId::Find => "Ctrl+F",
             ActionId::FindNext => "F3",
             ActionId::FindPrevious => "Shift+F3",
@@ -74,6 +82,10 @@ impl ActionId {
             ActionId::PageDark => "Dark",
             ActionId::RotateRight => "Rotate page right",
             ActionId::RotateLeft => "Rotate page left",
+            ActionId::Copy => "Copy",
+            ActionId::SearchSelection => "Search",
+            ActionId::Comment => "Comment",
+            ActionId::EquationToLatex => "LaTeX",
         }
     }
 }

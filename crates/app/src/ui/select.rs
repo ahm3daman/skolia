@@ -9,14 +9,15 @@ use super::layout::{screen_rect, turn_rect, turned, PageGeom, PAGE_GAP};
 
 const HANDLE_RADIUS: f32 = 8.0;
 
-/// Handles the pointer on one visible page, then paints that page's part of the selection.
+/// Handles the pointer on one visible page, then paints that page's part of the selection and
+/// returns the screen rects of its lines.
 pub(super) fn on_page(
     ui: &Ui,
     state: &mut State,
     page: u32,
     geom: &PageGeom,
     background: &egui::Response,
-) {
+) -> Vec<egui::Rect> {
     let (down, pointer, press, shift) = ui.input(|i| {
         (
             i.pointer.primary_down(),
@@ -66,7 +67,9 @@ pub(super) fn on_page(
         }
     }
 
-    paint(ui, state, page, geom);
+    let mut lines = Vec::new();
+    paint(ui, state, page, geom, &mut lines);
+    lines
 }
 
 fn char_at(state: &State, page: u32, geom: &PageGeom, pos: Pos2) -> Option<TextPos> {
@@ -83,7 +86,7 @@ fn page_point(geom: &PageGeom, pos: Pos2) -> (f32, f32) {
     (x, y)
 }
 
-fn paint(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
+fn paint(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom, lines: &mut Vec<egui::Rect>) {
     let Some(current) = state.selection else {
         return;
     };
@@ -93,11 +96,10 @@ fn paint(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
     let selected = &chars[current.range_on(page, chars.len())];
     let style = ui.visuals().selection;
     for rect in selection::line_rects(selected) {
-        ui.painter().rect_filled(
-            screen_rect(geom, rect),
-            0.0,
-            style.bg_fill.gamma_multiply(0.4),
-        );
+        let rect = screen_rect(geom, rect);
+        ui.painter()
+            .rect_filled(rect, 0.0, style.bg_fill.gamma_multiply(0.4));
+        lines.push(rect);
     }
 
     if current.end().0 != page {

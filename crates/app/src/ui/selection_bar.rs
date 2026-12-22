@@ -1,0 +1,222 @@
+//! The bar floating over a selection, and the actions that need the selected text.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::Arc;
+
+use eframe::egui::{self, Color32, Context, Pos2, Rect, Vec2};
+use engine::{DocHandle, PagesText};
+use keymap::ActionId;
+
+use crate::app::State;
+use crate::selection::{self, Selection};
+
+const GAP_ABOVE: f32 = 6.0;
+/// Larger, to clear the + handle that hangs below the last line.
+const GAP_BELOW: f32 = 18.0;
+
+/// What the selected text is wanted for.
+#[derive(Debug, Clone, Copy)]
+pub enum TextUse {
+    Copy,
+    Search,
+}
+
+/// Selected text still waiting for pages that were never rendered.
+pub struct PendingText {
+    rx: Receiver<PagesText>,
+    cancel: Arc<AtomicBool>,
+    selection: Selection,
+    wanted: TextUse,
+}
+
+impl Drop for PendingText {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Handles Ctrl+C, finishes a waiting action, and draws the bar by the selected `lines` (screen
+/// rects, in reading order) that show in `area`.
+pub(super) fn show(ctx: &Context, state: &mut State, doc: DocHandle, lines: &[Rect], area: Rect) {
+    poll(ctx, state, doc);
+
+    let Some(current) = state.selection else {
+        return;
+    };
+    // Hidden behind the palette, and a focused text field copies its own text.
+    if state.quick_open.is_some() {
+        return;
+    }
+    let copy_key = ctx.input(|i| i.events.contains(&egui::Event::Copy));
+    if copy_key && !ctx.wants_keyboard_input() {
+        start(ctx, state, doc, current, TextUse::Copy);
+    }
+
+    // Not while the selection is still being dragged.
+    if state.selecting.is_some() {
+        return;
+    }
+    let mut visible = lines.iter().filter(|line| area.intersects(**line));
+    let Some(&first) = visible.next() else {
+        return;
+    };
+    let last = visible.next_back().copied().unwrap_or(first);
+
+    let id = egui::Id::new("selection_bar");
+    // Last frame's size; egui keeps a new area invisible until it has one.
+    let size = ctx
+        .memory(|m| m.area_rect(id))
+        .map_or(Vec2::ZERO, |r| r.size());
+    let wanted = egui::Area::new(id)
+        .fixed_pos(position(first, last, size, area))
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style())
+                .show(ui, |ui| ui.horizontal(buttons).inner)
+                .inner
+        })
+        .inner;
+    if let Some(wanted) = wanted {
+        start(ctx, state, doc, current, wanted);
+    }
+}
+
+/// The bar's buttons; the ones whose feature does not exist yet are disabled.
+fn buttons(ui: &mut egui::Ui) -> Option<TextUse> {
+    for (name, [r, g, b]) in theme::HIGHLIGHTS {
+        let swatch = egui::Button::new("")
+            .fill(Color32::from_rgb(r, g, b))
+            .min_size(Vec2::splat(18.0));
+        ui.add_enabled(false, swatch)
+            .on_disabled_hover_text(format!("{name} highlight: not available yet"));
+    }
+    let later = |ui: &mut egui::Ui, action: ActionId| {
+        ui.add_enabled(false, egui::Button::new(action.label()))
+            .on_disabled_hover_text("Not available yet");
+    };
+    later(ui, ActionId::Comment);
+    let mut wanted = None;
+    let copy = ui
+        .button(ActionId::Copy.label())
+        .on_hover_text(ActionId::Copy.default_shortcut());
+    if copy.clicked() {
+        wanted = Some(TextUse::Copy);
+    }
+    later(ui, ActionId::EquationToLatex);
+    if ui.button(ActionId::SearchSelection.label()).clicked() {
+        wanted = Some(TextUse::Search);
+    }
+    wanted
+}
+
+/// Where the bar's top-left goes: centred above the `first` line, else below the `last`, else
+/// (a selection filling the view) at the top, and inside `area` in every case.
+fn position(first: Rect, last: Rect, size: Vec2, area: Rect) -> Pos2 {
+    let above = first.top() - GAP_ABOVE - size.y;
+    let below = last.bottom() + GAP_BELOW;
+    let (centre, top) = if above >= area.top() {
+        (first.center().x, above)
+    } else if below + size.y <= area.bottom() {
+        (last.center().x, below)
+    } else {
+        (first.center().x, area.top())
+    };
+    Pos2::new(
+        (centre - size.x / 2.0)
+            .min(area.right() - size.x)
+            .max(area.left()),
+        top.min(area.bottom() - size.y).max(area.top()),
+    )
+}
+
+/// Does `wanted` with the selected text, first asking the engine for any page not read yet.
+fn start(ctx: &Context, state: &mut State, doc: DocHandle, selection: Selection, wanted: TextUse) {
+    // A newer request replaces one still waiting.
+    state.pending_text = None;
+    if matches!(wanted, TextUse::Search) {
+        // A search is replacing this one: stop it holding up the engine, and let the next jump
+        // go into the history.
+        state.search.close();
+    }
+    let missing = selection::missing_pages(selection, &state.text);
+    if missing.is_empty() {
+        finish(ctx, state, doc, selection, wanted);
+        return;
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.pending_text = Some(PendingText {
+        rx: state.engine.request_text(doc, missing, cancel.clone()),
+        cancel,
+        selection,
+        wanted,
+    });
+    ctx.request_repaint();
+}
+
+fn poll(ctx: &Context, state: &mut State, doc: DocHandle) {
+    let Some(pending) = &state.pending_text else {
+        return;
+    };
+    match pending.rx.try_recv() {
+        Ok(pages) => {
+            let (selection, wanted) = (pending.selection, pending.wanted);
+            state.pending_text = None;
+            for (page, chars) in pages {
+                state.text.entry(page).or_insert(chars);
+            }
+            finish(ctx, state, doc, selection, wanted);
+        }
+        Err(TryRecvError::Empty) => ctx.request_repaint(),
+        Err(TryRecvError::Disconnected) => state.pending_text = None,
+    }
+}
+
+fn finish(ctx: &Context, state: &mut State, doc: DocHandle, selection: Selection, wanted: TextUse) {
+    let text = selection::selected_text(selection, &state.text);
+    match wanted {
+        TextUse::Copy if !text.is_empty() => ctx.copy_text(text),
+        TextUse::Copy => {}
+        TextUse::Search => {
+            let query = selection::search_query(&text);
+            state.search.open = true;
+            state.search.query = query.clone();
+            state.search.start_search(&state.engine, doc, query);
+            // The find bar is drawn above the pages, so it shows from the next frame.
+            ctx.request_repaint();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rect(left: f32, top: f32, right: f32, bottom: f32) -> Rect {
+        Rect::from_min_max(Pos2::new(left, top), Pos2::new(right, bottom))
+    }
+
+    #[test]
+    fn the_bar_sits_above_the_selection_or_below_and_stays_in_view() {
+        let area = rect(100.0, 50.0, 900.0, 650.0);
+        let size = Vec2::new(200.0, 30.0);
+        let at = |first, last| position(first, last, size, area);
+
+        let line = rect(400.0, 300.0, 500.0, 312.0);
+        assert_eq!(at(line, line), Pos2::new(350.0, 264.0));
+        // No room above the first line: below the last.
+        let top = rect(400.0, 60.0, 500.0, 72.0);
+        let below = rect(200.0, 80.0, 300.0, 92.0);
+        assert_eq!(at(top, below), Pos2::new(150.0, 110.0));
+        // Pushed in from the sides.
+        let left = rect(100.0, 300.0, 120.0, 312.0);
+        assert_eq!(at(left, left).x, 100.0);
+        let right = rect(880.0, 300.0, 900.0, 312.0);
+        assert_eq!(at(right, right).x, 700.0);
+        // A selection filling the view: at the top, off the + handle at its end.
+        let end = rect(400.0, 630.0, 500.0, 642.0);
+        assert_eq!(at(top, end).y, 50.0);
+        // An area narrower than the bar must not panic.
+        let narrow = rect(0.0, 0.0, 50.0, 10.0);
+        assert_eq!(position(line, line, size, narrow), narrow.min);
+    }
+}

@@ -1,5 +1,12 @@
 //! Theme tokens. For now the page modes; layouts, UI colours and fonts arrive in Phase 6.
 
+/// The highlight colours in the design, as `(name, RGB)`; F2.3 lets the user rename them.
+pub const HIGHLIGHTS: [(&str, [u8; 3]); 3] = [
+    ("Definition", [255, 224, 120]),
+    ("Result", [168, 230, 196]),
+    ("Doubt", [255, 178, 188]),
+];
+
 /// How the pages themselves are coloured.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PageMode {

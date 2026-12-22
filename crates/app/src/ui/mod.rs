@@ -4,5 +4,6 @@ pub(crate) mod layout;
 mod overlays;
 pub mod quick_open;
 mod select;
+pub mod selection_bar;
 pub mod sidebar;
 pub mod viewer;

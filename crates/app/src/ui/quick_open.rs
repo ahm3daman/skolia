@@ -124,6 +124,7 @@ pub fn show(ctx: &Context, state: &mut State) {
     if let Some(path) = chosen {
         // Stop a running search, or the new document queues behind it.
         state.search.close();
+        state.pending_text = None;
         state.library.open(path);
         state.quick_open = None;
     } else if escape {

@@ -121,10 +121,19 @@ enum Request {
         cancel: Arc<AtomicBool>,
         reply: Sender<SearchUpdate>,
     },
+    Text {
+        doc: DocHandle,
+        pages: Vec<u32>,
+        cancel: Arc<AtomicBool>,
+        reply: Sender<PagesText>,
+    },
     CloseDocument {
         doc: DocHandle,
     },
 }
+
+/// Pages' characters, as `(page index, characters)`.
+pub type PagesText = Vec<(u32, Vec<TextChar>)>;
 
 /// Handle to the Pdfium owner thread. Cheap to clone.
 #[derive(Clone)]
@@ -212,6 +221,14 @@ impl EngineHandle {
                         } => {
                             search::search_document(&documents, doc, &query, &cancel, &reply);
                         }
+                        Request::Text {
+                            doc,
+                            pages,
+                            cancel,
+                            reply,
+                        } => {
+                            let _ = reply.send(text::read_pages(&documents, doc, &pages, &cancel));
+                        }
                         Request::CloseDocument { doc } => {
                             documents.remove(&doc);
                         }
@@ -281,6 +298,24 @@ impl EngineHandle {
         let _ = self.tx.send(Request::Search {
             doc,
             query,
+            cancel,
+            reply,
+        });
+        result_rx
+    }
+
+    /// Asks for the characters of `pages` without rendering them; they arrive together on the
+    /// returned receiver. Setting `cancel` stops the reading.
+    pub fn request_text(
+        &self,
+        doc: DocHandle,
+        pages: Vec<u32>,
+        cancel: Arc<AtomicBool>,
+    ) -> Receiver<PagesText> {
+        let (reply, result_rx) = mpsc::channel();
+        let _ = self.tx.send(Request::Text {
+            doc,
+            pages,
             cancel,
             reply,
         });

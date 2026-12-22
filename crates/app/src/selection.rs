@@ -1,6 +1,7 @@
 //! What is selected, and the geometry of finding and drawing it. Points and rects are the
 //! engine's: page points from the bottom-left, rects as `(left, bottom, right, top)`.
 
+use std::collections::HashMap;
 use std::ops::Range;
 
 use engine::TextChar;
@@ -36,6 +37,37 @@ impl Selection {
         let to = if page == end.0 { end.1 + 1 } else { len };
         from.min(len)..to.min(len)
     }
+}
+
+/// The selected pages whose characters are not in `text`.
+pub fn missing_pages(selection: Selection, text: &HashMap<u32, Vec<TextChar>>) -> Vec<u32> {
+    (selection.start().0..=selection.end().0)
+        .filter(|page| !text.contains_key(page))
+        .collect()
+}
+
+/// The selected text, as it goes to the clipboard: a new line between pages, and nothing for a
+/// page whose characters are not in `text`.
+pub fn selected_text(selection: Selection, text: &HashMap<u32, Vec<TextChar>>) -> String {
+    let pages: Vec<String> = (selection.start().0..=selection.end().0)
+        .filter_map(|page| {
+            let chars = text.get(&page)?;
+            let selected = &chars[selection.range_on(page, chars.len())];
+            // Pdfium puts U+0002 where it joined a word hyphenated across two lines.
+            let shown = selected
+                .iter()
+                .map(|c| c.ch)
+                .filter(|&ch| matches!(ch, '\n' | '\t') || !(ch.is_control() || ch == '\u{FFFE}'));
+            Some(shown.collect())
+        })
+        .collect();
+    pages.join("\n")
+}
+
+/// `text` as a one-line search query, cut short to suit the find bar.
+pub fn search_query(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    words.join(" ").chars().take(200).collect()
 }
 
 /// What a press at `at` leaves selected. With Shift it moves an end of `current` there, and
@@ -239,6 +271,29 @@ mod tests {
                 (100.0, 86.0, 110.0, 96.0),
             ]
         );
+    }
+
+    #[test]
+    fn selected_text_runs_across_pages_and_says_which_are_missing() {
+        let selection = Selection {
+            anchor: (2, 1),
+            head: (0, 3),
+        };
+        let mut text = HashMap::from([
+            (0, line("an exam\u{2}ple\r\nof", 0.0, 0.0)),
+            (2, line("end", 0.0, 0.0)),
+        ]);
+        assert_eq!(missing_pages(selection, &text), [1]);
+        assert_eq!(selected_text(selection, &text), "example\nof\nen");
+        text.insert(1, line("middle", 0.0, 0.0));
+        assert_eq!(missing_pages(selection, &text), [0u32; 0]);
+        assert_eq!(selected_text(selection, &text), "example\nof\nmiddle\nen");
+    }
+
+    #[test]
+    fn a_search_query_is_one_short_line() {
+        assert_eq!(search_query(" two\r\nlines  here\n"), "two lines here");
+        assert_eq!(search_query(&"é".repeat(500)).chars().count(), 200);
     }
 
     #[test]

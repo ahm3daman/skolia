@@ -1,23 +1,63 @@
-//! A page's characters and where each one is displayed, for selecting text.
+//! A page's characters and where each one is displayed, for selecting and copying text.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use pdfium_render::prelude::*;
 
-use crate::{geometry, TextChar};
+use crate::{geometry, DocHandle, TextChar};
 
 /// Every character of the page, in Pdfium's order (which a selection's indices refer to).
 pub(crate) fn page_chars(page: &PdfPage) -> Vec<TextChar> {
     let Ok(text) = page.text() else {
         return Vec::new();
     };
-    text.chars()
-        .iter()
-        .map(|c| TextChar {
-            ch: c.unicode_char().unwrap_or(char::REPLACEMENT_CHARACTER),
+    let chars = text.chars();
+    let mut units = chars.iter().peekable();
+    let mut out = Vec::new();
+    while let Some(c) = units.next() {
+        let mut code = c.unicode_value();
+        // Pdfium reports a character beyond U+FFFF (math italics) as its two UTF-16 halves.
+        if (0xD800..0xDC00).contains(&code) {
+            let low = units
+                .peek()
+                .map(|next| next.unicode_value())
+                .filter(|low| (0xDC00..0xE000).contains(low));
+            if let Some(low) = low {
+                code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                units.next();
+            }
+        }
+        out.push(TextChar {
+            ch: char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER),
             rect: c
                 .loose_bounds()
                 .ok()
                 .and_then(|bounds| geometry::shown_rect(page, bounds))
                 .filter(|&(left, bottom, right, top)| right > left && top > bottom),
+        });
+    }
+    out
+}
+
+/// The characters of each of `pages`, empty for one that cannot be read. Stops early once
+/// `cancel` is set.
+///
+/// shortcut: holds the engine thread until done, like search; read a page per request if
+/// copying a very long selection visibly delays rendering.
+pub(crate) fn read_pages(
+    documents: &HashMap<DocHandle, PdfDocument>,
+    doc: DocHandle,
+    pages: &[u32],
+    cancel: &AtomicBool,
+) -> Vec<(u32, Vec<TextChar>)> {
+    let document = documents.get(&doc);
+    pages
+        .iter()
+        .take_while(|_| !cancel.load(Ordering::Relaxed))
+        .map(|&index| {
+            let page = document.and_then(|d| d.pages().get(index as PdfPageIndex).ok());
+            (index, page.map_or_else(Vec::new, |page| page_chars(&page)))
         })
         .collect()
 }
@@ -72,6 +112,51 @@ mod tests {
         for (got, want) in [l, bottom, r, top].into_iter().zip(want) {
             assert!((got - want).abs() < 0.3, "{got} vs {want}");
         }
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn a_character_beyond_the_basic_plane_comes_as_one() {
+        // Code 0x41 maps to U+1D434, mathematical italic A.
+        let cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap \
+            1 begincodespacerange <00> <FF> endcodespacerange \
+            2 beginbfchar <41> <D835DC34> <62> <0062> endbfchar \
+            endcmap CMapName currentdict /CMap defineresource pop end end";
+        let pdf = content_pdf("BT /F1 24 Tf 72 700 Td (AbA) Tj ET", 0);
+        let object = format!(
+            "9 0 obj\n<< /Length {} >>\nstream\n{cmap}\nendstream\nendobj\nxref",
+            cmap.len()
+        );
+        // The offsets no longer match the xref table; Pdfium rebuilds it.
+        let pdf = String::from_utf8_lossy(&pdf)
+            .replace(
+                "/BaseFont /Helvetica >>",
+                "/BaseFont /Helvetica /ToUnicode 9 0 R >>",
+            )
+            .replacen("xref", &object, 1);
+        let chars = chars_of(pdf.as_bytes());
+        let text: String = chars.iter().map(|c| c.ch).collect();
+        assert_eq!(text, "\u{1D434}b\u{1D434}");
+        assert!(chars.iter().all(|c| c.rect.is_some()), "can be selected");
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn text_of_pages_is_read_without_rendering_them() {
+        let handle = engine();
+        let file = write_fixture(&text_pdf());
+        let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
+        let read = |cancel: bool| {
+            handle
+                .request_text(doc, vec![0, 7], Arc::new(AtomicBool::new(cancel)))
+                .recv()
+                .expect("engine should reply")
+        };
+        let pages = read(false);
+        let text: String = pages[0].1.iter().map(|c| c.ch).collect();
+        assert_eq!((pages[0].0, text.as_str()), (0, "hello world"));
+        assert_eq!(pages[1], (7, Vec::new()), "no such page");
+        assert!(read(true).is_empty());
     }
 
     #[test]
