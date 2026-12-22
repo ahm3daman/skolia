@@ -11,19 +11,26 @@
 - Status: planned
 
 ### F2.2 · Floating selection bar
-- Done when: Bar appears above a selection: colours, comment, copy, LaTeX, search.
+- Done when: Bar appears above a selection: colours, comment, copy, LaTeX, search. LaTeX is shown
+  disabled (equation-to-LaTeX arrives in Phase 5); the rest work now.
 - Status: planned
 
-### F2.3 · Named highlight palette
-- Done when: User-named colours (definition, result, doubt...), keys 1-9 apply them.
+### F2.3 · Named highlight palette, saved
+- Done when: User-named colours (definition, result, doubt...), keys 1-9 apply them, and a
+  highlight survives save/close/reopen as a standard annotation (temp file, fsync, atomic rename,
+  `.bak`, per `.claude/rules/pdf-engine.md` and ADR-0004). Saving changes the document's content
+  hash; the app moves that file's reading position and rotations to the new key after a
+  successful save.
 - Status: planned
 
 ### F2.4 · Comments and text boxes
-- Done when: Sticky comments and free text boxes placed anywhere; editable and movable.
+- Done when: Sticky comments and free text boxes placed anywhere; editable and movable; saved the
+  same way as F2.3.
 - Status: planned
 
 ### F2.5 · Save as standard PDF annotations
-- Done when: All marks are standard annotations; verified in two other readers by the round-trip test.
+- Done when: Every annotation type (highlight, underline, strike, text note, free text, ink,
+  square) round-trips; verified in two other readers.
 - Status: planned
 
 ### F2.6 · Area highlight
