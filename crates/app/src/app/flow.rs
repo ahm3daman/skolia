@@ -156,6 +156,48 @@ fn comments_and_text_boxes_are_placed_typed_edited_and_dragged() {
     assert_eq!(boxes.len(), 1);
     assert!(boxes[0].text.contains(" and more"), "{}", boxes[0].text);
 
+    // Pull its bottom right corner in: narrower, so the words take more lines.
+    let wide = boxes[0].rects[0];
+    let top_left = spot + vec2(-100.0, 60.0);
+    let scale = -100.0 / (moved.0 - placed.0);
+    let corner = top_left + vec2(wide.2 - wide.0, wide.3 - wide.1) * scale;
+    // Taken a little outside the corner, as a hand does.
+    let grab = corner + vec2(4.0, 4.0);
+    let before = std::fs::read(&path).expect("read");
+    window.drag(grab, grab + vec2(0.0, 30.0));
+    window.rest();
+    assert!(!window.app.state.changing, "straight down sets no width");
+    assert_eq!(std::fs::read(&path).expect("read"), before);
+    window.drag(grab, grab - vec2((wide.2 - wide.0) * scale / 2.0, 0.0));
+    window.until("the new width", |s| !s.changing && rendered(s));
+    let narrow = window.marks(MarkKind::TextBox)[0].rects[0];
+    // The side goes as far as the pointer did, with no jump to it.
+    let half = (wide.2 - wide.0) / 2.0;
+    assert!(
+        ((narrow.2 - narrow.0) - half).abs() < 1.5,
+        "{wide:?} {narrow:?}"
+    );
+    assert!(
+        narrow.2 - narrow.0 < (wide.2 - wide.0) * 0.7,
+        "{wide:?} {narrow:?}"
+    );
+    assert!(
+        narrow.3 - narrow.1 > (wide.3 - wide.1) + 10.0,
+        "{wide:?} {narrow:?}"
+    );
+    assert!((narrow.0 - wide.0).abs() < 0.5 && (narrow.3 - wide.3).abs() < 0.5);
+
+    // New words keep that width.
+    window.click(top_left + vec2(10.0, 8.0));
+    window.type_text(" still");
+    window.key(Key::Enter, Modifiers::CTRL);
+    window.until("the second edit", |s| s.editor.is_none() && rendered(s));
+    let kept = window.marks(MarkKind::TextBox)[0].rects[0];
+    assert!(
+        ((kept.2 - kept.0) - (narrow.2 - narrow.0)).abs() < 0.5,
+        "{narrow:?} {kept:?}"
+    );
+
     // A comment, on two lines; then one given up with Esc.
     let other = pos2(650.0, 250.0);
     window.app.state.tool = Some(MarkKind::Comment);

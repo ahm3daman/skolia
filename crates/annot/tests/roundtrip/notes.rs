@@ -22,7 +22,7 @@ fn reopened(copy: &Copy, page: u32) -> Vec<Mark> {
 
 fn text_box(copy: &Copy, page: u32, at: (f32, f32), text: &str) -> TextBox {
     let size = copy.sizes[page as usize];
-    annot::text_box(&arial(), page, at, size, text).expect("Arial reads")
+    annot::text_box(&arial(), page, at, size, text, None).expect("Arial reads")
 }
 
 #[track_caller]

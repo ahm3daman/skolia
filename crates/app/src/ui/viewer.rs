@@ -22,7 +22,7 @@ use super::overlays::{
     draw_search_highlights, handle_links, page_menu, page_mode_action, show_back_button,
     show_save_error,
 };
-use super::{note_editor, select, selection_bar};
+use super::{note_boxes, note_editor, select, selection_bar};
 
 /// Paints the viewer pane for the current state.
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
@@ -423,7 +423,7 @@ fn show_page(
     page_menu(&background, state, page, &geom);
     draw_search_highlights(ui, &state.search, page, &geom);
     handle_links(ui, state, page, &geom);
-    note_editor::on_page(ui, state, page, &geom);
+    note_boxes::on_page(ui, state, page, &geom);
     if let Some(kind) = state.tool {
         if background.hovered() {
             ctx.set_cursor_icon(egui::CursorIcon::Crosshair);

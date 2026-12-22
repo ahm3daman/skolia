@@ -17,6 +17,8 @@ pub enum Edit {
         at: (f32, f32),
         page_size: (f32, f32),
         text: String,
+        /// The width it was dragged to; `None` leaves it as it was, or to the text.
+        width: Option<f32>,
         replacing: Option<Mark>,
     },
 }
@@ -110,11 +112,26 @@ fn ready(edit: Edit, font: &mut Option<Vec<u8>>) -> Result<Change, String> {
             at,
             page_size,
             text,
+            width,
             replacing,
         } => {
             let font = lettering_font(font)?;
-            let new = annot::text_box(font, page_index, at, page_size, &text)
-                .ok_or("the Arial font could not be used")?;
+            let letter = |text: &str, width| {
+                annot::text_box(font, page_index, at, page_size, text, width)
+                    .ok_or("the Arial font could not be used")
+            };
+            // New words keep a width that was dragged out: one the old words would not have got
+            // by themselves, so nothing about it has to be stored.
+            let old = replacing.as_ref().filter(|_| width.is_none());
+            let width = match old.and_then(|m| m.rects.first().map(|r| (m, r))) {
+                Some((mark, rect)) => {
+                    let auto = letter(&mark.text, None)?.rect;
+                    let has = rect.2 - rect.0;
+                    Some(has).filter(|has| (has - (auto.2 - auto.0)).abs() > 0.5)
+                }
+                None => width,
+            };
+            let new = letter(&text, width)?;
             // A box taller than the page would hang off it, its last lines shown nowhere.
             if new.rect.1 < 0.0 {
                 return Err("the text is too long for one box on this page".into());
@@ -173,12 +190,49 @@ mod tests {
             at: (10.0, 300.0),
             page_size: (300.0, 400.0),
             text,
+            width: None,
             replacing: None,
         };
         let mut font = None;
         assert!(ready(letter("short".into()), &mut font).is_ok());
         let refused = ready(letter("line\n".repeat(60)), &mut font).err();
         assert!(refused.is_some_and(|e| e.contains("too long")));
+    }
+
+    #[test]
+    fn new_words_keep_a_dragged_width_and_an_automatic_one_follows_them() {
+        let mut font = None;
+        let mut width = |old: &str, has: Option<f32>, new: &str| {
+            let letter = |text: &str, width, replacing| Edit::Letter {
+                page_index: 0,
+                at: (10.0, 300.0),
+                page_size: (300.0, 400.0),
+                text: text.to_owned(),
+                width,
+                replacing,
+            };
+            let Ok(Change::AddTextBox(before)) = ready(letter(old, has, None), &mut font) else {
+                panic!("no box");
+            };
+            let mark = Mark {
+                index: 0,
+                kind: MarkKind::TextBox,
+                rects: vec![before.rect],
+                text: old.to_owned(),
+                ours: true,
+            };
+            let Ok(Change::EditTextBox { new, .. }) =
+                ready(letter(new, None, Some(mark)), &mut font)
+            else {
+                panic!("no box");
+            };
+            new.rect.2 - new.rect.0
+        };
+        assert_eq!(
+            width("some words", Some(120.0), "more words than before"),
+            120.0
+        );
+        assert!(width("Hi", None, "a good deal longer than that") > 100.0);
     }
 
     #[test]
@@ -227,6 +281,7 @@ mod tests {
                 at: (300.0, 200.0),
                 page_size: info.page_sizes[0],
                 text: "in the margin".into(),
+                width: None,
                 replacing: None,
             },
             origin: Origin::Editor,

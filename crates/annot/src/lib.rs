@@ -6,7 +6,7 @@ use engine::{Highlight, Note, Rect};
 
 mod text_box;
 
-pub use text_box::text_box;
+pub use text_box::{box_width, text_box};
 
 /// The side of a sticky comment's icon, in points.
 pub const NOTE_SIZE: f32 = 20.0;

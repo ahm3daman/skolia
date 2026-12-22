@@ -1,20 +1,15 @@
-//! Sticky comments and text boxes on screen: the editor popup, and pointing at, reading and
-//! dragging the ones a page has.
+//! The editor popup of a sticky comment or text box; `note_boxes` has what happens on the page.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use eframe::egui::{self, Context, Id, Key, Modifiers, PointerButton, Pos2, Ui};
-use engine::{Change, Mark, MarkKind, Rect};
+use eframe::egui::{self, Context, Id, Key, Modifiers, Pos2, Ui};
+use engine::{Change, Mark, MarkKind};
 use keymap::ActionId;
 
 use crate::annotations;
 use crate::app::State;
 use crate::library::Edit;
 use crate::selection::Selection;
-
-use super::layout::{screen_rect, PageGeom};
-use super::overlays::page_menu;
-use super::select::page_point;
 
 /// Where the editor's text is to go.
 enum Target {
@@ -102,6 +97,7 @@ impl Editor {
             at,
             page_size,
             text: text.to_owned(),
+            width: None,
             replacing,
         };
         Some(match (&self.target, self.kind) {
@@ -120,14 +116,6 @@ impl Editor {
             }),
         })
     }
-}
-
-/// A comment or text box being dragged.
-pub struct Drag {
-    page: u32,
-    mark: Mark,
-    /// The page point it was taken hold of at.
-    from: (f32, f32),
 }
 
 /// Whether something typed would be lost by going elsewhere; says so if it would.
@@ -313,70 +301,6 @@ fn field(ui: &mut Ui, window: Id, text: &mut dyn egui::TextBuffer) -> egui::Resp
     ui.add(field)
 }
 
-/// `rect` carried as far as the pointer has gone from `from` to `to`, kept on the page.
-fn moved(rect: Rect, from: (f32, f32), to: (f32, f32), page: (f32, f32)) -> Rect {
-    let top_left = (rect.0 + to.0 - from.0, rect.3 + to.1 - from.1);
-    annot::placed(top_left, (rect.2 - rect.0, rect.3 - rect.1), page)
-}
-
-/// Makes the page's comments and text boxes respond: hover to read, click to edit, drag to move.
-pub(super) fn on_page(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
-    let Some(marks) = state.marks.get(&page) else {
-        return;
-    };
-    // Cloned so the menu can change `state`; a page has few of these.
-    let notes: Vec<Mark> = marks
-        .iter()
-        .filter(|mark| mark.kind != MarkKind::Highlight)
-        .cloned()
-        .collect();
-    for mark in notes {
-        let Some(&rect) = mark.rects.first() else {
-            continue;
-        };
-        let id = ui.id().with(("note", page, mark.index));
-        let mut response = ui
-            .interact(screen_rect(geom, rect), id, egui::Sense::click_and_drag())
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        let quiet = state.drag.is_none() && state.editor.is_none();
-        if mark.kind == MarkKind::Comment && !mark.text.is_empty() && quiet {
-            response = response.on_hover_text(&mark.text);
-        }
-        page_menu(&response, state, page, geom);
-
-        let (press, pointer) = ui.input(|i| (i.pointer.press_origin(), i.pointer.latest_pos()));
-        if response.clicked() {
-            if let Some(screen) = response.interact_pointer_pos() {
-                open_existing(state, page, geom.size, mark.clone(), screen);
-            }
-        }
-        if response.drag_started_by(PointerButton::Primary) && !annotations::busy(state) {
-            state.drag = press.map(|press| Drag {
-                page,
-                mark: mark.clone(),
-                from: page_point(geom, press),
-            });
-        }
-        let held = state.drag.as_ref();
-        let Some(drag) = held.filter(|d| d.page == page && d.mark == mark) else {
-            continue;
-        };
-        let Some(pointer) = pointer else { continue };
-        let to = moved(rect, drag.from, page_point(geom, pointer), geom.size);
-        if response.drag_stopped() {
-            state.drag = None;
-            // A shaky click is not a move.
-            if (to.0 - rect.0).abs() + (to.1 - rect.1).abs() > 1.0 {
-                annotations::move_to(state, page, mark, to);
-            }
-        } else {
-            let outline = ui.visuals().selection.stroke.color;
-            ui.painter()
-                .rect_stroke(screen_rect(geom, to), 0.0, (1.0, outline));
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -432,19 +356,5 @@ mod tests {
         let mut theirs = editor(MarkKind::TextBox, target(false));
         theirs.text = "new".into();
         assert!(theirs.read_only() && theirs.edit().is_none());
-    }
-
-    #[test]
-    fn a_dragged_box_keeps_its_size_and_stays_on_the_page() {
-        let rect = (10.0, 20.0, 30.0, 40.0);
-        let page = (200.0, 260.0);
-        assert_eq!(
-            moved(rect, (15.0, 25.0), (25.0, 55.0), page),
-            (20.0, 50.0, 40.0, 70.0)
-        );
-        assert_eq!(
-            moved(rect, (15.0, 25.0), (999.0, -999.0), page),
-            (180.0, 0.0, 200.0, 20.0)
-        );
     }
 }

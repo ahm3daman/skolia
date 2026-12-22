@@ -6,6 +6,7 @@
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: Text boxes: outline on hover, drag a corner to set the width (kept when re-typed). Feel not yet checked by hand.
 - 2026-12-22: F2.4 sticky comments and text boxes: place, edit, drag, remove; text boxes are Arial outlines (ADR-0006). Drag feel and Acrobat not yet checked.
 - 2026-12-22: Right-click a highlight to remove it (any reader's), saved the same safe way; no undo, no Delete key.
 - 2026-12-22: F2.3 highlights: keys 1-9 and named swatches, saved into the PDF at once (ADR-0005); position follows the new key. No removing a highlight yet.

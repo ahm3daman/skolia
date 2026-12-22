@@ -15,15 +15,24 @@ const LEADING: f32 = 14.4;
 const PAD: f32 = 2.0;
 /// A box grows with its text up to this width, then the text wraps.
 const MAX_WIDTH: f32 = 200.0;
+/// As narrow as a box can be made.
+const MIN_WIDTH: f32 = 30.0;
+
+/// `width` brought within what a text box can be made on a page `page_width` wide.
+pub fn box_width(width: f32, page_width: f32) -> f32 {
+    width.max(MIN_WIDTH).min(page_width)
+}
 
 /// A text box holding `text`, its top left at `at` or as near as the `page` allows, lettered in
-/// the TrueType or OpenType font `font`. `None` if the font cannot be read.
+/// the TrueType or OpenType font `font`. It is `width` wide (see [`box_width`]), or with `None`
+/// as wide as the text asks; its height always fits the text. `None` if the font cannot be read.
 pub fn text_box(
     font: &[u8],
     page_index: u32,
     at: (f32, f32),
     page: (f32, f32),
     text: &str,
+    width: Option<f32>,
 ) -> Option<TextBox> {
     let face = Face::parse(font, 0).ok()?;
     let scale = SIZE / f32::from(face.units_per_em());
@@ -36,7 +45,9 @@ pub fn text_box(
         .chars()
         .filter(|&c| c == '\n' || !c.is_control())
         .collect();
-    let lines = wrap(&printable, MAX_WIDTH.min(page.0) - 2.0 * PAD, advance);
+    let width = width.map(|width| box_width(width, page.0));
+    let widest = width.unwrap_or(MAX_WIDTH.min(page.0));
+    let lines = wrap(&printable, widest - 2.0 * PAD, advance);
 
     let longest = lines
         .iter()
@@ -45,7 +56,7 @@ pub fn text_box(
     let ascent = f32::from(face.ascender()) * scale;
     let descent = -f32::from(face.descender()) * scale;
     let height = 2.0 * PAD + ascent + descent + (lines.len() - 1) as f32 * LEADING;
-    let width = longest + 2.0 * PAD;
+    let width = width.unwrap_or(longest + 2.0 * PAD);
 
     let mut paths = String::new();
     for (number, line) in lines.iter().enumerate() {
@@ -202,7 +213,29 @@ mod tests {
     }
 
     fn lettered(text: &str) -> TextBox {
-        text_box(&arial(), 0, (100.0, 700.0), (600.0, 800.0), text).expect("a box")
+        sized(text, None)
+    }
+
+    fn sized(text: &str, width: Option<f32>) -> TextBox {
+        text_box(&arial(), 0, (100.0, 700.0), (600.0, 800.0), text, width).expect("a box")
+    }
+
+    #[test]
+    fn a_box_given_a_width_is_that_wide_and_wraps_to_it() {
+        let text = "several words in the margin";
+        let (auto, narrow, wide) = (
+            sized(text, None),
+            sized(text, Some(60.0)),
+            sized(text, Some(400.0)),
+        );
+        let width = |b: &TextBox| b.rect.2 - b.rect.0;
+        let height = |b: &TextBox| b.rect.3 - b.rect.1;
+        assert_eq!((width(&narrow), width(&wide)), (60.0, 400.0));
+        assert!(height(&narrow) > height(&auto));
+        assert_eq!(height(&wide), height(&auto));
+        assert_eq!((narrow.rect.0, narrow.rect.3), (100.0, 700.0));
+        assert_eq!(width(&sized(text, Some(1.0))), MIN_WIDTH);
+        assert_eq!(width(&sized(text, Some(9999.0))), 600.0);
     }
 
     #[test]
@@ -213,7 +246,8 @@ mod tests {
         assert!(long.2 - long.0 <= MAX_WIDTH && long.2 - long.0 > short.2 - short.0);
         assert!(long.3 - long.1 > 5.0 * (short.3 - short.1));
 
-        let corner = text_box(&arial(), 0, (599.0, 1.0), (600.0, 800.0), "edge").expect("a box");
+        let corner =
+            text_box(&arial(), 0, (599.0, 1.0), (600.0, 800.0), "edge", None).expect("a box");
         assert!(corner.rect.2 <= 600.0 && corner.rect.1 >= 0.0);
     }
 
@@ -240,7 +274,7 @@ mod tests {
     #[test]
     fn an_unreadable_font_makes_no_box() {
         assert_eq!(
-            text_box(b"not a font", 0, (0.0, 0.0), (10.0, 10.0), "x"),
+            text_box(b"not a font", 0, (0.0, 0.0), (10.0, 10.0), "x", None),
             None
         );
     }

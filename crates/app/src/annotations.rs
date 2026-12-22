@@ -37,32 +37,31 @@ pub fn highlight(state: &mut State, doc: DocHandle, selection: Selection, slot: 
 
 /// Asks for one of the shown document's annotations to be taken out of its file.
 pub fn remove(state: &mut State, page_index: u32, mark: Mark) {
-    change_page(state, Change::Remove { page_index, mark });
+    change_page(state, Edit::Ready(Change::Remove { page_index, mark }));
 }
 
 /// Asks for a comment or text box to be put at `to`.
 pub fn move_to(state: &mut State, page_index: u32, mark: Mark, to: Rect) {
-    change_page(
-        state,
-        Change::Move {
-            page_index,
-            mark,
-            to,
-        },
-    );
+    let change = Change::Move {
+        page_index,
+        mark,
+        to,
+    };
+    change_page(state, Edit::Ready(change));
 }
 
-/// Whether an annotation must not be removed or moved just now: one such change at a time, as a
-/// removal moves the places of those after it, and none under an open editor.
+/// Whether an annotation must not be removed, moved or resized just now: one such change at a
+/// time, as a removal moves the places of those after it, and none under an open editor.
 pub fn busy(state: &State) -> bool {
     state.changing || state.editor.is_some()
 }
 
-fn change_page(state: &mut State, change: Change) {
+/// Asks for one change to what is on a page, unless one is in hand.
+pub fn change_page(state: &mut State, edit: Edit) {
     let Some(doc) = shown_doc(state).filter(|_| !busy(state)) else {
         return;
     };
-    state.changing = send(state, doc, Edit::Ready(change), Origin::Page);
+    state.changing = send(state, doc, edit, Origin::Page);
 }
 
 /// Asks for what the editor holds to be saved; false if it could not be asked for.
