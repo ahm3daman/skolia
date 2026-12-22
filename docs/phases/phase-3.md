@@ -28,6 +28,8 @@
 
 **Barrel-button test (owner, before F3.2).** ADR-0002: the Huion driver keeps the pen buttons. In the Huion software set one to right-click or clear it, then `cd spikes/s1-pen-pressure; cargo run`, draw, and draw while holding it. `barrel=true` means F3.2 reads the button; if not, map it to a key that erases while held (check that the driver holds the key). The same run's `samples.csv` becomes the replay data in `crates/ink/tests/data/`.
 
+Result (2026-12-22): `barrel=true` never appeared, so F3.2 does not read the barrel flag. The recording is `crates/ink/tests/data/pen-hs64.csv` (40 pen strokes; `source=egui` rows have every sample, `wm_pointer` rows only the latest per message). The spike logs no right-click and no keys, so before F3.2 is built, check what the driver sends while the button is held: a right button or a key that stays down.
+
 **Before the features**
 1. Split `app/src/app.rs`, `app/src/ui/viewer.rs`, `engine/src/lib.rs` (over 400 lines); new ink code stays out of `engine/src/annots.rs`.
 2. Corpus: add a page with ink from another program, never to be changed.
