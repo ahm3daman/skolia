@@ -262,6 +262,40 @@ fn ink_with_no_points_is_refused() {
     assert_eq!(std::fs::read(&copy.path).expect("read"), original);
 }
 
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn another_programs_ink_is_left_as_it_was() {
+    let copy = copy_of("foreign_ink.pdf");
+    let size = copy.sizes[0];
+    let theirs = (70.0, 610.0, 330.0, 670.0);
+    let before = pixels(&render(&copy, 0), size, theirs);
+    assert!(before.iter().any(|p| p[0] < 100 && p[2] > 150), "no ink");
+
+    // Both kinds of save that draw the page: a highlight, and ink of our own.
+    let words = first_run(&render(&copy, 0).chars, 4);
+    let highlight = annot::highlight(0, &[words], YELLOW).expect("one line");
+    change(&copy, Change::Add(vec![highlight]));
+    let ink = Ink {
+        page_index: 0,
+        strokes: vec![vec![(100.0, 300.0), (200.0, 320.0)]],
+        color: RED,
+        width: 3.0,
+    };
+    change(&copy, Change::AddInk(ink));
+
+    // Drawn again it would have one width, not its own widening one.
+    assert!(pixels(&shown(&copy, 0), size, theirs) == before);
+    let text = saved_text(&copy);
+    // The start of their `/InkList`, their name for it, and whose it is.
+    for entry in [
+        "80 660 92 660 104 620",
+        "(other-ink-1)",
+        "(Another program)",
+    ] {
+        assert!(text.contains(entry), "missing {entry}");
+    }
+}
+
 /// Every type on every page. To check them in other readers, set `SKOLIA_SAMPLES` to a folder in
 /// the temp dir and the files are kept there.
 #[test]

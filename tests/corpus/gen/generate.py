@@ -9,6 +9,15 @@ from pathlib import Path
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 from pypdf import PdfReader, PdfWriter
+from pypdf.generic import (
+    ArrayObject,
+    DecodedStreamObject,
+    DictionaryObject,
+    FloatObject,
+    NameObject,
+    NumberObject,
+    TextStringObject,
+)
 from PIL import Image
 
 OUT = Path(__file__).resolve().parent.parent
@@ -130,7 +139,73 @@ def broken_xref() -> None:
     src.unlink()
 
 
+def ink_from_another_program() -> None:
+    """An Ink annotation Skolia did not make, with a drawing only its maker could redo: a
+    different width on every segment, see-through, as pressure-sensitive note apps write it."""
+    path = OUT / "foreign_ink.pdf"
+    src = OUT / "gen" / "_ink_src.pdf"
+    c = canvas.Canvas(str(src), pagesize=letter, invariant=1)
+    c.setFont("Helvetica", 14)
+    c.drawString(72, 700, "Another program's ink lies below this line.")
+    c.showPage()
+    c.save()
+
+    stroke = [(80 + 12 * i, 640 + (20 if i % 4 < 2 else -20)) for i in range(21)]
+    drawing = ["/GS0 gs 0 0.35 0.85 RG 1 J 1 j"]
+    for i, ((x0, y0), (x1, y1)) in enumerate(zip(stroke, stroke[1:])):
+        drawing.append(f"{1 + 0.4 * i:.1f} w {x0} {y0} m {x1} {y1} l S")
+    box = ArrayObject(FloatObject(v) for v in (70, 610, 330, 670))
+
+    writer = PdfWriter()
+    writer.add_page(PdfReader(str(src)).pages[0])
+    form = DecodedStreamObject()
+    form.set_data("\n".join(drawing).encode())
+    form.update(
+        {
+            NameObject("/Type"): NameObject("/XObject"),
+            NameObject("/Subtype"): NameObject("/Form"),
+            NameObject("/BBox"): box,
+            NameObject("/Resources"): DictionaryObject(
+                {
+                    NameObject("/ExtGState"): DictionaryObject(
+                        {
+                            NameObject("/GS0"): DictionaryObject(
+                                {NameObject("/CA"): FloatObject(0.8)}
+                            )
+                        }
+                    )
+                }
+            ),
+        }
+    )
+    ink = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Annot"),
+            NameObject("/Subtype"): NameObject("/Ink"),
+            NameObject("/Rect"): box,
+            NameObject("/InkList"): ArrayObject(
+                [ArrayObject(FloatObject(v) for point in stroke for v in point)]
+            ),
+            NameObject("/C"): ArrayObject(FloatObject(v) for v in (0, 0.35, 0.85)),
+            NameObject("/CA"): FloatObject(0.8),
+            NameObject("/BS"): DictionaryObject({NameObject("/W"): FloatObject(4)}),
+            NameObject("/F"): NumberObject(4),
+            NameObject("/T"): TextStringObject("Another program"),
+            NameObject("/NM"): TextStringObject("other-ink-1"),
+            NameObject("/M"): TextStringObject("D:20261201120000Z"),
+            NameObject("/AP"): DictionaryObject(
+                {NameObject("/N"): writer._add_object(form)}
+            ),
+        }
+    )
+    writer.pages[0][NameObject("/Annots")] = ArrayObject([writer._add_object(ink)])
+    with open(path, "wb") as f:
+        writer.write(f)
+    src.unlink()
+
+
 if __name__ == "__main__":
+    ink_from_another_program()
     plain_text_paper()
     two_column_paper()
     scan_no_text_layer()

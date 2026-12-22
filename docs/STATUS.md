@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 3 — Pen
-- Next task: finish "Before the features" in `docs/phases/phase-3.md` (files split; next the other-program ink page and the ADR-0009 proof), then F3.1
-- Blocked on: owner's barrel-button test and pen recording (needed for F3.1 replay test and F3.2)
+- Next task: F3.1 brushes (`docs/phases/phase-3.md`; "Before the features" is done)
+- Blocked on: owner's barrel-button test and pen recording (needed for F3.1 replay test and F3.2); owner to accept ADR-0009 (before F3.3 draws ink that way)
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: Pressure ink and a marker that keeps text black proven in Acrobat and Poppler (ADR-0009, proposed); corpus has another program's ink.
 - 2026-12-22: Phase 3 kicked off: plan approved, code graph and git hooks set up, oversized files split before features.
 - 2026-12-22: Fixed the four review bugs: vanishing "not saved", uneditable sticky notes, tiny-window crash; no new text box on a turned page.
 - 2026-12-22: Phase 2 review: gate passed on a real 529-page book in Acrobat and Poppler; four bugs found, none blocking. Owner confirmed text boxes, selecting and colours by hand.
@@ -32,6 +33,7 @@
 - 2026-12-19: F1.2 rendering and cache, F1.1 workspace; phase 0 done (ADR-0002 pen, ADR-0003 Pdfium annotations).
 
 ## Open before Phase 3
+- A save that draws a page (e.g. a new highlight) gives another program's ink that has no appearance one of Pdfium's (`docs/spikes/s3-ink-appearance.md`).
 - No new text box on a page turned in the view; upright ones need the file to remember each box's direction.
 - Minor findings and rule gaps from the phase 2 review: `docs/reviews/phase-2.md`.
 - Search does not match a word hyphenated across two lines (Pdfium's find).

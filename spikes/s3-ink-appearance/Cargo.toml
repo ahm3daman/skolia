@@ -1,0 +1,11 @@
+[package]
+name = "s3-ink-appearance"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+pdfium-render = "=0.9.7"
+
+# Its own workspace: the root one holds `crates/*` only.
+[workspace]
