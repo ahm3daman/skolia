@@ -4,6 +4,7 @@ mod app;
 mod cache;
 mod history;
 mod library;
+mod search_state;
 mod touchpad;
 mod ui;
 

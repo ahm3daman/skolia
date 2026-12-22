@@ -7,7 +7,7 @@ use eframe::egui::{self, Context, Ui};
 use engine::OutlineNode;
 
 use crate::app::State;
-use crate::ui::viewer::turned;
+use crate::ui::layout::turned;
 
 const THUMB_WIDTH: f32 = 150.0;
 const THUMB_GAP: f32 = 8.0;
