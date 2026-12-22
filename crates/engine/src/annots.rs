@@ -1,12 +1,18 @@
-//! The changes a save can make to a page's annotations: highlights, sticky comments and text
-//! boxes. `save` writes the result to disk.
+//! The changes a save can make to a page's annotations: highlights, underlines, strike-outs,
+//! sticky comments, text boxes, squares and ink. `save` writes the result to disk.
 
 use std::collections::BTreeSet;
 
 use chrono::Utc;
 use pdfium_render::prelude::*;
 
+use crate::ffi::Finish;
 use crate::{geometry, marks, EngineError, Mark, MarkKind};
+
+mod shapes;
+
+use shapes::{add_ink, add_square, dress, span};
+pub use shapes::{Ink, Square};
 
 /// The corners of one highlighted run, as displayed (points from the page's bottom-left): top
 /// left, top right, bottom left, bottom right.
@@ -15,14 +21,27 @@ pub type Quad = [(f32, f32); 4];
 /// `(left, bottom, right, top)` on the page as displayed, in points from its bottom-left.
 pub type Rect = (f32, f32, f32, f32);
 
-/// One highlight annotation to write.
+/// How a run of text is marked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Markup {
+    Highlight,
+    Underline,
+    StrikeOut,
+}
+
+/// One highlight, underline or strike-out annotation to write.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Highlight {
     pub page_index: u32,
+    pub style: Markup,
     pub quads: Vec<Quad>,
     pub color: [u8; 3],
     /// The comment on the highlighted words; empty for none.
     pub note: String,
+    /// Content-stream operators that draw an underline or strike-out (ADR-0007), in the space of
+    /// the box around its quads: points from its bottom-left, upright as displayed. Empty for a
+    /// highlight, which Pdfium draws (ADR-0005).
+    pub appearance: String,
 }
 
 /// One sticky comment to write.
@@ -52,6 +71,8 @@ pub enum Change {
     Add(Vec<Highlight>),
     AddNote(Note),
     AddTextBox(TextBox),
+    AddSquare(Square),
+    AddInk(Ink),
     /// New words for a comment, whether a sticky note's or a highlight's; empty takes a
     /// highlight's comment off it.
     EditNote {
@@ -83,6 +104,8 @@ impl Change {
             Change::Add(highlights) => highlights.iter().map(|h| h.page_index).collect(),
             Change::AddNote(Note { page_index, .. })
             | Change::AddTextBox(TextBox { page_index, .. })
+            | Change::AddSquare(Square { page_index, .. })
+            | Change::AddInk(Ink { page_index, .. })
             | Change::EditNote { page_index, .. }
             | Change::EditTextBox {
                 new: TextBox { page_index, .. },
@@ -94,12 +117,12 @@ impl Change {
     }
 }
 
-/// An appearance still to be attached to an annotation, which takes a second pass over the saved
-/// bytes (see [`crate::ffi`]).
-pub(crate) struct Lettering {
+/// What is left to do to an annotation, which takes a second pass over the saved bytes (see
+/// [`crate::ffi`]).
+pub(crate) struct Unfinished {
     pub page_index: u32,
     pub annot_index: usize,
-    pub stream: String,
+    pub finish: Finish,
 }
 
 /// The sticky comment's colour.
@@ -116,19 +139,24 @@ pub(crate) fn apply(
     page: &mut PdfPage,
     page_index: u32,
     change: &Change,
-) -> Result<Option<Lettering>, EngineError> {
+) -> Result<Vec<Unfinished>, EngineError> {
     match change {
         Change::Add(highlights) => {
+            let mut unfinished = Vec::new();
             for highlight in highlights.iter().filter(|h| h.page_index == page_index) {
-                add_highlight(page, highlight)?;
+                unfinished.extend(add_markup(page, highlight)?);
             }
             draw(page)?;
+            return Ok(unfinished);
         }
+        // Not drawn yet: the line width comes first.
+        Change::AddSquare(square) => return Ok(vec![add_square(page, square)?]),
+        Change::AddInk(ink) => return Ok(vec![add_ink(page, ink)?]),
         Change::AddNote(note) => {
             add_note(page, note)?;
             draw(page)?;
         }
-        Change::AddTextBox(new) => return add_text_box(page, new).map(Some),
+        Change::AddTextBox(new) => return Ok(vec![add_text_box(page, new)?]),
         Change::EditNote { mark, text, .. } => {
             // shortcut: Acrobat's formatted copy (`/RC`) stays and may still show the old words;
             // clearing it needs our own FFI, when one is written for removal too.
@@ -145,7 +173,7 @@ pub(crate) fn apply(
                 .set_modification_date(Utc::now())
                 .map_err(save_error)?;
         }
-        Change::EditTextBox { mark, new } => return edit_text_box(page, mark, new).map(Some),
+        Change::EditTextBox { mark, new } => return Ok(vec![edit_text_box(page, mark, new)?]),
         Change::Move { mark, to, .. } => {
             let (bounds, _) = place(page, *to)?;
             let mut annotation = listed(page, mark, mark.kind)?;
@@ -156,7 +184,7 @@ pub(crate) fn apply(
         }
         Change::Remove { mark, .. } => remove(page, mark)?,
     }
-    Ok(None)
+    Ok(Vec::new())
 }
 
 /// Pdfium writes an annotation's appearance when its page is drawn (ADR-0005).
@@ -219,7 +247,7 @@ fn add_note(page: &mut PdfPage, note: &Note) -> Result<(), EngineError> {
     annotation.set_is_printed(true).map_err(save_error)
 }
 
-fn add_text_box(page: &mut PdfPage, new: &TextBox) -> Result<Lettering, EngineError> {
+fn add_text_box(page: &mut PdfPage, new: &TextBox) -> Result<Unfinished, EngineError> {
     let (bounds, matrix) = place(page, new.rect)?;
     {
         let mut annotation = page
@@ -233,7 +261,11 @@ fn add_text_box(page: &mut PdfPage, new: &TextBox) -> Result<Lettering, EngineEr
     Ok(lettering(new, page.annotations().len() - 1, matrix))
 }
 
-fn edit_text_box(page: &mut PdfPage, mark: &Mark, new: &TextBox) -> Result<Lettering, EngineError> {
+fn edit_text_box(
+    page: &mut PdfPage,
+    mark: &Mark,
+    new: &TextBox,
+) -> Result<Unfinished, EngineError> {
     // Only Skolia's own: drawing another reader's again would change its font and colour.
     if !mark.ours {
         return Err(EngineError::Save(
@@ -252,12 +284,17 @@ fn edit_text_box(page: &mut PdfPage, mark: &Mark, new: &TextBox) -> Result<Lette
     Ok(lettering(new, mark.index as usize, matrix))
 }
 
-fn lettering(new: &TextBox, annot_index: usize, [a, b, c, d, e, f]: [f32; 6]) -> Lettering {
-    Lettering {
+fn lettering(new: &TextBox, annot_index: usize, matrix: [f32; 6]) -> Unfinished {
+    Unfinished {
         page_index: new.page_index,
         annot_index,
-        stream: format!("q {a} {b} {c} {d} {e} {f} cm\n{}Q\n", new.appearance),
+        finish: Finish::Lettering(upright(&new.appearance, matrix)),
     }
+}
+
+/// `drawing`, made for a box as displayed, as a stream in the page's content space.
+fn upright(drawing: &str, [a, b, c, d, e, f]: [f32; 6]) -> String {
+    format!("q {a} {b} {c} {d} {e} {f} cm\n{drawing}Q\n")
 }
 
 /// The annotation `mark` points at, if it is still there as listed and is a `kind`.
@@ -290,7 +327,10 @@ fn remove(page: &mut PdfPage, mark: &Mark) -> Result<(), EngineError> {
         .map_err(save_error)
 }
 
-fn add_highlight(page: &mut PdfPage, highlight: &Highlight) -> Result<(), EngineError> {
+fn add_markup(
+    page: &mut PdfPage,
+    highlight: &Highlight,
+) -> Result<Option<Unfinished>, EngineError> {
     let quads: Vec<Quad> = highlight
         .quads
         .iter()
@@ -303,41 +343,47 @@ fn add_highlight(page: &mut PdfPage, highlight: &Highlight) -> Result<(), Engine
             Ok(corners)
         })
         .collect::<Result<_, EngineError>>()?;
-    let corners = || quads.iter().flatten().copied();
-    let Some(first) = corners().next() else {
-        return Ok(());
+    let Some((low, high)) = span(quads.iter().flatten().copied()) else {
+        return Ok(None);
     };
-    let (mut low, mut high) = (first, first);
-    for (x, y) in corners() {
-        low = (low.0.min(x), low.1.min(y));
-        high = (high.0.max(x), high.1.max(y));
-    }
+    let bounds = PdfRect::new_from_values(low.1, low.0, high.1, high.0);
 
-    let [r, g, b] = highlight.color;
-    let mut annotation = page
-        .annotations_mut()
-        .create_highlight_annotation()
-        .map_err(save_error)?;
-    // Before anything draws the page: the colour is fixed once there is an appearance.
-    annotation
-        .set_stroke_color(PdfColor::new(r, g, b, 255))
-        .map_err(save_error)?;
-    annotation
-        .set_bounds(PdfRect::new_from_values(low.1, low.0, high.1, high.0))
-        .map_err(save_error)?;
-    for [a, b, c, d] in quads {
-        annotation
-            .attachment_points_mut()
-            .create_attachment_point_at_end(PdfQuadPoints::new_from_values(
-                a.0, a.1, b.0, b.1, c.0, c.1, d.0, d.1,
-            ))
-            .map_err(save_error)?;
+    // The three differ only in their type, and `pdfium-render` has no trait for their quads.
+    macro_rules! create {
+        ($kind:ident) => {{
+            let mut annotation = page.annotations_mut().$kind().map_err(save_error)?;
+            dress(&mut annotation, bounds, highlight.color)?;
+            for [a, b, c, d] in quads {
+                annotation
+                    .attachment_points_mut()
+                    .create_attachment_point_at_end(PdfQuadPoints::new_from_values(
+                        a.0, a.1, b.0, b.1, c.0, c.1, d.0, d.1,
+                    ))
+                    .map_err(save_error)?;
+            }
+            if !highlight.note.is_empty() {
+                annotation
+                    .set_contents(&line_breaks(&highlight.note))
+                    .map_err(save_error)?;
+            }
+        }};
     }
-    if !highlight.note.is_empty() {
-        annotation
-            .set_contents(&line_breaks(&highlight.note))
-            .map_err(save_error)?;
+    match highlight.style {
+        Markup::Highlight => create!(create_highlight_annotation),
+        Markup::Underline => create!(create_underline_annotation),
+        Markup::StrikeOut => create!(create_strikeout_annotation),
     }
-    annotation.set_creator(CREATOR).map_err(save_error)?;
-    annotation.set_is_printed(true).map_err(save_error)
+    if highlight.appearance.is_empty() {
+        return Ok(None);
+    }
+    let shown = span(highlight.quads.iter().flatten().copied());
+    let Some(((left, bottom), (right, top))) = shown else {
+        return Ok(None);
+    };
+    let (_, matrix) = place(page, (left, bottom, right, top))?;
+    Ok(Some(Unfinished {
+        page_index: highlight.page_index,
+        annot_index: page.annotations().len() - 1,
+        finish: Finish::Lines(upright(&highlight.appearance, matrix)),
+    }))
 }

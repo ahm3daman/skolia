@@ -3,4 +3,4 @@
 
 mod appearance;
 
-pub(crate) use appearance::set_appearance;
+pub(crate) use appearance::{finish, Finish};

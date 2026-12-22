@@ -32,7 +32,7 @@
 ### F2.5 · Save as standard PDF annotations
 - Done when: Every annotation type (highlight, underline, strike, text note, free text, ink,
   square) round-trips; verified in two other readers.
-- Status: planned
+- Status: done
 
 ### F2.6 · Area highlight
 - Done when: Drag a rectangle to highlight regions (figures, scans) with no text layer.

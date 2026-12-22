@@ -187,7 +187,7 @@
    "phase": 2,
    "done_when": "Comments attached to selected text; free text boxes placed anywhere, editable and movable.",
    "status": "done",
-   "note": "Comment on a selection (or a highlight's right-click) writes a tinted Highlight carrying the words, read on hover and edited in a box beside the text; Text box writes FreeText; both use the F2.3 save: annot/tests/roundtrip/notes.rs and app/flow.rs (the window driven by events). A small speech bubble marks commented words; the owner confirmed commenting by hand before it was added. Not yet opened in Acrobat or SumatraPDF. Text boxes show no Arabic, CJK or emoji (ADR-0006); other readers' text boxes can only be moved or removed, and sticky notes are not movable."
+   "note": "Comment on a selection (or a highlight's right-click) writes a tinted Highlight carrying the words, read on hover and edited in a box beside the text; Text box writes FreeText; both use the F2.3 save: annot/tests/roundtrip/notes.rs and app/flow.rs (the window driven by events). A small speech bubble marks commented words; the owner confirmed commenting by hand before it was added. Opened in Acrobat under F2.5. Text boxes show no Arabic, CJK or emoji (ADR-0006); other readers' text boxes can only be moved or removed, and sticky notes are not movable."
   },
   {
    "id": "F2.5",
@@ -195,7 +195,8 @@
    "group": "mark",
    "phase": 2,
    "done_when": "All marks are standard annotations; verified in two other readers by the round-trip test.",
-   "status": "planned"
+   "status": "done",
+   "note": "All seven types round-trip (annot/tests/roundtrip*) and showed in Adobe Acrobat and Poppler on plain, turned, cropped and landscape pages; Acrobat also edits our text box. The app cannot yet make underline, strike-out, square or ink (ADR-0007). On turned pages a sticky note's icon sits 20 pt off in both readers, and under sideways text the underline falls at its end."
   },
   {
    "id": "F2.6",

@@ -24,7 +24,7 @@ mod search;
 mod test_support;
 mod text;
 
-pub use annots::{Change, Highlight, Note, Quad, Rect, TextBox};
+pub use annots::{Change, Highlight, Ink, Markup, Note, Quad, Rect, Square, TextBox};
 pub use dark::Inversion;
 pub use marks::{Mark, MarkKind};
 

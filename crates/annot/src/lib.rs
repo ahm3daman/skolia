@@ -1,8 +1,9 @@
 //! The annotation model: turning what the reader selected or typed into what the engine writes
 //! into the PDF. No Pdfium here (ADR-0004); PDFium draws the appearance of highlights and
-//! comments (ADR-0005), this crate that of text boxes (ADR-0006).
+//! comments (ADR-0005), this crate that of text boxes (ADR-0006), underlines and strike-outs
+//! (ADR-0007).
 
-use engine::{Highlight, Note, Rect};
+use engine::{Highlight, Markup, Note, Rect};
 
 mod text_box;
 
@@ -47,9 +48,74 @@ pub fn highlight(
         .collect();
     (!quads.is_empty()).then_some(Highlight {
         page_index,
+        style: Markup::Highlight,
         quads,
         color,
         note: String::new(),
+        appearance: String::new(),
+    })
+}
+
+/// The width of an underline or strike-out, in points.
+const LINE_WIDTH: f32 = 1.0;
+
+/// A line under `lines`, given as to [`highlight`].
+pub fn underline(
+    page_index: u32,
+    lines: &[(f32, f32, f32, f32)],
+    color: [u8; 3],
+) -> Option<Highlight> {
+    // Half the width up, so that the box around the lines does not clip it.
+    ruled(page_index, lines, color, Markup::Underline, |bottom, _| {
+        bottom + LINE_WIDTH / 2.0
+    })
+}
+
+/// A line through `lines`, given as to [`highlight`].
+pub fn strike_out(
+    page_index: u32,
+    lines: &[(f32, f32, f32, f32)],
+    color: [u8; 3],
+) -> Option<Highlight> {
+    ruled(
+        page_index,
+        lines,
+        color,
+        Markup::StrikeOut,
+        |bottom, top| (bottom + top) / 2.0,
+    )
+}
+
+/// A mark that draws one level line across each of `lines`, at the height `at` gives for its
+/// bottom and top. Drawn here because Pdfium's own goes by the page's content, not by how the
+/// page is turned (ADR-0007).
+fn ruled(
+    page_index: u32,
+    lines: &[(f32, f32, f32, f32)],
+    [r, g, b]: [u8; 3],
+    style: Markup,
+    at: impl Fn(f32, f32) -> f32,
+) -> Option<Highlight> {
+    let run = highlight(page_index, lines, [r, g, b])?;
+    // The drawing is made from the bottom left of the box around the lines.
+    let left = lines.iter().map(|l| l.0).reduce(f32::min)?;
+    let low = lines.iter().map(|l| l.1).reduce(f32::min)?;
+    let part = |v: u8| f32::from(v) / 255.0;
+    let mut appearance = format!(
+        "{:.3} {:.3} {:.3} RG {LINE_WIDTH} w\n",
+        part(r),
+        part(g),
+        part(b)
+    );
+    for &(from, bottom, to, top) in lines {
+        let y = at(bottom, top) - low;
+        let (from, to) = (from - left, to - left);
+        appearance.push_str(&format!("{from:.2} {y:.2} m {to:.2} {y:.2} l S\n"));
+    }
+    Some(Highlight {
+        style,
+        appearance,
+        ..run
     })
 }
 
@@ -68,6 +134,21 @@ mod tests {
         );
         assert_eq!(made.quads.len(), 2);
         assert_eq!(highlight(0, &[], [0, 0, 0]), None);
+    }
+
+    #[test]
+    fn underlines_and_strike_outs_draw_a_line_for_each_line() {
+        let lines = [(10.0, 30.0, 50.0, 40.0), (20.0, 10.0, 60.0, 20.0)];
+        let under = underline(0, &lines, [255, 0, 0]).expect("there are lines");
+        assert_eq!(under.style, Markup::Underline);
+        assert_eq!(
+            under.appearance,
+            "1.000 0.000 0.000 RG 1 w\n0.00 20.50 m 40.00 20.50 l S\n10.00 0.50 m 50.00 0.50 l S\n"
+        );
+        let through = strike_out(0, &lines[..1], [0, 0, 0]).expect("a line");
+        assert_eq!(through.style, Markup::StrikeOut);
+        assert!(through.appearance.ends_with("0.00 5.00 m 40.00 5.00 l S\n"));
+        assert_eq!(underline(0, &[], [0, 0, 0]), None);
     }
 
     #[test]

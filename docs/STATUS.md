@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 2 — Annotations
-- Next task: F2.5 (save as standard PDF annotations)
+- Next task: F2.6 (area highlight)
 - Blocked on: nothing
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: F2.5 done: underline, strike, square and ink can be written (no buttons yet); all seven types checked in Acrobat and Poppler (ADR-0007).
 - 2026-12-22: Owner confirmed comments on text work; added a small icon to tell them from plain highlights, then made it see-through.
 - 2026-12-22: Comments now sit on the selected text (faint tint, box beside it), not a movable icon; F2.4 criterion changed. Look not yet checked by hand.
 - 2026-12-22: Text boxes: drag to draw one, drag a corner to resize both ways, see-through preview. Feel not yet checked by hand.
@@ -31,7 +32,8 @@
 - A selected page whose text cannot be read is left out of a highlight without a word.
 - Removing a highlight leaves Acrobat's formatted copy of its note (`/RC`) and replies in the file; needs our own FFI.
 - `THIRD_PARTY_LICENSES.md` is missing; `cargo-about` is not installed.
-- Comments and text boxes: check in Acrobat or SumatraPDF, including a rotated page.
+- Sticky note icons sit 20 pt off in Acrobat and Poppler on turned pages (the app no longer makes them).
+- No phase plans a button for underline or strike-out; their lines do not follow sideways text.
 - Editing a comment made in Acrobat leaves its formatted copy (`/RC`), which Acrobat may still show.
 - Moving another program's callout text box leaves its pointer line (`/CL`) where it was.
 - Review follow-ups: search delays page drawing, unbounded hits, a failed open drops the current document.

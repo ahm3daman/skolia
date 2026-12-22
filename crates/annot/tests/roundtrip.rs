@@ -13,6 +13,9 @@ use tempfile::TempDir;
 /// Comments and text boxes.
 #[path = "roundtrip/notes.rs"]
 mod notes;
+/// Underlines, strike-outs, squares and ink.
+#[path = "roundtrip/shapes.rs"]
+mod shapes;
 
 const YELLOW: [u8; 3] = [255, 224, 120];
 const WIDTH: u32 = 1200;

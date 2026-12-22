@@ -92,7 +92,7 @@ fn back_up(file: &Path) -> io::Result<()> {
 fn write_copy(pdfium: &Pdfium, from: &Path, to: &Path, change: &Change) -> Result<(), EngineError> {
     let document = pdfium.load_pdf_from_file(from, None).map_err(save_error)?;
     let pages = document.pages().len();
-    let mut lettering = None;
+    let mut unfinished = Vec::new();
     for index in change.pages() {
         let mut page = document
             .pages()
@@ -100,15 +100,13 @@ fn write_copy(pdfium: &Pdfium, from: &Path, to: &Path, change: &Change) -> Resul
             .map_err(save_error)?;
         // The page's own content must be left exactly as it is.
         page.set_content_regeneration_strategy(PdfPageContentRegenerationStrategy::Manual);
-        if let Some(made) = annots::apply(&mut page, index, change)? {
-            lettering = Some(made);
-        }
+        unfinished.extend(annots::apply(&mut page, index, change)?);
     }
 
     // Through memory: Pdfium does not report a failed write of its last block.
     let mut bytes = document.save_to_bytes().map_err(save_error)?;
-    if let Some(l) = lettering {
-        bytes = ffi::set_appearance(pdfium, &bytes, l.page_index, l.annot_index, &l.stream)?;
+    if !unfinished.is_empty() {
+        bytes = ffi::finish(pdfium, &bytes, &unfinished)?;
     }
     let mut file = File::create(to).map_err(save_error)?;
     file.write_all(&bytes).map_err(save_error)?;
@@ -130,7 +128,7 @@ mod tests {
     use std::sync::Arc;
 
     use crate::test_support::{build_pdf, build_pdf_with, engine, write_fixture};
-    use crate::{Change, DocHandle, EngineHandle, Highlight, Mark, MarkKind, TextBox};
+    use crate::{Change, DocHandle, EngineHandle, Highlight, Mark, MarkKind, Markup, TextBox};
 
     fn marks(handle: &EngineHandle, doc: DocHandle) -> Vec<Mark> {
         handle
@@ -264,9 +262,11 @@ mod tests {
         let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
         let highlight = Highlight {
             page_index: 250,
+            style: Markup::Highlight,
             quads: vec![[(10.0, 30.0), (90.0, 30.0), (10.0, 20.0), (90.0, 20.0)]],
             color: [255, 224, 120],
             note: String::new(),
+            appearance: String::new(),
         };
         let start = Instant::now();
         handle
