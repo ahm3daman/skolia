@@ -8,7 +8,7 @@
 
 ### F2.1 · Selection with + handle and Shift-click
 - Done when: Drag selects text by character boxes; a + handle at the end extends it; Shift-click extends too.
-- Status: planned
+- Status: done
 
 ### F2.2 · Floating selection bar
 - Done when: Bar appears above a selection: colours, comment, copy, LaTeX, search. LaTeX is shown

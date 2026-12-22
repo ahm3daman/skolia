@@ -20,6 +20,7 @@ use super::layout::{
 use super::overlays::{
     draw_search_highlights, handle_links, page_mode_action, rotate_menu, show_back_button,
 };
+use super::select;
 
 /// Paints the viewer pane for the current state.
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
@@ -360,6 +361,7 @@ fn show_page(
                 );
                 state.cache.insert(ctx, key, image);
                 state.links.insert(page, rendered.links);
+                state.text.insert(page, rendered.chars);
                 state.pending.remove(&key);
             }
             Ok(Err(_)) => {
@@ -390,8 +392,11 @@ fn show_page(
     }
 
     // Before the links, so they stay on top.
-    let background = ui.interact(rect, ui.id().with(("page", page)), egui::Sense::click());
+    let sense = egui::Sense::click_and_drag();
+    let background = ui.interact(rect, ui.id().with(("page", page)), sense);
     rotate_menu(&background, state, page);
     draw_search_highlights(ui, &state.search, page, &geom);
     handle_links(ui, state, page, &geom);
+    // After the links, so the + handle stays on top of them.
+    select::on_page(ui, state, page, &geom, &background);
 }

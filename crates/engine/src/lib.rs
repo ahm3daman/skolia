@@ -17,6 +17,7 @@ mod render;
 mod search;
 #[cfg(test)]
 mod test_support;
+mod text;
 
 pub use dark::Inversion;
 
@@ -64,6 +65,16 @@ pub struct RenderedPage {
     pub rgba: Vec<u8>,
     /// The page's clickable links to other places in the same document.
     pub links: Vec<PageLink>,
+    /// The page's text, for selecting it.
+    pub chars: Vec<TextChar>,
+}
+
+/// One character of a page and the box it covers, placed like [`SearchHit::rects`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextChar {
+    pub ch: char,
+    /// `None` for a character that takes no room, such as a line break Pdfium adds.
+    pub rect: Option<(f32, f32, f32, f32)>,
 }
 
 /// An internal link: its clickable area, placed like [`SearchHit::rects`], and the page it goes

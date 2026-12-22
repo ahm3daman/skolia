@@ -1,11 +1,11 @@
-//! Rendering one page to RGBA pixels, plus its clickable links.
+//! Rendering one page to RGBA pixels, plus its clickable links and text.
 
 use std::collections::HashMap;
 
 use pdfium_render::prelude::*;
 
 use crate::dark::{self, Inversion};
-use crate::{geometry, DocHandle, EngineError, PageLink, RenderedPage};
+use crate::{geometry, text, DocHandle, EngineError, PageLink, RenderedPage};
 
 const MAX_BITMAP_SIDE: f32 = 8192.0;
 
@@ -56,6 +56,7 @@ pub(crate) fn render_page(
         height,
         rgba,
         links: page_links(&page),
+        chars: text::page_chars(&page),
     })
 }
 

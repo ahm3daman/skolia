@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 2 — Annotations
-- Next task: F2.1 (selection with + handle and Shift-click)
+- Next task: F2.2 (floating selection bar)
 - Blocked on: nothing
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: F2.1 text selection (drag, + handle, Shift-click, double-click word); engine returns page characters.
 - 2026-12-22: Phase 2 kicked off: plan approved, ADR-0004 (engine owns Pdfium calls), tests/corpus built, oversized files split before features.
 - 2026-12-22: Scrolling made smooth (direct touchpad input, display GPU); phase 1 passed. Model: Sonnet only.
 - 2026-12-21: Workflow updated from Phase 0/1 lessons (docs/WORKFLOW.md); check.ps1 now really fails on errors and runs all tests.
@@ -16,6 +17,7 @@
 - 2026-12-19: F1.2 rendering and cache, F1.1 workspace; phase 0 done (ADR-0002 pen, ADR-0003 Pdfium annotations).
 
 ## Open before Phase 2
+- For F2.2 copy: unrendered pages have no characters yet; check that math italics are not read as U+FFFD.
 - A file whose content changes (saving annotations) gets a new key: decide how its position and rotations follow.
 - `THIRD_PARTY_LICENSES.md` is missing; `cargo-about` is not installed.
 - Review follow-ups: search delays page drawing, unbounded hits, a failed open drops the current document.

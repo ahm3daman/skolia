@@ -6,12 +6,13 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
-use engine::{DocHandle, EngineError, EngineHandle, OutlineNode, PageLink, RenderedPage};
+use engine::{DocHandle, EngineError, EngineHandle, OutlineNode, PageLink, RenderedPage, TextChar};
 
 use crate::cache::{TileCache, TileKey};
 use crate::history::History;
 use crate::library::{Library, Opened, Reply};
 use crate::search_state::SearchState;
+use crate::selection::Selection;
 use crate::ui::quick_open::QuickOpen;
 use notes::Position;
 use theme::PageMode;
@@ -92,6 +93,14 @@ pub struct State {
     pub back_to: Option<u32>,
     /// Each rendered page's links, kept after its texture is evicted.
     pub links: HashMap<u32, Vec<PageLink>>,
+    /// Each rendered page's characters, kept like `links`.
+    // shortcut: never evicted and re-read with every render (about 24 bytes a character); move
+    // to a request of its own if a long book makes that noticeable.
+    pub text: HashMap<u32, Vec<TextChar>>,
+    pub selection: Option<Selection>,
+    /// Set while the pointer is dragging the selection's end: where the end aims, relative to
+    /// the pointer.
+    pub selecting: Option<eframe::egui::Vec2>,
     /// The page list's visible height as of the last frame.
     pub view_height: f32,
     /// The viewer pane's size last frame, to notice a resize.
@@ -208,6 +217,9 @@ impl State {
         self.search = SearchState::new();
         self.history = History::default();
         self.links.clear();
+        self.text.clear();
+        self.selection = None;
+        self.selecting = None;
         self.back_to = None;
         self.jump_to_page = None;
         self.jump_from_link = false;
@@ -313,6 +325,9 @@ impl SkoliaApp {
                 history: History::default(),
                 back_to: None,
                 links: HashMap::new(),
+                text: HashMap::new(),
+                selection: None,
+                selecting: None,
                 view_height: 0.0,
                 last_viewport: None,
                 scroll_to: None,

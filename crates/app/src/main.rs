@@ -5,6 +5,7 @@ mod cache;
 mod history;
 mod library;
 mod search_state;
+mod selection;
 mod touchpad;
 mod ui;
 

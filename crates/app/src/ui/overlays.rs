@@ -46,6 +46,10 @@ pub(super) fn rotate_menu(response: &egui::Response, state: &mut State, page: u3
 
 /// Makes the page's links clickable.
 pub(super) fn handle_links(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
+    // Shift-click extends the selection, even onto a link.
+    if ui.input(|i| i.modifiers.shift) {
+        return;
+    }
     // Cloned so the menu can change `state`; a page has few links.
     let Some(links) = state.links.get(&page).cloned() else {
         return;

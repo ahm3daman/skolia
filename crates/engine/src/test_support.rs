@@ -128,6 +128,11 @@ pub(crate) fn text_pdf() -> Vec<u8> {
 /// a search hit's rect is reported in the page's own (unrotated) content-stream space or
 /// already rotated to match the displayed orientation.
 pub(crate) fn text_pdf_rotated(rotate_degrees: u32) -> Vec<u8> {
+    content_pdf("BT /F1 24 Tf 72 700 Td (hello world) Tj ET", rotate_degrees)
+}
+
+/// One Letter-size page drawing `content`, with Helvetica available as `/F1`.
+pub(crate) fn content_pdf(content: &str, rotate_degrees: u32) -> Vec<u8> {
     let mut out = b"%PDF-1.4\n".to_vec();
     let mut offsets = vec![0usize];
 
@@ -137,7 +142,6 @@ pub(crate) fn text_pdf_rotated(rotate_degrees: u32) -> Vec<u8> {
         out.extend(format!("{id} 0 obj\n{body}\nendobj\n").into_bytes());
     };
 
-    let content = "BT /F1 24 Tf 72 700 Td (hello world) Tj ET";
     push_object(&mut out, &mut offsets, "<< /Type /Catalog /Pages 2 0 R >>");
     push_object(
         &mut out,

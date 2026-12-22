@@ -189,6 +189,7 @@ fn show_thumbnail(
                 );
                 state.cache.insert(ctx, key, image);
                 state.links.insert(page, rendered.links);
+                state.text.insert(page, rendered.chars);
                 state.thumb_pending.remove(&key);
             }
             Ok(Err(_)) => {
