@@ -8,22 +8,22 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
 use eframe::egui::Context;
-use engine::{DocHandle, EngineError, EngineHandle, Highlight};
+use engine::{Change, DocHandle, EngineError, EngineHandle};
 use notes::{PaletteColor, Position, Store};
 
 use crate::app::DocContents;
 use crate::selection::Selection;
 use crate::ui::quick_open::file_name;
 
-/// Highlights to be written into a document's file.
+/// Highlights to be added to or removed from a document's file.
 pub struct Highlighting {
     pub doc: DocHandle,
     pub path: PathBuf,
     /// The file's identity when this was asked for.
     pub key: String,
-    pub highlights: Vec<Highlight>,
-    /// The selection they came from, handed back with the reply.
-    pub selection: Selection,
+    pub change: Change,
+    /// The selection being highlighted, handed back with the reply.
+    pub selection: Option<Selection>,
 }
 
 /// A document the worker has finished opening, or failed to.
@@ -54,7 +54,7 @@ pub enum Reply {
     Palette(Vec<PaletteColor>),
     Highlighted {
         doc: DocHandle,
-        selection: Selection,
+        selection: Option<Selection>,
         pages: Vec<u32>,
         /// Or why nothing was written.
         written: Result<Written, String>,
@@ -215,8 +215,7 @@ fn run(
             }
             Job::Highlight(job) => {
                 let old = current(&renamed, &job.key).to_owned();
-                let mut pages: Vec<u32> = job.highlights.iter().map(|h| h.page_index).collect();
-                pages.dedup();
+                let pages: Vec<u32> = job.change.pages().into_iter().collect();
                 let (doc, selection) = (job.doc, job.selection);
                 let written = write_highlights(&engine, &old, *job);
                 if let Ok(Written { key: Some(new), .. }) = &written {
@@ -258,7 +257,7 @@ fn run(
     }
 }
 
-/// Writes the highlights if the file is still the one they were made on. Once it is written,
+/// Makes the change if the file is still the one it was asked for on. Once it is written,
 /// nothing that follows may call it unsaved.
 fn write_highlights(
     engine: &EngineHandle,
@@ -267,14 +266,18 @@ fn write_highlights(
 ) -> Result<Written, String> {
     // Named, because another file may be on screen by the time this is read.
     let name = file_name(&job.path);
-    let not_saved = |e: String| format!("Highlight not saved in {name}: {e}");
+    let (saved, not_saved) = match job.change {
+        Change::Add(_) => ("saved in", "not saved in"),
+        Change::Remove { .. } => ("removed from", "not removed from"),
+    };
+    let not_saved = |e: String| format!("Highlight {not_saved} {name}: {e}");
     let key_of_file = || notes::doc_key(&job.path).map_err(|e| e.to_string());
     if key_of_file().map_err(not_saved)? != key {
         return Err(not_saved(
             "the file has changed on disk; open it again".into(),
         ));
     }
-    let reload = match engine.save_highlights(job.doc, job.path.clone(), job.highlights) {
+    let reload = match engine.save(job.doc, job.path.clone(), job.change) {
         Ok(()) => None,
         Err(e @ EngineError::SavedNotReopened(_)) => Some(e.to_string()),
         Err(e) => return Err(not_saved(e.to_string())),
@@ -282,7 +285,7 @@ fn write_highlights(
     let new = key_of_file();
     let reopen = reload
         .or_else(|| new.as_ref().err().cloned())
-        .map(|e| format!("Highlight saved in {name}, but open it again: {e}"));
+        .map(|e| format!("Highlight {saved} {name}, but open it again: {e}"));
     Ok(Written {
         key: new.ok(),
         reopen,
@@ -344,11 +347,8 @@ mod tests {
             doc,
             path: path.clone(),
             key: String::new(),
-            highlights: Vec::new(),
-            selection: Selection {
-                anchor: (0, 0),
-                head: (0, 0),
-            },
+            change: Change::Add(Vec::new()),
+            selection: None,
         };
 
         let refused = write_highlights(&engine, "the key it had", job).err();

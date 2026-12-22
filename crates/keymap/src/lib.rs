@@ -31,6 +31,9 @@ pub enum ActionId {
     Highlight(u8),
     AddColor,
     RemoveColor,
+    RemoveHighlight,
+    /// The same, for a highlight that carries a note.
+    RemoveHighlightAndNote,
     DismissError,
 }
 
@@ -56,6 +59,8 @@ impl ActionId {
             | ActionId::EquationToLatex
             | ActionId::AddColor
             | ActionId::RemoveColor
+            | ActionId::RemoveHighlight
+            | ActionId::RemoveHighlightAndNote
             | ActionId::DismissError => "",
             ActionId::Highlight(slot) => ["", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
                 .get(usize::from(slot))
@@ -101,6 +106,8 @@ impl ActionId {
             ActionId::Highlight(_) => "Highlight",
             ActionId::AddColor => "Add colour",
             ActionId::RemoveColor => "Remove colour",
+            ActionId::RemoveHighlight => "Remove highlight",
+            ActionId::RemoveHighlightAndNote => "Remove highlight and its note",
             ActionId::DismissError => "Dismiss",
         }
     }

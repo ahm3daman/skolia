@@ -12,6 +12,7 @@ use thiserror::Error;
 
 mod dark;
 mod geometry;
+mod marks;
 mod order;
 mod outline;
 mod render;
@@ -22,7 +23,8 @@ mod test_support;
 mod text;
 
 pub use dark::Inversion;
-pub use save::{Highlight, Quad};
+pub use marks::Mark;
+pub use save::{Change, Highlight, Quad};
 
 /// An error opening or reading a document through the engine thread.
 #[derive(Debug, Error)]
@@ -75,6 +77,8 @@ pub struct RenderedPage {
     pub links: Vec<PageLink>,
     /// The page's text, for selecting it.
     pub chars: Vec<TextChar>,
+    /// The highlights already on the page, for removing them.
+    pub marks: Vec<Mark>,
 }
 
 /// One character of a page and the box it covers, placed like [`SearchHit::rects`].
@@ -135,10 +139,10 @@ enum Request {
         cancel: Arc<AtomicBool>,
         reply: Sender<PagesText>,
     },
-    SaveHighlights {
+    Save {
         doc: DocHandle,
         path: PathBuf,
-        highlights: Vec<Highlight>,
+        change: Change,
         reply: Sender<Result<(), EngineError>>,
     },
     CloseDocument {
@@ -244,19 +248,13 @@ impl EngineHandle {
                         } => {
                             let _ = reply.send(text::read_pages(&documents, doc, &pages, &cancel));
                         }
-                        Request::SaveHighlights {
+                        Request::Save {
                             doc,
                             path,
-                            highlights,
+                            change,
                             reply,
                         } => {
-                            let result = save::save_highlights(
-                                &pdfium,
-                                &mut documents,
-                                doc,
-                                &path,
-                                &highlights,
-                            );
+                            let result = save::save(&pdfium, &mut documents, doc, &path, &change);
                             let _ = reply.send(result);
                         }
                         Request::CloseDocument { doc } => {
@@ -282,24 +280,29 @@ impl EngineHandle {
         result_rx.recv().map_err(|_| EngineError::Disconnected)?
     }
 
-    /// Writes `highlights` into `doc`'s file at `path` and reloads it under the same handle.
-    /// Blocks until done, so call it from a worker.
+    /// Makes `change` in `doc`'s file at `path` and reloads it under the same handle. Blocks
+    /// until done, so call it from a worker.
+    pub fn save(&self, doc: DocHandle, path: PathBuf, change: Change) -> Result<(), EngineError> {
+        let (reply, result_rx) = mpsc::channel();
+        self.tx
+            .send(Request::Save {
+                doc,
+                path,
+                change,
+                reply,
+            })
+            .map_err(|_| EngineError::Disconnected)?;
+        result_rx.recv().map_err(|_| EngineError::Disconnected)?
+    }
+
+    /// [`save`](Self::save) with highlights to add.
     pub fn save_highlights(
         &self,
         doc: DocHandle,
         path: PathBuf,
         highlights: Vec<Highlight>,
     ) -> Result<(), EngineError> {
-        let (reply, result_rx) = mpsc::channel();
-        self.tx
-            .send(Request::SaveHighlights {
-                doc,
-                path,
-                highlights,
-                reply,
-            })
-            .map_err(|_| EngineError::Disconnected)?;
-        result_rx.recv().map_err(|_| EngineError::Disconnected)?
+        self.save(doc, path, Change::Add(highlights))
     }
 
     /// Closes a document opened with [`open`](Self::open), freeing it on the engine thread.

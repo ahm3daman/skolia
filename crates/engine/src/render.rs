@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use pdfium_render::prelude::*;
 
 use crate::dark::{self, Inversion};
-use crate::{geometry, text, DocHandle, EngineError, PageLink, RenderedPage};
+use crate::{geometry, marks, text, DocHandle, EngineError, PageLink, RenderedPage};
 
 const MAX_BITMAP_SIDE: f32 = 8192.0;
 
@@ -57,6 +57,7 @@ pub(crate) fn render_page(
         rgba,
         links: page_links(&page),
         chars: text::page_chars(&page),
+        marks: marks::page_marks(&page),
     })
 }
 

@@ -6,7 +6,9 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
-use engine::{DocHandle, EngineError, EngineHandle, OutlineNode, PageLink, RenderedPage, TextChar};
+use engine::{
+    DocHandle, EngineError, EngineHandle, Mark, OutlineNode, PageLink, RenderedPage, TextChar,
+};
 
 use crate::cache::{TileCache, TileKey};
 use crate::highlights;
@@ -109,6 +111,12 @@ pub struct State {
     pub palette: Vec<PaletteColor>,
     /// The selection of a highlight being written.
     pub saving: Option<Selection>,
+    /// Whether a highlight is being removed.
+    pub removing: bool,
+    /// Each rendered page's highlights, kept like `links`.
+    pub marks: HashMap<u32, Vec<Mark>>,
+    /// The highlight that was under the last right-click, with its page.
+    pub menu_mark: Option<(u32, Mark)>,
     /// Why the last highlight was not written, until dismissed.
     pub save_error: Option<String>,
     /// The page list's visible height as of the last frame.
@@ -227,6 +235,9 @@ impl State {
         self.search = SearchState::new();
         self.history = History::default();
         self.links.clear();
+        self.marks.clear();
+        self.menu_mark = None;
+        self.removing = false;
         self.text.clear();
         self.selection = None;
         self.selecting = None;
@@ -356,6 +367,9 @@ impl SkoliaApp {
                 pending_text: None,
                 palette: crate::ui::palette::default_palette(),
                 saving: None,
+                removing: false,
+                marks: HashMap::new(),
+                menu_mark: None,
                 save_error: None,
                 view_height: 0.0,
                 last_viewport: None,

@@ -6,6 +6,7 @@
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: Right-click a highlight to remove it (any reader's), saved the same safe way; no undo, no Delete key.
 - 2026-12-22: F2.3 highlights: keys 1-9 and named swatches, saved into the PDF at once (ADR-0005); position follows the new key. No removing a highlight yet.
 - 2026-12-22: Dragging a selection at or past an edge of the view now scrolls the page.
 - 2026-12-22: Fixed page flicker while resizing the sidebar, and the selection bar blinking while scrolling.
@@ -24,5 +25,6 @@
 ## Open before Phase 2
 - Search does not match a word hyphenated across two lines (Pdfium's find).
 - A selected page whose text cannot be read is left out of a highlight without a word.
+- Removing a highlight leaves Acrobat's formatted copy of its note (`/RC`) and replies in the file; needs our own FFI.
 - `THIRD_PARTY_LICENSES.md` is missing; `cargo-about` is not installed.
 - Review follow-ups: search delays page drawing, unbounded hits, a failed open drops the current document.

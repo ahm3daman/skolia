@@ -178,7 +178,7 @@
    "phase": 2,
    "done_when": "User-named colours (definition, result, doubt...), keys 1-9 apply them.",
    "status": "done",
-   "note": "Keys and swatches write a standard Highlight into the PDF at once (temp file, fsync, rename, .skolia.bak) and it survives reopening: annot/tests/roundtrip.rs (10 tests: rotated, cropped, encrypted, broken, failed save, backup) and a release-build GUI pass with rename, read-only file and reopen. A highlight cannot be removed inside Skolia yet."
+   "note": "Keys and swatches write a standard Highlight into the PDF at once (temp file, fsync, rename, .skolia.bak) and it survives reopening: annot/tests/roundtrip.rs (13 tests: rotated, cropped, encrypted, broken, failed save, backup, removal) and release-build GUI passes with rename, read-only file, right-click removal and reopen. Right-click a highlight to remove it; there is no undo. A note written in another reader is emptied, but a formatted copy (Acrobat writes one) and any replies stay in the file."
   },
   {
    "id": "F2.4",

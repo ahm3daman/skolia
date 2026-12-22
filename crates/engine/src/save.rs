@@ -1,5 +1,6 @@
-//! Writing highlights into a PDF: the only code that changes a user's file. The new version is
-//! written beside it and renamed over it, so the file is always the old one or the new one.
+//! Adding and removing highlights in a PDF: the only code that changes a user's file. The new
+//! version is written beside it and renamed over it, so the file is always the old one or the new
+//! one.
 
 use std::collections::{BTreeSet, HashMap};
 use std::ffi::OsString;
@@ -9,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use pdfium_render::prelude::*;
 
-use crate::{geometry, DocHandle, EngineError};
+use crate::{geometry, marks, DocHandle, EngineError, Mark};
 
 /// The corners of one highlighted run, as displayed (points from the page's bottom-left): top
 /// left, top right, bottom left, bottom right.
@@ -23,17 +24,38 @@ pub struct Highlight {
     pub color: [u8; 3],
 }
 
+/// What a save does to the file.
+#[derive(Debug, Clone)]
+pub enum Change {
+    Add(Vec<Highlight>),
+    /// Takes away one highlight, as it was listed with its rendered page.
+    Remove {
+        page_index: u32,
+        mark: Mark,
+    },
+}
+
+impl Change {
+    /// The pages it alters.
+    pub fn pages(&self) -> BTreeSet<u32> {
+        match self {
+            Change::Add(highlights) => highlights.iter().map(|h| h.page_index).collect(),
+            Change::Remove { page_index, .. } => BTreeSet::from([*page_index]),
+        }
+    }
+}
+
 const TEMP: &str = ".skolia.tmp";
 const BACKUP: &str = ".skolia.bak";
 
-/// Writes `highlights` into the file at `path`, then reloads it as `doc`. On failure the file is
-/// as it was and `doc` stays usable, except for [`EngineError::SavedNotReopened`].
-pub(crate) fn save_highlights<'a>(
+/// Writes `change` into the file at `path`, then reloads it as `doc`. On failure the file is as
+/// it was and `doc` stays usable, except for [`EngineError::SavedNotReopened`].
+pub(crate) fn save<'a>(
     pdfium: &'a Pdfium,
     documents: &mut HashMap<DocHandle, PdfDocument<'a>>,
     doc: DocHandle,
     path: &Path,
-    highlights: &[Highlight],
+    change: &Change,
 ) -> Result<(), EngineError> {
     if !documents.contains_key(&doc) {
         return Err(EngineError::UnknownDocument);
@@ -45,7 +67,7 @@ pub(crate) fn save_highlights<'a>(
         return Err(EngineError::Save("the file is read-only".into()));
     }
     let temp = beside(&target, TEMP);
-    let written = write_copy(pdfium, &target, &temp, highlights)
+    let written = write_copy(pdfium, &target, &temp, change)
         .and_then(|()| back_up(&target).map_err(save_error));
     if let Err(e) = written {
         let _ = fs::remove_file(&temp);
@@ -103,29 +125,28 @@ fn back_up(file: &Path) -> io::Result<()> {
     copied
 }
 
-/// Writes `from` plus `highlights` to `to`, flushed to disk and checked to open.
-fn write_copy(
-    pdfium: &Pdfium,
-    from: &Path,
-    to: &Path,
-    highlights: &[Highlight],
-) -> Result<(), EngineError> {
+/// Writes `from` with `change` made to `to`, flushed to disk and checked to open.
+fn write_copy(pdfium: &Pdfium, from: &Path, to: &Path, change: &Change) -> Result<(), EngineError> {
     let document = pdfium.load_pdf_from_file(from, None).map_err(save_error)?;
     let pages = document.pages().len();
-    let touched: BTreeSet<u32> = highlights.iter().map(|h| h.page_index).collect();
-    for index in touched {
+    for index in change.pages() {
         let mut page = document
             .pages()
             .get(index as PdfPageIndex)
             .map_err(save_error)?;
         // The page's own content must be left exactly as it is.
         page.set_content_regeneration_strategy(PdfPageContentRegenerationStrategy::Manual);
-        for highlight in highlights.iter().filter(|h| h.page_index == index) {
-            add(&mut page, highlight)?;
+        match change {
+            Change::Add(highlights) => {
+                for highlight in highlights.iter().filter(|h| h.page_index == index) {
+                    add(&mut page, highlight)?;
+                }
+                // Pdfium writes an annotation's appearance when its page is drawn (ADR-0005).
+                page.render_with_config(&PdfRenderConfig::new().set_target_width(100))
+                    .map_err(save_error)?;
+            }
+            Change::Remove { mark, .. } => remove(&mut page, mark)?,
         }
-        // Pdfium writes an annotation's appearance when its page is drawn (ADR-0005).
-        page.render_with_config(&PdfRenderConfig::new().set_target_width(100))
-            .map_err(save_error)?;
     }
 
     // Through memory: Pdfium does not report a failed write of its last block.
@@ -140,6 +161,28 @@ fn write_copy(
         return Err(EngineError::Save("the written file lost pages".into()));
     }
     Ok(())
+}
+
+fn remove(page: &mut PdfPage, mark: &Mark) -> Result<(), EngineError> {
+    let index = mark.index as usize;
+    // Only what was pointed at: an old request must never take away something else.
+    if marks::mark_at(page, index).as_ref() != Some(mark) {
+        return Err(EngineError::Save(
+            "that highlight is no longer there".into(),
+        ));
+    }
+    let annotations = page.annotations_mut();
+    let mut annotation = annotations.get(index).map_err(save_error)?;
+    // A pop-up or a reply that points at the highlight keeps it in the saved file, so its note
+    // is emptied first.
+    // shortcut: a formatted copy of the note (`/RC`, as Acrobat writes) and replies stay.
+    // pdfium-render can neither clear the one nor find the others; it takes our own FFI.
+    if mark.noted {
+        annotation.set_contents("").map_err(save_error)?;
+    }
+    annotations
+        .delete_annotation(annotation)
+        .map_err(save_error)
 }
 
 fn add(page: &mut PdfPage, highlight: &Highlight) -> Result<(), EngineError> {
@@ -194,8 +237,66 @@ fn add(page: &mut PdfPage, highlight: &Highlight) -> Result<(), EngineError> {
 mod tests {
     use std::time::Instant;
 
-    use super::Highlight;
-    use crate::test_support::{build_pdf, engine, write_fixture};
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+
+    use super::{Change, Highlight};
+    use crate::test_support::{build_pdf, build_pdf_with, engine, write_fixture};
+    use crate::{DocHandle, EngineHandle, Mark};
+
+    fn marks(handle: &EngineHandle, doc: DocHandle) -> Vec<Mark> {
+        handle
+            .request_render(doc, 0, 100, None, 0, Arc::new(AtomicBool::new(false)))
+            .recv()
+            .expect("engine should reply")
+            .expect("should render")
+            .marks
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn a_highlight_from_another_reader_is_listed_with_its_note_and_removed_alone() {
+        // As another program might write it: no appearance, a note with its pop-up, another
+        // annotation first, and after them highlights that are hidden or locked.
+        let quads = "/Rect [20 100 120 112] /QuadPoints [20 112 120 112 20 100 120 100]";
+        let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 260] /Annots [\
+            << /Type /Annot /Subtype /Square /Rect [10 10 40 40] >> 4 0 R 5 0 R 6 0 R 7 0 R] >>";
+        let highlight =
+            |extra: &str| format!("<< /Type /Annot /Subtype /Highlight {quads} {extra} >>");
+        let file = write_fixture(&build_pdf_with(
+            &[page.to_string()],
+            &[
+                highlight("/Contents (SECRETNOTE) /Popup 5 0 R"),
+                "<< /Type /Annot /Subtype /Popup /Rect [130 90 190 130] /Parent 4 0 R >>".into(),
+                highlight("/F 2"),
+                highlight("/F 128"),
+            ],
+        ));
+        let handle = engine();
+        let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
+
+        let mark = Mark {
+            index: 1,
+            rects: vec![(20.0, 100.0, 120.0, 112.0)],
+            noted: true,
+        };
+        assert_eq!(marks(&handle, doc), vec![mark.clone()]);
+
+        let change = Change::Remove {
+            page_index: 0,
+            mark,
+        };
+        handle
+            .save(doc, file.path().to_owned(), change)
+            .expect("should remove it");
+        assert_eq!(marks(&handle, doc), Vec::new());
+        let saved =
+            String::from_utf8_lossy(&std::fs::read(file.path()).expect("read")).into_owned();
+        assert!(saved.contains("/Square"), "the other annotation stays");
+        assert!(!saved.contains("SECRETNOTE"), "the note's text is gone");
+        // The backup, which the next open removes.
+        handle.open(file.path().to_owned()).expect("should reopen");
+    }
 
     #[test]
     #[ignore = "timing; run with --release --nocapture"]

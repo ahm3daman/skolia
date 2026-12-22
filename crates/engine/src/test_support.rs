@@ -23,6 +23,11 @@ pub(crate) fn try_engine() -> Option<EngineHandle> {
 /// enclosing `<<`/`>>`, e.g. `"<< /Type /Page ... >>"`), with correct xref offsets computed at
 /// runtime so the fixture can't drift out of sync with itself.
 pub(crate) fn build_pdf(page_dicts: &[String]) -> Vec<u8> {
+    build_pdf_with(page_dicts, &[])
+}
+
+/// [`build_pdf`] with `extra` objects after the pages, numbered from `page_dicts.len() + 3`.
+pub(crate) fn build_pdf_with(page_dicts: &[String], extra: &[String]) -> Vec<u8> {
     let mut out = b"%PDF-1.4\n".to_vec();
     let mut offsets = vec![0usize]; // object 0 is the free-list head
 
@@ -46,7 +51,7 @@ pub(crate) fn build_pdf(page_dicts: &[String]) -> Vec<u8> {
             page_dicts.len()
         ),
     );
-    for dict in page_dicts {
+    for dict in page_dicts.iter().chain(extra) {
         push_object(&mut out, &mut offsets, dict);
     }
 

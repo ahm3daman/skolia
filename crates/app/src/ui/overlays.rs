@@ -1,10 +1,12 @@
 //! Drawing on top of a rendered page: search-hit highlights, the links layer, the page's
-//! right-click rotate menu, and the floating "back to page" button.
+//! right-click menu, and the floating "back to page" button.
 
-use eframe::egui::{self, Context, Ui};
+use eframe::egui::{self, Context, Pos2, Ui};
+use engine::Mark;
 use theme::PageMode;
 
 use crate::app::State;
+use crate::highlights;
 use crate::search_state::SearchState;
 
 use super::layout::{anchor_at, anchored_offset, screen_rect, Layout, PageGeom};
@@ -44,9 +46,41 @@ pub(super) fn show_save_error(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// The right-click menu of a page.
-pub(super) fn rotate_menu(response: &egui::Response, state: &mut State, page: u32) {
+/// The topmost highlight drawn under `pos`.
+fn mark_under<'a>(marks: &'a [Mark], geom: &PageGeom, pos: Pos2) -> Option<&'a Mark> {
+    marks.iter().rev().find(|mark| {
+        mark.rects
+            .iter()
+            .any(|&rect| screen_rect(geom, rect).contains(pos))
+    })
+}
+
+/// The right-click menu of a page: removing the highlight that was clicked, and rotating.
+pub(super) fn page_menu(response: &egui::Response, state: &mut State, page: u32, geom: &PageGeom) {
+    if response.secondary_clicked() {
+        state.menu_mark = response.interact_pointer_pos().and_then(|pos| {
+            let mark = mark_under(state.marks.get(&page)?, geom, pos)?;
+            Some((page, mark.clone()))
+        });
+    }
     response.context_menu(|ui| {
+        let here = state.menu_mark.as_ref().filter(|(p, _)| *p == page);
+        if let Some((_, mark)) = here {
+            let action = if mark.noted {
+                keymap::ActionId::RemoveHighlightAndNote
+            } else {
+                keymap::ActionId::RemoveHighlight
+            };
+            let button = egui::Button::new(action.label());
+            if ui.add_enabled(!state.removing, button).clicked() {
+                if let Some((page, mark)) = state.menu_mark.take() {
+                    highlights::remove(state, page, mark);
+                }
+                ui.close_menu();
+                ui.ctx().request_repaint();
+            }
+            ui.separator();
+        }
         for (action, quarter_turns) in [
             (keymap::ActionId::RotateRight, 1),
             (keymap::ActionId::RotateLeft, 3),
@@ -75,7 +109,7 @@ pub(super) fn handle_links(ui: &Ui, state: &mut State, page: u32, geom: &PageGeo
         let response = ui
             .interact(screen_rect(geom, link.rect), id, egui::Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
-        rotate_menu(&response, state, page);
+        page_menu(&response, state, page, geom);
         if response.clicked() {
             state.jump_to_page = Some(link.page_index);
             state.jump_from_link = true;
@@ -133,5 +167,33 @@ pub(super) fn draw_search_highlights(ui: &Ui, search: &SearchState, page: u32, g
         for &rect in &hit.rects {
             painter.rect_filled(screen_rect(geom, rect), 0.0, color);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_click_finds_the_highlight_drawn_on_top() {
+        let geom = PageGeom {
+            rect: egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 520.0)),
+            size: (200.0, 260.0),
+            turns: 0,
+            scale: 2.0,
+        };
+        let mark = |index, left, right| Mark {
+            index,
+            rects: vec![(left, 200.0, right, 210.0)],
+            noted: false,
+        };
+        let marks = [mark(0, 10.0, 60.0), mark(1, 40.0, 90.0)];
+        let under = |x: f32| {
+            // Page points (x, 205) on screen: twice the size, measured from the top.
+            mark_under(&marks, &geom, Pos2::new(x * 2.0, 110.0)).map(|mark| mark.index)
+        };
+        assert_eq!(under(20.0), Some(0));
+        assert_eq!(under(50.0), Some(1));
+        assert_eq!(under(150.0), None);
     }
 }

@@ -5,7 +5,9 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
-use engine::{DocHandle, EngineHandle, Highlight, RenderedPage, TextChar};
+use engine::{
+    Change, DocHandle, EngineError, EngineHandle, Highlight, Mark, RenderedPage, TextChar,
+};
 use tempfile::TempDir;
 
 const YELLOW: [u8; 3] = [255, 224, 120];
@@ -169,6 +171,77 @@ fn a_highlight_lands_on_the_text_of_a_rotated_page() {
 #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
 fn a_highlight_lands_on_the_text_of_a_cropped_page() {
     highlight_and_check("cropbox.pdf", 0, 12);
+}
+
+fn remove(copy: &Copy, page_index: u32, mark: Mark) -> Result<(), EngineError> {
+    let change = Change::Remove { page_index, mark };
+    engine().save(copy.doc, copy.path.clone(), change)
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn removing_one_highlight_leaves_the_other_and_the_text() {
+    let copy = copy_of("plain.pdf");
+    let before = render(&copy, 0);
+    let size = copy.sizes[0];
+    let boxes: Vec<Rect> = before.chars.iter().filter_map(|c| c.rect).collect();
+    let (first, last) = (boxes[0], boxes[boxes.len() - 1]);
+    save(
+        &copy,
+        [first, last]
+            .into_iter()
+            .map(|rect| annot::highlight(0, &[rect], YELLOW).expect("a line"))
+            .collect(),
+    );
+    let marks = render(&copy, 0).marks;
+    assert_eq!(marks.len(), 2);
+    assert!(!marks[0].noted);
+
+    remove(&copy, 0, marks[0].clone()).expect("should remove");
+
+    let after = render(&copy, 0);
+    assert_eq!(after.marks.len(), 1);
+    assert_eq!(after.marks[0].rects, marks[1].rects);
+    assert!(!pixels(&after, size, first).contains(&YELLOW));
+    assert!(pixels(&after, size, last).contains(&YELLOW));
+    assert_eq!(
+        after.chars, before.chars,
+        "the page's own text is untouched"
+    );
+    assert_eq!(saved_text(&copy).matches("/Subtype/Highlight").count(), 1);
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn a_highlight_is_removed_from_a_rotated_page() {
+    for page in 0..4 {
+        let copy = highlight_and_check("rotated.pdf", page, 4);
+        // The handle the highlight was saved through.
+        let marks = render(&copy, page).marks;
+        assert_eq!(marks.len(), 1, "page {page}");
+        remove(&copy, page, marks[0].clone()).expect("should remove");
+        assert_eq!(render(&copy, page).marks, Vec::new());
+    }
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn a_stale_removal_changes_nothing() {
+    let copy = copy_of("plain.pdf");
+    let line = annot::highlight(0, &[(72.0, 600.0, 200.0, 610.0)], YELLOW).expect("a line");
+    save(&copy, vec![line]);
+    let mark = render(&copy, 0).marks.remove(0);
+    let saved = std::fs::read(&copy.path).expect("read");
+
+    let elsewhere = Mark {
+        rects: vec![(72.0, 500.0, 200.0, 510.0)],
+        ..mark.clone()
+    };
+    assert!(remove(&copy, 0, elsewhere).is_err());
+    assert_eq!(std::fs::read(&copy.path).expect("read"), saved);
+
+    remove(&copy, 0, mark.clone()).expect("should remove");
+    assert!(remove(&copy, 0, mark).is_err(), "it is gone already");
 }
 
 #[test]

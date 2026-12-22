@@ -18,7 +18,7 @@ use super::layout::{
     zoomed_by, zoomed_in, zoomed_out, PageGeom, ACTUAL_SIZE_SCALE,
 };
 use super::overlays::{
-    draw_search_highlights, handle_links, page_mode_action, rotate_menu, show_back_button,
+    draw_search_highlights, handle_links, page_menu, page_mode_action, show_back_button,
     show_save_error,
 };
 use super::{select, selection_bar};
@@ -369,6 +369,7 @@ fn show_page(
                 );
                 state.cache.insert(ctx, key, image);
                 state.links.insert(page, rendered.links);
+                state.marks.insert(page, rendered.marks);
                 state.text.insert(page, rendered.chars);
                 state.pending.remove(&key);
             }
@@ -402,7 +403,7 @@ fn show_page(
     // Before the links, so they stay on top.
     let sense = egui::Sense::click_and_drag();
     let background = ui.interact(rect, ui.id().with(("page", page)), sense);
-    rotate_menu(&background, state, page);
+    page_menu(&background, state, page, &geom);
     draw_search_highlights(ui, &state.search, page, &geom);
     handle_links(ui, state, page, &geom);
     // After the links, so the + handle stays on top of them.
