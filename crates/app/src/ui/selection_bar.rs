@@ -38,7 +38,7 @@ pub enum TextUse {
     Search,
     /// Highlight in this palette colour, counted from 0.
     Highlight(usize),
-    /// A sticky comment at its end.
+    /// A comment on its words.
     Comment,
 }
 

@@ -73,9 +73,11 @@ pub(super) fn page_menu(response: &egui::Response, state: &mut State, page: u32,
                 MarkKind::Highlight if mark.text.is_empty() => keymap::ActionId::RemoveHighlight,
                 MarkKind::Highlight => keymap::ActionId::RemoveHighlightAndNote,
             };
-            if mark.kind != MarkKind::Highlight
-                && ui.button(keymap::ActionId::EditNote.label()).clicked()
-            {
+            let edit = match mark.kind {
+                MarkKind::Highlight if mark.text.is_empty() => keymap::ActionId::Comment,
+                _ => keymap::ActionId::EditNote,
+            };
+            if ui.button(edit.label()).clicked() {
                 if let Some((page, mark)) = state.menu_mark.take() {
                     let at = ui.min_rect().min;
                     note_editor::open_existing(state, page, geom.size, mark, at);

@@ -120,7 +120,7 @@ pub struct State {
     pub marks: HashMap<u32, Vec<Mark>>,
     /// The annotation that was under the last right-click, with its page.
     pub menu_mark: Option<(u32, Mark)>,
-    /// What the next click on a page places: a comment or a text box.
+    /// What the next click or drag on a page makes: a text box.
     pub tool: Option<MarkKind>,
     /// The open comment or text box editor.
     pub editor: Option<Editor>,

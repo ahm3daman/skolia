@@ -25,7 +25,7 @@ pub enum ActionId {
     RotateLeft,
     Copy,
     SearchSelection,
-    /// Add a sticky comment.
+    /// Comment on the selected or highlighted words.
     Comment,
     AddTextBox,
     SaveNote,
@@ -40,7 +40,7 @@ pub enum ActionId {
     AddColor,
     RemoveColor,
     RemoveHighlight,
-    /// The same, for a highlight that carries a note.
+    /// The same, for a highlight that carries a comment.
     RemoveHighlightAndNote,
     DismissError,
 }
@@ -129,7 +129,7 @@ impl ActionId {
             ActionId::AddColor => "Add colour",
             ActionId::RemoveColor => "Remove colour",
             ActionId::RemoveHighlight => "Remove highlight",
-            ActionId::RemoveHighlightAndNote => "Remove highlight and its note",
+            ActionId::RemoveHighlightAndNote => "Remove highlight and its comment",
             ActionId::DismissError => "Dismiss",
         }
     }

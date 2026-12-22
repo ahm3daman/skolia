@@ -112,15 +112,11 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
                     }
                 });
             ui.separator();
-            // Pressed, the next click on a page places one.
-            for (kind, action) in [
-                (MarkKind::Comment, keymap::ActionId::Comment),
-                (MarkKind::TextBox, keymap::ActionId::AddTextBox),
-            ] {
-                let armed = state.tool == Some(kind);
-                if ui.selectable_label(armed, action.label()).clicked() {
-                    state.tool = (!armed).then_some(kind);
-                }
+            // Pressed, the next click or drag on a page makes one. Comments are made on text.
+            let armed = state.tool == Some(MarkKind::TextBox);
+            let label = keymap::ActionId::AddTextBox.label();
+            if ui.selectable_label(armed, label).clicked() {
+                state.tool = (!armed).then_some(MarkKind::TextBox);
             }
             requested
         })
@@ -422,6 +418,7 @@ fn show_page(
     let background = ui.interact(rect, ui.id().with(("page", page)), sense);
     page_menu(&background, state, page, &geom);
     draw_search_highlights(ui, &state.search, page, &geom);
+    note_boxes::on_comments(ui, state, page, &geom);
     handle_links(ui, state, page, &geom);
     note_boxes::on_page(ui, state, page, &geom);
     note_boxes::place(ui, state, page, &geom, &background);

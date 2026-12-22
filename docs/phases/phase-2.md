@@ -24,8 +24,9 @@
 - Status: done
 
 ### F2.4 · Comments and text boxes
-- Done when: Sticky comments and free text boxes placed anywhere; editable and movable; saved the
-  same way as F2.3.
+- Done when: Comments attached to selected text; free text boxes placed anywhere, editable and
+  movable; saved the same way as F2.3. (Changed 2026-12-22 by the owner: sticky comments placed
+  anywhere covered the text and drifted from it.)
 - Status: done
 
 ### F2.5 · Save as standard PDF annotations

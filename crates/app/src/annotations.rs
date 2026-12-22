@@ -19,13 +19,7 @@ pub fn highlight(state: &mut State, doc: DocHandle, selection: Selection, slot: 
     if state.saving == Some(selection) {
         return;
     }
-    let highlights: Vec<Highlight> = (selection.start().0..=selection.end().0)
-        .filter_map(|page| {
-            let chars = state.text.get(&page)?;
-            let selected = &chars[selection.range_on(page, chars.len())];
-            annot::highlight(page, &selection::line_rects(selected), color)
-        })
-        .collect();
+    let highlights = over(state, selection, color);
     if highlights.is_empty() {
         return;
     }
@@ -33,6 +27,17 @@ pub fn highlight(state: &mut State, doc: DocHandle, selection: Selection, slot: 
     if send(state, doc, edit, Origin::Highlight(selection)) {
         state.saving = Some(selection);
     }
+}
+
+/// One highlight in `color` for each page of `selection` whose text is in `state.text`.
+pub fn over(state: &State, selection: Selection, color: [u8; 3]) -> Vec<Highlight> {
+    (selection.start().0..=selection.end().0)
+        .filter_map(|page| {
+            let chars = state.text.get(&page)?;
+            let selected = &chars[selection.range_on(page, chars.len())];
+            annot::highlight(page, &selection::line_rects(selected), color)
+        })
+        .collect()
 }
 
 /// Asks for one of the shown document's annotations to be taken out of its file.

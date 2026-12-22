@@ -185,9 +185,9 @@
    "name": "Comments and text boxes",
    "group": "mark",
    "phase": 2,
-   "done_when": "Sticky comments and free text boxes placed anywhere; editable and movable.",
+   "done_when": "Comments attached to selected text; free text boxes placed anywhere, editable and movable.",
    "status": "done",
-   "note": "Toolbar Comment and Text box (and Comment on a selection) write standard Text and FreeText annotations through the F2.3 save: annot/tests/roundtrip/notes.rs (add, edit, move, remove, rotated, cropped, encrypted) and app/flow.rs (the window driven by events: place, type, drag, edit, Esc); opened in poppler, pypdf and a browser viewer, not yet Acrobat or SumatraPDF. A text box can be dragged out to a size, is outlined on hover and is resized from a corner, with a see-through preview (note_boxes.rs, change.rs and flow.rs tests). Text boxes show no Arabic, CJK or emoji (ADR-0006); other readers' text boxes can only be moved or removed."
+   "note": "Comment on a selection (or a highlight's right-click) writes a tinted Highlight carrying the words, read on hover and edited in a box beside the text; Text box writes FreeText; both use the F2.3 save: annot/tests/roundtrip/notes.rs and app/flow.rs (the window driven by events). Comment tint and new look not yet checked by hand, nor in Acrobat or SumatraPDF. Text boxes show no Arabic, CJK or emoji (ADR-0006); other readers' text boxes can only be moved or removed, and sticky notes are not movable."
   },
   {
    "id": "F2.5",

@@ -75,6 +75,9 @@ fn wording(edit: &Edit) -> (&'static str, &'static str, &'static str) {
         MarkKind::TextBox => "Text box",
     };
     let (kind, (done, not_done)) = match edit {
+        Edit::Ready(Change::Add(new)) if new.iter().any(|h| !h.note.is_empty()) => {
+            (MarkKind::Comment, SAVED)
+        }
         Edit::Ready(Change::Add(_)) => (MarkKind::Highlight, SAVED),
         Edit::Ready(Change::AddNote(_)) => (MarkKind::Comment, SAVED),
         Edit::Ready(Change::AddTextBox(_))

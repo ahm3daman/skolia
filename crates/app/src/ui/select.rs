@@ -46,17 +46,7 @@ pub(super) fn on_page(
         state.selecting = at.map(|_| Vec2::ZERO);
     } else if background.double_clicked() && !shift {
         // egui counts a double click by time alone, so a quick Shift-click must not be one.
-        let at = pointer.and_then(|p| char_at(state, page, geom, p));
-        state.selection = at.map(|(page, index)| {
-            let (first, last) = state
-                .text
-                .get(&page)
-                .map_or((index, index), |chars| selection::word_at(chars, index));
-            Selection {
-                anchor: (page, first),
-                head: (page, last),
-            }
-        });
+        state.selection = pointer.and_then(|p| word_under(state, page, geom, p));
     } else if background.clicked() {
         let at = pointer.and_then(|p| char_at(state, page, geom, p));
         // A plain click only clears.
@@ -123,6 +113,24 @@ fn edge_step(pointer: Pos2, view: Rect, dt: f32) -> Vec2 {
 fn char_at(state: &State, page: u32, geom: &PageGeom, pos: Pos2) -> Option<TextPos> {
     let (x, y) = page_point(geom, pos);
     selection::hit(state.text.get(&page)?, x, y).map(|index| (page, index))
+}
+
+/// The word under `pos`, as a selection.
+pub(super) fn word_under(
+    state: &State,
+    page: u32,
+    geom: &PageGeom,
+    pos: Pos2,
+) -> Option<Selection> {
+    let (page, index) = char_at(state, page, geom, pos)?;
+    let (first, last) = state
+        .text
+        .get(&page)
+        .map_or((index, index), |chars| selection::word_at(chars, index));
+    Some(Selection {
+        anchor: (page, first),
+        head: (page, last),
+    })
 }
 
 /// The engine's page point under a screen position: the inverse of `screen_rect`.

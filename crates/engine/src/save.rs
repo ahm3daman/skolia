@@ -266,6 +266,7 @@ mod tests {
             page_index: 250,
             quads: vec![[(10.0, 30.0), (90.0, 30.0), (10.0, 20.0), (90.0, 20.0)]],
             color: [255, 224, 120],
+            note: String::new(),
         };
         let start = Instant::now();
         handle

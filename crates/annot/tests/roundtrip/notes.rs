@@ -303,6 +303,63 @@ fn a_text_box_is_added_to_an_encrypted_file() {
     assert!(inked(&copy, 0, new.rect));
 }
 
+/// Comments the first words of a page, then edits, empties and removes the comment.
+#[track_caller]
+fn comment_on_words(name: &str, page: u32) {
+    let copy = copy_of(name);
+    let size = copy.sizes[page as usize];
+    let before = render(&copy, page);
+    let words = first_run(&before.chars, 4);
+    let plain = pixels(&before, size, words);
+    // Tinted, and the words still black.
+    let readable = |copy: &Copy| {
+        let shown = pixels(&render(copy, page), size, words);
+        shown.contains(&annot::COMMENT_TINT) && shown.iter().any(|p| p.iter().all(|&v| v < 60))
+    };
+    let mut new = annot::highlight(page, &[words], annot::COMMENT_TINT).expect("one line");
+    new.note = NOTE_TEXT.into();
+
+    change(&copy, Change::Add(vec![new])).expect("should add");
+
+    let marks = reopened(&copy, page);
+    assert_eq!(marks.len(), 1, "no second annotation: {name}");
+    assert_eq!(marks[0].kind, MarkKind::Highlight);
+    assert_eq!(marks[0].text, NOTE_TEXT);
+    assert!(marks[0].ours && readable(&copy), "{name} {page}");
+
+    for text in ["CHANGEDWORDS", ""] {
+        let mark = reopened(&copy, page).remove(0);
+        let edit = Change::EditNote {
+            page_index: page,
+            mark,
+            text: text.into(),
+        };
+        change(&copy, edit).expect("should edit");
+        let marks = reopened(&copy, page);
+        assert_eq!((marks.len(), marks[0].text.as_str()), (1, text));
+        assert!(readable(&copy), "{name} {page}: the tint stays");
+        // Other readers paint the saved appearance, so an edit must not drop it.
+        assert!(saved_text(&copy).contains("/AP<<"), "{name} {page}");
+    }
+    assert!(!saved_text(&copy).contains("CHANGEDWORDS"));
+
+    let mark = reopened(&copy, page).remove(0);
+    let remove = Change::Remove {
+        page_index: page,
+        mark,
+    };
+    change(&copy, remove).expect("should remove");
+    assert_eq!(reopened(&copy, page), Vec::new());
+    assert_eq!(pixels(&render(&copy, page), size, words), plain);
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn a_comment_on_words_is_added_edited_emptied_and_removed() {
+    comment_on_words("plain.pdf", 0);
+    comment_on_words("rotated.pdf", 1);
+}
+
 #[test]
 #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
 fn a_stale_edit_or_move_changes_nothing() {

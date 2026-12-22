@@ -21,6 +21,8 @@ pub struct Highlight {
     pub page_index: u32,
     pub quads: Vec<Quad>,
     pub color: [u8; 3],
+    /// The comment on the highlighted words; empty for none.
+    pub note: String,
 }
 
 /// One sticky comment to write.
@@ -50,7 +52,8 @@ pub enum Change {
     Add(Vec<Highlight>),
     AddNote(Note),
     AddTextBox(TextBox),
-    /// New words for a comment.
+    /// New words for a comment, whether a sticky note's or a highlight's; empty takes a
+    /// highlight's comment off it.
     EditNote {
         page_index: u32,
         mark: Mark,
@@ -127,7 +130,14 @@ pub(crate) fn apply(
         }
         Change::AddTextBox(new) => return add_text_box(page, new).map(Some),
         Change::EditNote { mark, text, .. } => {
-            let mut annotation = listed(page, mark, MarkKind::Comment)?;
+            // shortcut: Acrobat's formatted copy (`/RC`) stays and may still show the old words;
+            // clearing it needs our own FFI, when one is written for removal too.
+            // Never a text box, whose words are also drawn.
+            let kind = match mark.kind {
+                MarkKind::Highlight => MarkKind::Highlight,
+                _ => MarkKind::Comment,
+            };
+            let mut annotation = listed(page, mark, kind)?;
             annotation
                 .set_contents(&line_breaks(text))
                 .map_err(save_error)?;
@@ -321,6 +331,11 @@ fn add_highlight(page: &mut PdfPage, highlight: &Highlight) -> Result<(), Engine
             .create_attachment_point_at_end(PdfQuadPoints::new_from_values(
                 a.0, a.1, b.0, b.1, c.0, c.1, d.0, d.1,
             ))
+            .map_err(save_error)?;
+    }
+    if !highlight.note.is_empty() {
+        annotation
+            .set_contents(&line_breaks(&highlight.note))
             .map_err(save_error)?;
     }
     annotation.set_creator(CREATOR).map_err(save_error)?;

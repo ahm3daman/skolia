@@ -11,6 +11,9 @@ pub use text_box::{box_width, text_box};
 /// The side of a sticky comment's icon, in points.
 pub const NOTE_SIZE: f32 = 20.0;
 
+/// The faint tint of words that carry a comment: enough to find them, too little to hide any.
+pub const COMMENT_TINT: [u8; 3] = [224, 214, 252];
+
 /// A box of `size` points with its top left at `at`, moved as little as keeps it on a page of
 /// `page` points. All as displayed, from the page's bottom-left.
 pub fn placed(at: (f32, f32), size: (f32, f32), page: (f32, f32)) -> Rect {
@@ -46,6 +49,7 @@ pub fn highlight(
         page_index,
         quads,
         color,
+        note: String::new(),
     })
 }
 

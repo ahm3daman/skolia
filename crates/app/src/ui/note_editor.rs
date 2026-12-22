@@ -1,33 +1,42 @@
-//! The editor popup of a sticky comment or text box; `note_boxes` has what happens on the page.
+//! The editor popup of a comment or text box; `note_boxes` has what happens on the page.
+
+mod comment;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use eframe::egui::{self, Context, Id, Key, Modifiers, Pos2, Ui};
-use engine::{Change, Mark, MarkKind, Rect};
+use engine::{Change, Highlight, Mark, MarkKind, Rect};
 use keymap::ActionId;
 
 use crate::annotations;
 use crate::app::State;
 use crate::library::Edit;
-use crate::selection::Selection;
+
+pub(super) use comment::{comment_on, on_words};
 
 /// Where the editor's text is to go.
 enum Target {
-    /// A new one, its top left here; a text box dragged out also has a width and height.
+    /// A new text box, its top left here; one dragged out also has a width and height.
     New((f32, f32), Option<(f32, f32)>),
+    /// A new comment, on these words.
+    Selection(Vec<Highlight>),
     Existing(Mark),
 }
 
 /// The open comment or text box editor.
 pub struct Editor {
     page: u32,
-    /// `Comment` or `TextBox`.
+    /// `TextBox`, or for a comment `Highlight` (on words) or `Comment` (a sticky note).
     kind: MarkKind,
     page_size: (f32, f32),
     target: Target,
     text: String,
     /// Where on screen its window first shows.
     at: Pos2,
+    /// A comment's place beside what it is about, and where the line joining them starts.
+    beside: Option<(Pos2, Pos2)>,
+    /// Where its window was last painted.
+    shown: Option<egui::Rect>,
     /// Set until the text field has been given the keyboard.
     focus: bool,
     /// Whether the text field had the keyboard last frame.
@@ -41,8 +50,8 @@ pub struct Editor {
 impl Editor {
     fn new(page: u32, kind: MarkKind, page_size: (f32, f32), target: Target, at: Pos2) -> Self {
         let text = match &target {
-            Target::New(..) => String::new(),
             Target::Existing(mark) => mark.text.clone(),
+            _ => String::new(),
         };
         static OPENED: AtomicU64 = AtomicU64::new(0);
         Self {
@@ -52,6 +61,8 @@ impl Editor {
             target,
             text,
             at,
+            beside: None,
+            shown: None,
             focus: true,
             typing: false,
             serial: OPENED.fetch_add(1, Ordering::Relaxed),
@@ -79,10 +90,25 @@ impl Editor {
     /// Whether the text differs from what the file holds.
     fn changed(&self) -> bool {
         let before = match &self.target {
-            Target::New(..) => "",
             Target::Existing(mark) => &mark.text,
+            _ => "",
         };
         self.text.trim_end() != before.trim_end()
+    }
+
+    /// Whether there is something to write: words, or a highlight's comment being emptied.
+    fn writable(&self) -> bool {
+        !self.text.trim().is_empty() || self.commented()
+    }
+
+    /// Whether it is on a highlight that has a comment in the file.
+    fn commented(&self) -> bool {
+        matches!(&self.target, Target::Existing(mark) if mark.kind == MarkKind::Highlight && !mark.text.is_empty())
+    }
+
+    /// Whether this is a comment being read, to be put away by a click elsewhere.
+    pub(super) fn idle_comment(&self) -> bool {
+        self.kind != MarkKind::TextBox && !self.unsaved()
     }
 
     /// Whether closing it now would lose something typed.
@@ -97,7 +123,7 @@ impl Editor {
 
     /// What saving it asks for; `None` when there is nothing to write.
     fn edit(&self) -> Option<Edit> {
-        if !self.changed() || self.text.trim().is_empty() || self.read_only() {
+        if !self.changed() || !self.writable() || self.read_only() {
             return None;
         }
         let (page_index, page_size) = (self.page, self.page_size);
@@ -112,10 +138,14 @@ impl Editor {
             replacing,
         };
         Some(match (&self.target, self.kind) {
-            (Target::New(at, size), MarkKind::TextBox) => letter(*at, *size, None),
-            (Target::New(at, _), _) => Edit::Ready(Change::AddNote(annot::note(
-                page_index, *at, page_size, text,
-            ))),
+            (Target::New(at, size), _) => letter(*at, *size, None),
+            (Target::Selection(highlights), _) => {
+                let note = |h: &Highlight| Highlight {
+                    note: text.to_owned(),
+                    ..h.clone()
+                };
+                Edit::Ready(Change::Add(highlights.iter().map(note).collect()))
+            }
             (Target::Existing(mark), MarkKind::TextBox) => {
                 let &(left, _, _, top) = mark.rects.first()?;
                 letter((left, top), None, Some(mark.clone()))
@@ -144,28 +174,28 @@ fn held(editor: &Editor) -> String {
 }
 
 /// Opens the editor, unless one is open with something typed in it, or another document is on
-/// its way and would take the editor with it.
-fn open(state: &mut State, editor: Editor) {
-    if !state.opening && !hold(state) {
+/// its way and would take the editor with it. Says whether it did.
+fn open(state: &mut State, editor: Editor) -> bool {
+    let free = !state.opening && !hold(state);
+    if free {
         state.editor = Some(editor);
     }
+    free
 }
 
-/// An editor for a new comment or text box with its top left at page point `at`, a text box of
-/// `size` if one was dragged out.
+/// An editor for a new text box with its top left at page point `at`, of `size` if one was
+/// dragged out.
 pub(super) fn open_new(
     state: &mut State,
-    kind: MarkKind,
     page: u32,
     page_size: (f32, f32),
     at: (f32, f32),
     size: Option<(f32, f32)>,
     screen: Pos2,
 ) {
-    open(
-        state,
-        Editor::new(page, kind, page_size, Target::New(at, size), screen),
-    );
+    let target = Target::New(at, size);
+    let editor = Editor::new(page, MarkKind::TextBox, page_size, target, screen);
+    open(state, editor);
 }
 
 /// An editor for a comment or text box the page has.
@@ -183,33 +213,6 @@ pub(super) fn open_existing(
     let kind = mark.kind;
     let editor = Editor::new(page, kind, page_size, Target::Existing(mark), screen);
     open(state, editor);
-}
-
-/// A new sticky comment at the end of `selection`.
-pub(super) fn comment_on(ctx: &Context, state: &mut State, selection: Selection) {
-    let page = selection.end().0;
-    let Some(chars) = state.text.get(&page) else {
-        return;
-    };
-    let selected = &chars[selection.range_on(page, chars.len())];
-    let Some(last) = selected.iter().rev().find_map(|c| c.rect) else {
-        return;
-    };
-    let contents = state.opened.as_ref().and_then(|o| o.doc.as_ref().ok());
-    let Some(&size) = contents.and_then(|(_, sizes, _)| sizes.get(page as usize)) else {
-        return;
-    };
-    let screen = ctx.input(|i| i.pointer.latest_pos());
-    let screen = screen.unwrap_or_else(|| ctx.screen_rect().center());
-    open_new(
-        state,
-        MarkKind::Comment,
-        page,
-        size,
-        (last.2, last.3),
-        None,
-        screen,
-    );
 }
 
 /// Paints the editor and handles its keys. Call before the panes so those keys win.
@@ -237,53 +240,63 @@ pub fn show(ctx: &Context, state: &mut State) {
         )
     });
     let mut delete = false;
-    let title = match editor.kind {
-        MarkKind::TextBox => ActionId::AddTextBox.label(),
-        _ => ActionId::Comment.label(),
-    };
+    // A comment's box has no title and stays beside its words.
+    let comment = editor.kind != MarkKind::TextBox;
     let id = Id::new(("note_editor", editor.serial));
     let read_only = editor.read_only();
-    let can_save = !editor.saving && !changing && !editor.text.trim().is_empty();
-    egui::Window::new(title)
+    let can_save = !editor.saving && !changing && editor.writable();
+    let deletable = matches!(editor.target, Target::Existing(_))
+        && (editor.kind != MarkKind::Highlight || editor.commented());
+    let window = egui::Window::new(ActionId::AddTextBox.label())
         .id(id)
-        .default_pos(editor.at + egui::vec2(8.0, 8.0))
+        .title_bar(!comment)
+        .movable(!comment)
         .collapsible(false)
-        .resizable(false)
-        .show(ctx, |ui| {
-            if read_only {
-                ui.label("Made in another program: it can be moved or removed.");
-            }
-            // A `&str` can be read and copied from, not typed into.
-            let response = if read_only || editor.saving {
-                field(ui, id, &mut editor.text.as_str())
-            } else {
-                field(ui, id, &mut editor.text)
+        .resizable(false);
+    let window = match editor.beside {
+        Some((at, _)) => window.fixed_pos(at),
+        None => window.default_pos(editor.at + egui::vec2(8.0, 8.0)),
+    };
+    let shown = window.show(ctx, |ui| {
+        if read_only {
+            ui.label("Made in another program: it can be moved or removed.");
+        }
+        // A `&str` can be read and copied from, not typed into.
+        let response = if read_only || editor.saving {
+            field(ui, id, &mut editor.text.as_str())
+        } else {
+            field(ui, id, &mut editor.text)
+        };
+        if std::mem::take(&mut editor.focus) {
+            response.request_focus();
+        }
+        editor.typing = response.has_focus();
+        ui.horizontal(|ui| {
+            let button = |ui: &mut Ui, enabled, action: ActionId| {
+                let button = egui::Button::new(action.label());
+                let response = ui.add_enabled(enabled, button);
+                match action.default_shortcut() {
+                    "" => response.clicked(),
+                    keys => response.on_hover_text(keys).clicked(),
+                }
             };
-            if std::mem::take(&mut editor.focus) {
-                response.request_focus();
+            if !read_only {
+                save |= button(ui, can_save, ActionId::SaveNote);
             }
-            editor.typing = response.has_focus();
-            ui.horizontal(|ui| {
-                let button = |ui: &mut Ui, enabled, action: ActionId| {
-                    let button = egui::Button::new(action.label());
-                    let response = ui.add_enabled(enabled, button);
-                    match action.default_shortcut() {
-                        "" => response.clicked(),
-                        keys => response.on_hover_text(keys).clicked(),
-                    }
-                };
-                if !read_only {
-                    save |= button(ui, can_save, ActionId::SaveNote);
-                }
-                cancel |= button(ui, !editor.saving, ActionId::CancelNote);
-                if matches!(editor.target, Target::Existing(_)) {
-                    delete = button(ui, !editor.saving && !changing, ActionId::DeleteNote);
-                }
-                if editor.saving {
-                    ui.spinner();
-                }
-            });
+            cancel |= button(ui, !editor.saving, ActionId::CancelNote);
+            if deletable {
+                delete = button(ui, !editor.saving && !changing, ActionId::DeleteNote);
+            }
+            if editor.saving {
+                ui.spinner();
+            }
         });
+    });
+    if let Some(shown) = shown {
+        editor.shown = Some(shown.response.rect);
+        // A comment only being read is put away by a click anywhere else.
+        cancel |= editor.idle_comment() && shown.response.clicked_elsewhere();
+    }
 
     if editor.saving {
         return;
@@ -313,7 +326,9 @@ fn field(ui: &mut Ui, window: Id, text: &mut dyn egui::TextBuffer) -> egui::Resp
         .id(window.with("text"))
         .desired_rows(4)
         .desired_width(260.0);
-    ui.add(field)
+    // A long one scrolls, so the buttons stay on screen.
+    let scrolled = egui::ScrollArea::vertical().max_height(160.0);
+    scrolled.show(ui, |ui| ui.add(field)).inner
 }
 
 #[cfg(test)]
@@ -336,7 +351,9 @@ mod tests {
 
     #[test]
     fn only_typed_text_is_unsaved() {
-        let mut new = editor(MarkKind::Comment, Target::New((1.0, 2.0), None));
+        let words = annot::highlight(0, &[(10.0, 20.0, 30.0, 30.0)], annot::COMMENT_TINT);
+        let target = Target::Selection(words.into_iter().collect());
+        let mut new = editor(MarkKind::Highlight, target);
         assert!(!new.unsaved() && new.edit().is_none());
         new.text = " \n".into();
         assert!(!new.unsaved() && new.edit().is_none());
@@ -344,8 +361,15 @@ mod tests {
         assert!(new.unsaved());
         assert!(matches!(
             new.edit(),
-            Some(Edit::Ready(Change::AddNote(note))) if note.text == "typed"
+            Some(Edit::Ready(Change::Add(on))) if on[0].note == "typed"
         ));
+
+        // Emptying a highlight's comment takes it off; an emptied sticky note is not written.
+        for (kind, written) in [(MarkKind::Highlight, true), (MarkKind::Comment, false)] {
+            let mut old = editor(kind, Target::Existing(mark(kind, true)));
+            old.text.clear();
+            assert_eq!(old.edit().is_some(), written, "{kind:?}");
+        }
 
         let mut old = editor(
             MarkKind::Comment,

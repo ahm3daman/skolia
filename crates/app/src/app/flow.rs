@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use eframe::egui::{self, pos2, vec2, Event, Key, Modifiers, PointerButton, Pos2};
+use eframe::egui::{self, pos2, vec2, Event, Key, Modifiers, PointerButton, Pos2, Shape};
 use engine::MarkKind;
 
 use super::*;
@@ -14,6 +14,19 @@ struct Driven {
     ctx: egui::Context,
     app: SkoliaApp,
     frames: u32,
+    /// What the last frame painted.
+    painted: Vec<egui::epaint::ClippedShape>,
+}
+
+/// Where `text` is painted in `shape`.
+fn painted_at(shape: &Shape, text: &str) -> Option<egui::Rect> {
+    match shape {
+        Shape::Text(t) if t.galley.job.text == text => {
+            Some(t.galley.rect.translate(t.pos.to_vec2()))
+        }
+        Shape::Vec(shapes) => shapes.iter().find_map(|s| painted_at(s, text)),
+        _ => None,
+    }
 }
 
 impl Driven {
@@ -31,7 +44,7 @@ impl Driven {
             events,
             ..Default::default()
         };
-        let _ = self.ctx.run(input, |ctx| self.app.frame(ctx));
+        self.painted = self.ctx.run(input, |ctx| self.app.frame(ctx)).shapes;
     }
 
     /// Long enough for the next click not to count as a double click.
@@ -61,6 +74,21 @@ impl Driven {
             pressed,
             modifiers: Modifiers::NONE,
         }]);
+    }
+
+    /// The middle of a label or button reading `text`.
+    fn find(&self, text: &str) -> Option<Pos2> {
+        let mut shapes = self.painted.iter();
+        shapes.find_map(|c| painted_at(&c.shape, text).map(|r| r.center()))
+    }
+
+    #[track_caller]
+    fn press(&mut self, text: &str) {
+        self.rest();
+        let at = self
+            .find(text)
+            .unwrap_or_else(|| panic!("no {text} button"));
+        self.click(at);
     }
 
     fn click(&mut self, at: Pos2) {
@@ -103,7 +131,7 @@ impl Driven {
 
 #[test]
 #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
-fn comments_and_text_boxes_are_placed_typed_edited_and_dragged() {
+fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("paper.pdf");
     let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/plain.pdf");
@@ -117,6 +145,7 @@ fn comments_and_text_boxes_are_placed_typed_edited_and_dragged() {
         ctx,
         app,
         frames: 0,
+        painted: Vec::new(),
     };
     let rendered = |s: &State| s.text.contains_key(&0) && s.marks.contains_key(&0);
     window.until("the page", rendered);
@@ -206,22 +235,76 @@ fn comments_and_text_boxes_are_placed_typed_edited_and_dragged() {
         "{drawn:?} {scale}"
     );
 
-    // A comment, on two lines; then one given up with Esc.
-    let other = pos2(650.0, 250.0);
-    window.app.state.tool = Some(MarkKind::Comment);
-    window.click(other);
+    // A comment on the first line of text: select it and press the bar's button.
+    let on_screen = |x: f32, y: f32| top_left + vec2(x - kept.0, kept.3 - y) * scale;
+    let line = crate::selection::line_rects(&window.app.state.text[&0])[0];
+    let middle = (line.1 + line.3) / 2.0;
+    let (start, end) = (
+        on_screen(line.0 + 1.0, middle),
+        on_screen(line.2 - 1.0, middle),
+    );
+    window.drag(start, end);
+    window.rest();
+    window.press("Comment");
+    assert!(window.app.state.editor.is_some(), "the button opens it");
+    assert_eq!(window.app.state.selection, None);
     window.type_text("why?");
     window.key(Key::Enter, Modifiers::NONE);
     window.type_text("see page 2");
     window.key(Key::Enter, Modifiers::CTRL);
     window.until("the comment", |s| s.editor.is_none() && rendered(s));
-    let comments = window.marks(MarkKind::Comment);
-    assert_eq!(comments.len(), 1);
-    assert_eq!(comments[0].text, "why?\nsee page 2");
+    let commented = window.marks(MarkKind::Highlight);
+    assert_eq!(commented.len(), 1);
+    assert_eq!(commented[0].text, "why?\nsee page 2");
+    assert!(window.marks(MarkKind::Comment).is_empty(), "no sticky note");
 
+    // Hovering the words reads it.
+    window.frame(vec![Event::PointerMoved(start.lerp(end, 0.5))]);
+    window.rest();
+    window.rest();
+    assert!(window.find("why?\nsee page 2").is_some(), "the tooltip");
+
+    // A drag across them still selects, and opens nothing.
+    window.drag(start, end);
+    window.rest();
+    assert!(window.app.state.selection.is_some() && window.app.state.editor.is_none());
+
+    // A double click selects a word there, as anywhere else.
+    window.rest();
+    let at = start.lerp(end, 0.5);
+    window.frame(vec![Event::PointerMoved(at)]);
+    for pressed in [true, false, true, false] {
+        window.button(at, pressed);
+    }
+    window.rest();
+    assert!(window.app.state.selection.is_some(), "a word");
+    assert!(window.app.state.editor.is_none(), "and no box");
+
+    // A click reads and edits; a click elsewhere puts it away, if nothing was typed.
+    window.click(start.lerp(end, 0.5));
+    assert!(window.app.state.editor.is_some(), "a click opens it");
+    window.click(pos2(780.0, 600.0));
+    assert!(window.app.state.editor.is_none(), "a click elsewhere");
+    window.click(start.lerp(end, 0.5));
+    window.type_text(" again");
+    window.click(pos2(780.0, 600.0));
+    assert!(window.app.state.editor.is_some(), "typed words stay");
+    window.press("Save");
+    window.until("the new words", |s| s.editor.is_none() && rendered(s));
+    assert!(window.marks(MarkKind::Highlight)[0]
+        .text
+        .ends_with(" again"));
+
+    window.click(start.lerp(end, 0.5));
+    window.press("Delete");
+    window.until("the removal", |s| !s.changing && rendered(s));
+    assert!(window.marks(MarkKind::Highlight).is_empty());
+
+    // One given up with Esc writes nothing.
     let saved = std::fs::read(&path).expect("read");
-    window.app.state.tool = Some(MarkKind::Comment);
-    window.click(pos2(650.0, 520.0));
+    window.drag(start, end);
+    window.rest();
+    window.press("Comment");
     window.type_text("never mind");
     window.key(Key::Escape, Modifiers::NONE);
     assert!(window.app.state.editor.is_none());
@@ -230,8 +313,9 @@ fn comments_and_text_boxes_are_placed_typed_edited_and_dragged() {
     assert_eq!(window.app.state.save_error, None);
 
     // Esc for the find bar is not Esc for the words half typed behind it.
-    window.app.state.tool = Some(MarkKind::Comment);
-    window.click(pos2(650.0, 520.0));
+    window.drag(start, end);
+    window.rest();
+    window.press("Comment");
     window.type_text("half typed");
     window.key(Key::F, Modifiers::CTRL);
     window.rest();

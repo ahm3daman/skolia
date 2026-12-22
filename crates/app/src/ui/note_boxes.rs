@@ -1,6 +1,6 @@
-//! The comments and text boxes of a page, under the pointer: hover to read one or to see a box's
-//! outline, click to edit, drag to move, drag a corner to resize a box, and drag across the page
-//! with the text box tool to draw a new one.
+//! The comments and text boxes of a page, under the pointer: hover words or a sticky note to read
+//! its comment, click to edit, and for a text box hover to see its outline, drag to move it, drag a
+//! corner to resize it, and drag across the page with the text box tool to draw a new one.
 
 use eframe::egui::{self, CursorIcon, PointerButton, Pos2, Ui, Vec2};
 use engine::{Mark, MarkKind, Rect};
@@ -10,7 +10,7 @@ use crate::app::State;
 use crate::library::Edit;
 
 use super::layout::{screen_rect, PageGeom};
-use super::note_editor::{open_existing, open_new};
+use super::note_editor::{on_words, open_existing, open_new};
 use super::overlays::page_menu;
 use super::select::{last_seen, page_point};
 
@@ -21,7 +21,7 @@ const CLICK: f32 = 8.0;
 /// Points: the height of a box of one line, so pulling one flat changes nothing.
 const LEAST_HEIGHT: f32 = 17.4;
 
-/// A comment or text box being dragged, or a new text box being drawn.
+/// A text box being dragged, or a new one being drawn.
 pub struct Drag {
     page: u32,
     /// The one held; `None` for a new one.
@@ -124,8 +124,8 @@ fn preview(ui: &Ui, shown: egui::Rect) {
         .rect(shown, 0.0, fill, (1.0, look.stroke.color));
 }
 
-/// What an armed tool does on a page: a click places a comment or text box, and a drag draws the
-/// text box's rectangle.
+/// What an armed text box tool does on a page: a click places one, and a drag draws its
+/// rectangle.
 pub(super) fn place(
     ui: &Ui,
     state: &mut State,
@@ -133,11 +133,19 @@ pub(super) fn place(
     geom: &PageGeom,
     background: &egui::Response,
 ) {
-    // The rectangle drawn stays while its words are typed.
-    if let Some(rect) = state.editor.as_ref().and_then(|editor| editor.drawn(page)) {
-        preview(ui, screen_rect(geom, rect));
+    // The rectangle drawn stays while its words are typed, and so do the words of a comment.
+    if let Some(editor) = &state.editor {
+        if let Some(rect) = editor.drawn(page) {
+            preview(ui, screen_rect(geom, rect));
+        }
+        for rect in editor.tinted(page) {
+            let fill = ui.visuals().selection.bg_fill.gamma_multiply(0.25);
+            ui.painter().rect_filled(screen_rect(geom, rect), 0.0, fill);
+        }
     }
-    let Some(kind) = state.tool else { return };
+    if state.tool != Some(MarkKind::TextBox) {
+        return;
+    }
     if background.hovered() || background.dragged() {
         ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
     }
@@ -147,10 +155,10 @@ pub(super) fn place(
     if let Some(at) = clicked {
         state.tool = None;
         let point = page_point(geom, at);
-        open_new(state, kind, page, geom.size, point, None, at);
+        open_new(state, page, geom.size, point, None, at);
         return;
     }
-    if kind == MarkKind::TextBox && background.drag_started_by(PointerButton::Primary) {
+    if background.drag_started_by(PointerButton::Primary) {
         let press = ui.input(|i| i.pointer.press_origin());
         state.drag = press.map(|press| Drag {
             page,
@@ -178,30 +186,34 @@ pub(super) fn place(
         state.tool = None;
         let meant = shown.width() > CLICK || shown.height() > CLICK;
         let size = meant.then_some((rect.2 - rect.0, rect.3 - rect.1));
-        open_new(
-            state,
-            kind,
-            page,
-            geom.size,
-            (rect.0, rect.3),
-            size,
-            pointer,
-        );
+        open_new(state, page, geom.size, (rect.0, rect.3), size, pointer);
     }
 }
 
-/// Makes the page's comments and text boxes respond.
+/// The page's marks that `wanted` picks, cloned so a menu can change `state`; a page has few of
+/// those that respond, unlike plain highlights.
+fn picked(state: &State, page: u32, wanted: impl Fn(&Mark) -> bool) -> Vec<Mark> {
+    let marks = state.marks.get(&page).into_iter().flatten();
+    marks.filter(|mark| wanted(mark)).cloned().collect()
+}
+
+/// Makes commented words respond, and keeps an open comment beside its words. Call before the
+/// links, so that a link among those words stays clickable.
+pub(super) fn on_comments(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
+    if let Some(editor) = &mut state.editor {
+        editor.follow(ui.ctx(), ui.clip_rect(), page, geom);
+    }
+    // An armed tool places onto whatever is there, and a Shift-click extends the selection.
+    if state.tool.is_none() && !ui.input(|i| i.modifiers.shift) {
+        let commented = |m: &Mark| m.kind == MarkKind::Highlight && !m.text.is_empty();
+        let marks = picked(state, page, commented);
+        on_words(ui, state, page, geom, &marks);
+    }
+}
+
+/// Makes the page's sticky notes and text boxes respond.
 pub(super) fn on_page(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
-    let Some(marks) = state.marks.get(&page) else {
-        return;
-    };
-    // Cloned so the menu can change `state`; a page has few of these.
-    let notes: Vec<Mark> = marks
-        .iter()
-        .filter(|mark| mark.kind != MarkKind::Highlight)
-        .cloned()
-        .collect();
-    for mark in notes {
+    for mark in picked(state, page, |m| m.kind != MarkKind::Highlight) {
         let Some(&rect) = mark.rects.first() else {
             continue;
         };
@@ -223,7 +235,13 @@ pub(super) fn on_page(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
             ))
         });
         let id = ui.id().with(("note", page, mark.index));
-        let mut response = ui.interact(reach, id, egui::Sense::click_and_drag());
+        // A sticky note stays where its writer put it.
+        let sense = if text_box {
+            egui::Sense::click_and_drag()
+        } else {
+            egui::Sense::click()
+        };
+        let mut response = ui.interact(reach, id, sense);
         let corner = response
             .hover_pos()
             .filter(|_| sizable)
@@ -233,7 +251,7 @@ pub(super) fn on_page(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
             None => CursorIcon::PointingHand,
         });
         let quiet = state.drag.is_none() && state.editor.is_none();
-        if mark.kind == MarkKind::Comment && !mark.text.is_empty() && quiet {
+        if !text_box && !mark.text.is_empty() && quiet {
             response = response.on_hover_text(&mark.text);
         }
         page_menu(&response, state, page, geom);
