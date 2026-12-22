@@ -6,7 +6,7 @@
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
-- 2026-12-22: Owner confirmed comments on text work; added a small icon to tell them from plain highlights (icon not yet seen by hand).
+- 2026-12-22: Owner confirmed comments on text work; added a small icon to tell them from plain highlights, then made it see-through.
 - 2026-12-22: Comments now sit on the selected text (faint tint, box beside it), not a movable icon; F2.4 criterion changed. Look not yet checked by hand.
 - 2026-12-22: Text boxes: drag to draw one, drag a corner to resize both ways, see-through preview. Feel not yet checked by hand.
 - 2026-12-22: F2.4 sticky comments and text boxes: place, edit, drag, remove; text boxes are Arial outlines (ADR-0006). Drag feel and Acrobat not yet checked.

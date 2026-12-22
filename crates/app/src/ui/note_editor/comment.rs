@@ -16,6 +16,8 @@ use super::{open, open_existing, Editor, Target};
 /// About what a comment box takes up before it has been painted, in logical pixels.
 const BOX: Vec2 = vec2(285.0, 140.0);
 const GAP: f32 = 12.0;
+/// How solid the icon on commented words is.
+const FAINT: f32 = 0.4;
 
 /// A new comment on the words of `selection`, which must all be in `state.text`.
 pub(in crate::ui) fn comment_on(ctx: &Context, state: &mut State, selection: Selection) {
@@ -45,10 +47,12 @@ fn badge(first: egui::Rect) -> egui::Rect {
     egui::Rect::from_min_max(corner - Vec2::splat(side), corner)
 }
 
-/// A small speech bubble, its tail towards the words.
+/// A small see-through speech bubble, its tail towards the words.
 fn bubble(ui: &Ui, area: egui::Rect) {
     let look = ui.visuals().selection;
-    let (side, line) = (area.width(), (1.0, look.stroke.color));
+    // Where it falls on the line above, the words there must still read through it.
+    let fill = look.bg_fill.gamma_multiply(FAINT);
+    let (side, line) = (area.width(), (1.0, look.stroke.color.gamma_multiply(FAINT)));
     let body = egui::Rect::from_min_size(area.min, vec2(side, side * 0.75));
     let tail = vec![
         pos2(body.center().x, body.bottom()),
@@ -56,8 +60,8 @@ fn bubble(ui: &Ui, area: egui::Rect) {
         area.right_bottom(),
     ];
     let painter = ui.painter();
-    painter.rect(body, side * 0.2, look.bg_fill, line);
-    painter.add(egui::Shape::convex_polygon(tail, look.bg_fill, line));
+    painter.rect(body, side * 0.2, fill, line);
+    painter.add(egui::Shape::convex_polygon(tail, fill, line));
     for down in [0.35, 0.65] {
         let y = body.top() + body.height() * down;
         let ends = [body.left() + side * 0.2, body.right() - side * 0.2];
