@@ -431,6 +431,11 @@ impl SkoliaApp {
 }
 
 impl eframe::App for SkoliaApp {
+    fn raw_input_hook(&mut self, ctx: &eframe::egui::Context, input: &mut eframe::egui::RawInput) {
+        let points_per_line = ctx.options(|o| o.line_scroll_speed);
+        crate::touchpad::apply_directly(&mut input.events, points_per_line);
+    }
+
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
         self.state.poll_library();
         crate::ui::quick_open::show(ctx, &mut self.state);

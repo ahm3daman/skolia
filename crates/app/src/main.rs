@@ -4,6 +4,7 @@ mod app;
 mod cache;
 mod history;
 mod library;
+mod touchpad;
 mod ui;
 
 use std::path::{Path, PathBuf};
@@ -42,7 +43,12 @@ fn main() -> anyhow::Result<()> {
     let dll_path = find_pdfium_dll()?;
     let engine = engine::EngineHandle::spawn(&dll_path)?;
 
-    let native_options = eframe::NativeOptions::default();
+    // On a two-GPU laptop the integrated one drives the screen; drawing on the other made frames
+    // arrive in bursts. WGPU_POWER_PREF=high overrides, e.g. for a desktop whose screen hangs
+    // off the discrete card while the integrated one is also enabled.
+    let mut native_options = eframe::NativeOptions::default();
+    native_options.wgpu_options.power_preference = eframe::wgpu::util::power_preference_from_env()
+        .unwrap_or(eframe::wgpu::PowerPreference::LowPower);
     eframe::run_native(
         "Skolia",
         native_options,
