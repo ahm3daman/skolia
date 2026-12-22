@@ -10,4 +10,5 @@ pub mod quick_open;
 mod select;
 pub mod selection_bar;
 pub mod sidebar;
+mod toolbar;
 pub mod viewer;
