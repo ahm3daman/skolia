@@ -5,9 +5,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use pdfium_render::prelude::*;
 
-use crate::{geometry, DocHandle, TextChar};
+use crate::{geometry, order, DocHandle, TextChar};
 
-/// Every character of the page, in Pdfium's order (which a selection's indices refer to).
+/// Every character of the page in reading order (which a selection's indices refer to).
 pub(crate) fn page_chars(page: &PdfPage) -> Vec<TextChar> {
     let Ok(text) = page.text() else {
         return Vec::new();
@@ -28,16 +28,22 @@ pub(crate) fn page_chars(page: &PdfPage) -> Vec<TextChar> {
                 units.next();
             }
         }
-        out.push(TextChar {
-            ch: char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER),
-            rect: c
-                .loose_bounds()
-                .ok()
-                .and_then(|bounds| geometry::shown_rect(page, bounds))
-                .filter(|&(left, bottom, right, top)| right > left && top > bottom),
-        });
+        let c_box = c
+            .loose_bounds()
+            .ok()
+            .and_then(|bounds| geometry::shown_rect(page, bounds))
+            .filter(|&(left, bottom, right, top)| right > left && top > bottom);
+        let ch = char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER);
+        // The baseline's direction: a synthetic italic only leans the letters and stays level.
+        let level = c.get_rotation_counter_clockwise_radians().abs() < 0.1;
+        out.push((TextChar { ch, rect: c_box }, level));
     }
-    out
+    // A turned page shows its text on its side, where lines cannot be told apart this way.
+    if matches!(page.rotation(), Ok(PdfPageRenderRotation::None)) {
+        order::reading_order(out)
+    } else {
+        out.into_iter().map(|(c, _)| c).collect()
+    }
 }
 
 /// The characters of each of `pages`, empty for one that cannot be read. Stops early once
@@ -157,6 +163,21 @@ mod tests {
         assert_eq!((pages[0].0, text.as_str()), (0, "hello world"));
         assert_eq!(pages[1], (7, Vec::new()), "no such page");
         assert!(read(true).is_empty());
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn a_formula_stored_after_the_text_is_read_where_it_is_shown() {
+        // As Chrome prints it: the words first, with a gap, and the formula after them all, in
+        // a synthetic italic (leaning letters on a level baseline).
+        let pdf = content_pdf(
+            "BT /F1 12 Tf 72 700 Td (so ) Tj 78 0 Td (holds) Tj ET \
+             BT /F1 12 Tf 72 680 Td (The end.) Tj ET \
+             BT /F1 12 Tf 1 0 0.25 1 88 700 Tm (Q = 0 and) Tj ET",
+            0,
+        );
+        let text: String = chars_of(&pdf).iter().map(|c| c.ch).collect();
+        assert_eq!(text, "so Q = 0 and holds\nThe end.");
     }
 
     #[test]

@@ -12,6 +12,7 @@ use thiserror::Error;
 
 mod dark;
 mod geometry;
+mod order;
 mod outline;
 mod render;
 mod search;

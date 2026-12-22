@@ -6,6 +6,7 @@
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: Selection fixed on web-printed PDFs: formulas stored after the text are read in place.
 - 2026-12-22: F2.2 selection bar: copy and search work; colours, comment, LaTeX disabled (owner agreed). Math italics fixed.
 - 2026-12-22: F2.1 text selection (drag, + handle, Shift-click, double-click word); engine returns page characters.
 - 2026-12-22: Phase 2 kicked off: plan approved, ADR-0004 (engine owns Pdfium calls), tests/corpus built, oversized files split before features.

@@ -106,7 +106,7 @@ _Gate: A 500-page paper opens in under 1 s, scrolls smoothly at 60 fps on your l
 ### Phase 2 — Annotations
 _Gate: Highlights, comments and text boxes made here open correctly in Acrobat or SumatraPDF, and survive a save/close/reopen._
 
-- [x] **F2.1** Selection with + handle and Shift-click — `done` · Marking up — Unit and pdfium tests (selection.rs, engine text.rs), and drag, + handle, Shift-click and double-click word tried in the release build on the two-column test PDF. Dragging past the window edge does not auto-scroll yet.
+- [x] **F2.1** Selection with + handle and Shift-click — `done` · Marking up — Unit and pdfium tests (selection.rs, engine text.rs), and drag, + handle, Shift-click and double-click word tried in the release build on the two-column test PDF. Dragging past the window edge does not auto-scroll yet. Pages that store formulas after the text (Chrome print-to-PDF) are put back in reading order (order.rs tests); stacked parts such as sum limits may still copy out of order.
 - [x] **F2.2** Floating selection bar — `done` · Marking up — Copy (button, Ctrl+C) reads never-rendered pages too and search fills the find bar; tried in the release build, plus unit tests for text and placement. A word hyphenated across lines copies whole, but search does not find it where it is split.
 - [ ] **F2.3** Named highlight palette — `planned` · Marking up
 - [ ] **F2.4** Comments and text boxes — `planned` · Marking up
