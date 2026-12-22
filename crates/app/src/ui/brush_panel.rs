@@ -72,9 +72,32 @@ pub(super) fn show(ctx: &Context, state: &mut State, area: Rect) {
                     }
                 });
                 settings(ui, state, kind);
-                // F3.3 saves it; until then this must be plain to see.
-                ui.weak("Ink is not saved yet.");
+                if kind == Kind::Eraser {
+                    let key = ActionId::PenErase.default_shortcut();
+                    ui.weak(format!(
+                        "A pen button set to {key} erases while held, with any brush."
+                    ));
+                }
+                ui.weak(NOT_SAVED);
             });
+        });
+}
+
+// F3.3 saves it; until then this must be plain to see.
+const NOT_SAVED: &str = "Ink is not saved yet.";
+
+/// The same warning for ink drawn with the pen while no card shows, at the foot of `area`. It
+/// takes no input, so the pen draws through it.
+pub(super) fn unsaved(ctx: &Context, state: &State, area: Rect) {
+    if state.ink.held.is_some() || state.ink.pages.values().all(Vec::is_empty) {
+        return;
+    }
+    egui::Area::new(egui::Id::new("unsaved_ink"))
+        .pivot(Align2::RIGHT_BOTTOM)
+        .fixed_pos(area.right_bottom() + egui::vec2(-16.0, -8.0))
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| ui.weak(NOT_SAVED));
         });
 }
 

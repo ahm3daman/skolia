@@ -1,4 +1,4 @@
-//! A brush held in the whole window: it draws, and nothing else takes the pointer.
+//! Drawing in the whole window: with a brush held, with the pen, and with the pen's button.
 
 use eframe::egui::{TouchDeviceId, TouchId, TouchPhase};
 use ink::Kind;
@@ -37,14 +37,18 @@ fn pen(at: Pos2, phase: TouchPhase, force: f32) -> Vec<Event> {
     }
 }
 
-#[test]
-#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
-fn a_held_brush_draws_over_text_and_selects_nothing() {
-    let (_dir, path, mut window) = open("plain.pdf");
-    let original = std::fs::read(&path).expect("read");
+/// The pen held over the tablet without touching it, which carries no pressure.
+fn hover(at: Pos2) -> Vec<Event> {
+    let mut events = pen(at, TouchPhase::Move, 0.0);
+    if let Some(Event::Touch { force, .. }) = events.first_mut() {
+        *force = None;
+    }
+    events
+}
 
-    // A line of the page that a drag selects words on.
-    let (from, to) = (0..40)
+/// The two ends of a line of the page that a mouse drag selects words on.
+fn a_line_of_text(window: &mut Driven) -> (Pos2, Pos2) {
+    (0..40)
         .map(|row| 80.0 + 8.0 * row as f32)
         .map(|y| (pos2(250.0, y), pos2(650.0, y)))
         .find(|&(from, to)| {
@@ -52,7 +56,165 @@ fn a_held_brush_draws_over_text_and_selects_nothing() {
             window.rest();
             window.app.state.selection.is_some()
         })
-        .expect("a line of text");
+        .expect("a line of text")
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn the_pen_draws_without_a_brush_and_never_selects() {
+    let (_dir, _path, mut window) = open("plain.pdf");
+    let (from, to) = a_line_of_text(&mut window);
+    // Right of the words, clear of the selection's bar.
+    window.click(pos2(700.0, 500.0));
+    assert_eq!(window.app.state.selection, None);
+
+    // Hovering draws nothing.
+    window.frame(hover(from));
+    window.frame(hover(to));
+    window.rest();
+    assert_eq!(strokes(&window), []);
+    assert_eq!(window.find("Ink is not saved yet."), None);
+
+    window.pen_stroke(from, to);
+    assert_eq!(strokes(&window), [Kind::Pen]);
+    assert_eq!(held(&window), None);
+    assert_eq!(window.app.state.selection, None);
+    assert!(window.find("Ink is not saved yet.").is_some());
+
+    // Two taps, which from a mouse would select a word.
+    for _ in 0..2 {
+        window.frame(hover(from));
+        window.frame(pen(from, TouchPhase::Start, 0.3));
+        window.frame(pen(from, TouchPhase::End, 0.3));
+    }
+    window.rest();
+    assert_eq!(window.app.state.selection, None);
+    assert_eq!(strokes(&window).len(), 3);
+
+    // The mouse selects as ever and draws nothing, and the pen leaves the selection be.
+    window.drag(from, to);
+    window.rest();
+    let selected = window.app.state.selection;
+    assert!(selected.is_some());
+    assert_eq!(strokes(&window).len(), 3);
+    window.pen_stroke(from + vec2(0.0, 80.0), to + vec2(0.0, 80.0));
+    assert_eq!(window.app.state.selection, selected);
+    assert_eq!(strokes(&window).len(), 4);
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn the_pens_button_erases_until_it_is_let_go() {
+    let (_dir, _path, mut window) = open("plain.pdf");
+    let (first, second) = (pos2(300.0, 200.0), pos2(300.0, 400.0));
+    let along = vec2(200.0, 0.0);
+    window.pen_stroke(first, first + along);
+    window.pen_stroke(second, second + along);
+    assert_eq!(strokes(&window).len(), 2);
+
+    // Held, the pen erases what it moves over, touching or not.
+    window.frame(hover(first - vec2(0.0, 20.0)));
+    window.key(Key::X, Modifiers::NONE);
+    assert_eq!(strokes(&window).len(), 2);
+    window.frame(hover(first + along / 2.0));
+    window.frame(hover(first + vec2(0.0, 20.0)));
+    assert_eq!(strokes(&window).len(), 1);
+    // Touching the tablet while it is held draws nothing.
+    let blank = pos2(300.0, 300.0);
+    window.pen_stroke(blank, blank + along);
+    assert_eq!(strokes(&window).len(), 1);
+
+    // Let go, nothing more goes, and the pen draws again.
+    window.frame(vec![Event::Key {
+        key: Key::X,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    window.frame(hover(second - vec2(0.0, 20.0)));
+    window.frame(hover(second + vec2(0.0, 20.0)));
+    assert_eq!(strokes(&window).len(), 1);
+    window.pen_stroke(blank, blank + along);
+    assert_eq!(strokes(&window).len(), 2);
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn the_pen_draws_over_a_text_box_and_does_not_open_it() {
+    let (_dir, _path, mut window) = open("plain.pdf");
+    window.app.state.tool = Some(MarkKind::TextBox);
+    window.click(pos2(600.0, 420.0));
+    window.type_text("a box");
+    window.key(Key::Enter, Modifiers::CTRL);
+    window.until("the save", |s| {
+        s.editor.is_none() && s.saving.is_none() && s.marks.contains_key(&0)
+    });
+    window.rest();
+
+    let inside = pos2(610.0, 425.0);
+    window.pen_stroke(inside, inside + vec2(40.0, 30.0));
+    assert!(window.app.state.editor.is_none());
+    assert_eq!(strokes(&window), [Kind::Pen]);
+    // The mouse opens it as before.
+    window.click(inside);
+    assert!(window.app.state.editor.is_some());
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn a_pen_tap_on_a_link_draws_and_does_not_follow_it() {
+    let (_dir, _path, mut window) = open("plain.pdf");
+    let everywhere = engine::PageLink {
+        rect: (0.0, 0.0, 10_000.0, 10_000.0),
+        page_index: 0,
+    };
+    window.app.state.links.insert(0, vec![everywhere]);
+    let at = pos2(400.0, 300.0);
+
+    window.rest();
+    window.frame(hover(at));
+    window.frame(pen(at, TouchPhase::Start, 0.4));
+    window.frame(pen(at, TouchPhase::End, 0.4));
+    assert_eq!(window.app.state.jump_to_page, None);
+    assert_eq!(strokes(&window), [Kind::Pen]);
+
+    // The mouse follows it.
+    window.rest();
+    window.frame(vec![Event::PointerMoved(at + vec2(20.0, 0.0))]);
+    window.button(at, true);
+    window.button(at, false);
+    assert_eq!(window.app.state.jump_to_page, Some(0));
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn a_menu_stays_open_under_the_pen() {
+    let (_dir, _path, mut window) = open("plain.pdf");
+    let blank = pos2(250.0, 450.0);
+    window.secondary_click(pos2(600.0, 250.0));
+    window.frame(hover(blank));
+    window.rest();
+    assert!(window.find("Rotate page right").is_some());
+
+    // A tap outside closes it and leaves no dot.
+    window.pen_stroke(blank, blank);
+    assert_eq!(window.find("Rotate page right"), None);
+    assert_eq!(strokes(&window), []);
+
+    // A tap on one of its rows takes it.
+    window.secondary_click(pos2(600.0, 250.0));
+    let row = window.find("Rotate page right").expect("the menu");
+    window.pen_stroke(row, row);
+    assert_eq!(window.app.state.turns(0), 1);
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn a_held_brush_draws_over_text_and_selects_nothing() {
+    let (_dir, path, mut window) = open("plain.pdf");
+    let original = std::fs::read(&path).expect("read");
+    let (from, to) = a_line_of_text(&mut window);
 
     // Taking the pen drops the selection, and the same drag now only draws.
     window.key(Key::P, Modifiers::NONE);
@@ -118,6 +280,16 @@ fn a_held_brush_draws_over_text_and_selects_nothing() {
 }
 
 impl Driven {
+    /// The pen brought near, put down at `from`, and lifted at `to`.
+    fn pen_stroke(&mut self, from: Pos2, to: Pos2) {
+        self.rest();
+        self.frame(hover(from));
+        self.frame(pen(from, TouchPhase::Start, 0.4));
+        self.frame(pen(from.lerp(to, 0.5), TouchPhase::Move, 0.5));
+        self.frame(pen(to, TouchPhase::End, 0.5));
+        self.rest();
+    }
+
     fn secondary_click(&mut self, at: Pos2) {
         self.rest();
         self.frame(vec![Event::PointerMoved(at)]);

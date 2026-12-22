@@ -19,7 +19,9 @@ use windows::Win32::UI::Input::Pointer::{
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     PEN_FLAG_BARREL, PEN_MASK_PRESSURE, PEN_MASK_TILT_X, PEN_MASK_TILT_Y, POINTER_INPUT_TYPE,
-    PT_PEN, WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE,
+    PT_PEN, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
+    WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN,
+    WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
 const MAX_LATENCY_SAMPLES: usize = 1000;
@@ -51,6 +53,39 @@ struct Shared {
     start: Instant,
     pending: Vec<WmSample>,
     ctx: egui::Context,
+    /// What a held pen button might send instead of the barrel flag, one line each.
+    events: Vec<String>,
+    /// The pen's last button bits and flags, so only changes are noted.
+    pen_bits: (u32, u32),
+}
+
+impl Shared {
+    fn note(&mut self, what: String) {
+        let ms = self.start.elapsed().as_millis();
+        self.events.push(format!("{ms} {what}"));
+        self.ctx.request_repaint();
+    }
+}
+
+/// A key or mouse button message in words; the driver may send either for a pen button.
+fn message_name(msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<String> {
+    let name = match msg {
+        WM_KEYDOWN | WM_SYSKEYDOWN => {
+            let repeat = (lparam.0 >> 30) & 1;
+            return Some(format!("key down vk=0x{:02X} repeat={repeat}", wparam.0));
+        }
+        WM_KEYUP | WM_SYSKEYUP => return Some(format!("key up vk=0x{:02X}", wparam.0)),
+        WM_LBUTTONDOWN => "mouse left down",
+        WM_LBUTTONUP => "mouse left up",
+        WM_RBUTTONDOWN => "mouse right down",
+        WM_RBUTTONUP => "mouse right up",
+        WM_MBUTTONDOWN => "mouse middle down",
+        WM_MBUTTONUP => "mouse middle up",
+        WM_XBUTTONDOWN => "mouse side button down",
+        WM_XBUTTONUP => "mouse side button up",
+        _ => return None,
+    };
+    Some(name.to_owned())
 }
 
 unsafe extern "system" fn subclass_proc(
@@ -61,6 +96,12 @@ unsafe extern "system" fn subclass_proc(
     _uidsubclass: usize,
     dwrefdata: usize,
 ) -> LRESULT {
+    if let Some(what) = message_name(msg, wparam, lparam).filter(|_| dwrefdata != 0) {
+        let shared = &*(dwrefdata as *const RefCell<Shared>);
+        if let Ok(mut b) = shared.try_borrow_mut() {
+            b.note(what);
+        }
+    }
     if dwrefdata != 0 && matches!(msg, WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP) {
         let shared = &*(dwrefdata as *const RefCell<Shared>);
         let t_recv = Instant::now();
@@ -86,6 +127,15 @@ unsafe extern "system" fn subclass_proc(
                 let mut b = shared.borrow_mut();
                 let elapsed_ms = b.start.elapsed().as_secs_f64() * 1000.0;
                 let ctx = b.ctx.clone();
+                // Buttons 1 to 5 of the pointer (0x10 to 0x100) and the pen's own flags.
+                let bits = (info.pointerInfo.pointerFlags.0 & 0x1F0, info.penFlags);
+                if bits != b.pen_bits {
+                    b.pen_bits = bits;
+                    b.note(format!(
+                        "pen buttons=0x{:03X} pen_flags=0x{:X}",
+                        bits.0, bits.1
+                    ));
+                }
                 b.pending.push(WmSample {
                     t_recv,
                     elapsed_ms,
@@ -121,6 +171,8 @@ struct App {
     shared: Rc<RefCell<Shared>>,
     samples_log: BufWriter<File>,
     latency_log: BufWriter<File>,
+    events_log: BufWriter<File>,
+    recent_events: VecDeque<String>,
 
     pen_strokes: Vec<Stroke>,
     pen_active: bool, // tip in contact, i.e. actually drawing (not hovering)
@@ -168,6 +220,8 @@ impl App {
             start: Instant::now(),
             pending: Vec::new(),
             ctx: cc.egui_ctx.clone(),
+            events: Vec::new(),
+            pen_bits: (0, 0),
         }));
 
         if !hwnd.is_invalid() {
@@ -196,6 +250,8 @@ impl App {
             shared,
             samples_log,
             latency_log,
+            events_log: open_csv("events.csv", "timestamp_ms event\n"),
+            recent_events: VecDeque::new(),
             pen_strokes: Vec::new(),
             pen_active: false,
             other_strokes: Vec::new(),
@@ -272,6 +328,7 @@ impl App {
     fn flush_logs(&mut self) {
         let _ = self.samples_log.flush();
         let _ = self.latency_log.flush();
+        let _ = self.events_log.flush();
     }
 }
 
@@ -443,6 +500,15 @@ impl eframe::App for App {
             }
         }
 
+        let new_events = std::mem::take(&mut self.shared.borrow_mut().events);
+        for line in new_events {
+            let _ = writeln!(self.events_log, "{line}");
+            self.recent_events.push_back(line);
+            if self.recent_events.len() > 15 {
+                self.recent_events.pop_front();
+            }
+        }
+
         egui::TopBottomPanel::top("overlay").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 if let Some((p50, p95, n)) = percentiles(&self.latencies_wm) {
@@ -466,6 +532,11 @@ impl eframe::App for App {
                 "Draw with the Huion pen (blue = WM_POINTER fallback), or mouse/trackpad (green = egui path). \
                  Data logged to samples.csv and latency.csv in this directory (overwritten each run).",
             );
+            ui.separator();
+            ui.label("Keys and buttons received (newest last, also in events.csv):");
+            for line in &self.recent_events {
+                ui.monospace(line);
+            }
         });
 
         egui::CentralPanel::default().show(ctx, |ui| {

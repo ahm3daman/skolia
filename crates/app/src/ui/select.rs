@@ -38,7 +38,7 @@ pub(super) fn on_page(
     }
     let dragged_to = last_seen(ui.ctx());
 
-    if state.tool.is_some() || state.ink.held.is_some() {
+    if state.tool.is_some() || state.ink.takes_pointer() {
         // The click places a comment or text box, or draws, instead.
     } else if background.drag_started_by(PointerButton::Primary) {
         let at = press.and_then(|p| char_at(state, page, geom, p));
@@ -173,8 +173,14 @@ fn paint(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom, lines: &mut Vec
     // Just off the corner, to hide as little of the text after the selection as it can.
     let centre = last.right_bottom() + Vec2::splat(HANDLE_RADIUS * 0.6);
     let area = egui::Rect::from_center_size(centre, Vec2::splat(HANDLE_RADIUS * 2.0));
+    // A pen draws over it.
+    let sense = if state.ink.takes_pointer() {
+        egui::Sense::hover()
+    } else {
+        egui::Sense::drag()
+    };
     let handle = ui
-        .interact(area, egui::Id::new("selection_handle"), egui::Sense::drag())
+        .interact(area, egui::Id::new("selection_handle"), sense)
         .on_hover_cursor(egui::CursorIcon::Grab);
     if handle.drag_started_by(PointerButton::Primary) {
         state.selection = Some(Selection {

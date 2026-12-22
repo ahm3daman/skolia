@@ -6,6 +6,7 @@ mod cache;
 mod history;
 mod ink_state;
 mod library;
+mod pen;
 mod search_state;
 mod selection;
 mod touchpad;

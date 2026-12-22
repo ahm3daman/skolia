@@ -1,4 +1,4 @@
-//! Drawing on a page: takes the pen and mouse while a brush is held, and paints the page's ink.
+//! Drawing on a page: takes the pen, and the mouse while a brush is held, and paints the ink.
 
 use eframe::egui::{self, CursorIcon, Ui, Vec2};
 use ink::{Brush, Kind};
@@ -18,25 +18,29 @@ pub(super) fn on_page(
     geom: &PageGeom,
     background: &egui::Response,
 ) {
-    if let Some(kind) = state.ink.held {
-        let may_start = background.is_pointer_button_down_on() || background.clicked();
-        let (events, time, pointer) =
-            ui.input(|i| (i.events.clone(), i.time, i.pointer.latest_pos()));
-        if pointer.is_some_and(|at| geom.rect.contains(at)) {
-            state.ink.erase_on(page);
-        }
-        state.ink.feed(page, &events, may_start, time, |pos| {
-            // A stroke is held to its page. An eraser is not: held to the edge, it would rub
-            // out ink the pointer never touched.
-            let pos = match kind {
-                Kind::Eraser => pos,
-                _ => geom.rect.clamp(pos),
-            };
-            page_point(geom, pos)
-        });
+    // An armed tool takes the pen too.
+    let may_start =
+        state.tool.is_none() && (background.is_pointer_button_down_on() || background.clicked());
+    let (events, time, pointer) = ui.input(|i| (i.events.clone(), i.time, i.pointer.latest_pos()));
+    if pointer.is_some_and(|at| geom.rect.contains(at)) {
+        state.ink.erase_on(page);
     }
+    let kind = state.ink.held.unwrap_or(state.ink.last);
+    state.ink.feed(page, &events, may_start, time, |pos| {
+        // A stroke is held to its page. An eraser is not: held to the edge, it would rub
+        // out ink the pointer never touched.
+        let pos = match kind {
+            Kind::Eraser => pos,
+            _ => geom.rect.clamp(pos),
+        };
+        page_point(geom, pos)
+    });
+    // Not from under the toolbar, a card or a window over the pages.
+    let over = |at| ui.clip_rect().contains(at) && ui.ctx().layer_id_at(at) == Some(ui.layer_id());
+    state.ink.rub(page, over, |pos| page_point(geom, pos));
     paint(ui, state, page, geom);
-    let Some(kind) = state.ink.held else {
+    let erasing = state.ink.pen.erasing.then_some(Kind::Eraser);
+    let Some(kind) = erasing.or(state.ink.held) else {
         return;
     };
     if !(background.hovered() || background.dragged()) {

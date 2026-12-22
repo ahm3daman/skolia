@@ -111,7 +111,7 @@ pub(super) fn page_menu(response: &egui::Response, state: &mut State, page: u32,
 /// Makes the page's links clickable.
 pub(super) fn handle_links(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
     // Shift-click extends the selection, even onto a link, and an armed tool places onto one.
-    if ui.input(|i| i.modifiers.shift) || state.tool.is_some() || state.ink.held.is_some() {
+    if ui.input(|i| i.modifiers.shift) || state.tool.is_some() || state.ink.takes_pointer() {
         return;
     }
     // Cloned so the menu can change `state`; a page has few links.

@@ -222,7 +222,8 @@
    "group": "pen",
    "phase": 3,
    "done_when": "Pen draws, mouse selects, no mode switching; barrel button erases while held.",
-   "status": "planned"
+   "status": "in progress",
+   "note": "Built: the pen draws with no brush picked up, the mouse selects, and a pen button set to X erases whole strokes while held. Window tests with simulated events pass; the owner has not yet tried it with the pen."
   },
   {
    "id": "F3.3",

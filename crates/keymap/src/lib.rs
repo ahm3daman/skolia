@@ -50,6 +50,8 @@ pub enum ActionId {
     BrushPencil,
     BrushMarker,
     BrushEraser,
+    /// Erases while held; a pen button is set to send it.
+    PenErase,
 }
 
 impl ActionId {
@@ -101,6 +103,7 @@ impl ActionId {
             ActionId::BrushPencil => "Shift+P",
             ActionId::BrushMarker => "M",
             ActionId::BrushEraser => "E",
+            ActionId::PenErase => "X",
         }
     }
 
@@ -148,6 +151,7 @@ impl ActionId {
             ActionId::BrushPencil => "Pencil",
             ActionId::BrushMarker => "Marker",
             ActionId::BrushEraser => "Eraser",
+            ActionId::PenErase => "Erase while held",
         }
     }
 }

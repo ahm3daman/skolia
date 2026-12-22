@@ -84,6 +84,8 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         }
     });
 
+    let (typing, menu_open) = (ctx.wants_keyboard_input(), ctx.is_context_menu_open());
+    ctx.input(|i| state.ink.sense(&i.events, typing, i.time, menu_open));
     brush_panel::keys(ctx, state);
     new_zoom = toolbar::show(ui, state, old_layout.scale).or(new_zoom);
     toolbar::find(ui, ctx, state, doc);
@@ -256,6 +258,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     selection_bar::show(ui, state, doc, &selected_lines, output.inner_rect);
     area::show(ui, state, area_shown, output.inner_rect);
     brush_panel::show(ctx, state, output.inner_rect);
+    brush_panel::unsaved(ctx, state, output.inner_rect);
     // A drag let go of where its page no longer is, or in another window: nothing moves.
     if !ctx.input(|i| i.pointer.primary_down() && i.focused) {
         state.drag = None;
@@ -324,8 +327,9 @@ fn show_page(
     // Before the links, so they stay on top.
     let sense = egui::Sense::click_and_drag();
     let background = ui.interact(rect, ui.id().with(("page", page)), sense);
-    // While a brush is held the pointer only draws: no menu, links or boxes to catch it.
-    let drawing = state.ink.held.is_some();
+    // While the pointer draws, there is no menu, link or box to catch it. A pen counts from when
+    // it comes near, as egui decides what a press lands on from the frame before.
+    let drawing = state.ink.takes_pointer();
     if !drawing {
         page_menu(&background, state, page, &geom);
     }

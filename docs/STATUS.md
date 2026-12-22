@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 3 — Pen
-- Next task: F3.2 pen/mouse auto-switch and button eraser (`docs/phases/phase-3.md`)
-- Blocked on: F3.2 first needs to know what a held pen button sends (`docs/phases/phase-3.md`, "Result")
+- Next task: owner tries F3.2 with the pen (a pen button set to X), then F3.3 ink saving (`docs/phases/phase-3.md`)
+- Blocked on: nothing
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: F3.2 built: pen draws, mouse selects, a pen button set to X erases while held. Window tests pass; not yet tried with the pen.
 - 2026-12-22: F3.1 brushes done, ink in memory only (ADR-0011). Owner confirmed lag, pressure feel and marker look in the release build.
 - 2026-12-22: Pen button test: no barrel flag, so F3.2 cannot read it; pen recording saved in `crates/ink/tests/data/` for replay.
 - 2026-12-22: Owner accepted ADR-0009; thinning pen samples (0.1 pt limit) cuts ink size about 60% on a made-up stroke, for F3.3.
@@ -36,6 +37,8 @@
 - 2026-12-19: F1.2 rendering and cache, F1.1 workspace; phase 0 done (ADR-0002 pen, ADR-0003 Pdfium annotations).
 
 ## Open before Phase 3
+- On a touchscreen a finger counts as the pen and draws (this laptop has none; `crates/app/src/pen.rs`).
+- A right-click menu whose page is scrolled out of view stays open unseen; one pen stroke near it can be lost or select text.
 - A save that draws a page (e.g. a new highlight) gives another program's ink that has no appearance one of Pdfium's (`docs/spikes/s3-ink-appearance.md`).
 - No new text box on a page turned in the view; upright ones need the file to remember each box's direction.
 - Minor findings and rule gaps from the phase 2 review: `docs/reviews/phase-2.md`.

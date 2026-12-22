@@ -12,7 +12,7 @@
 
 ### F3.2 · Pen/mouse auto-switch and barrel-button eraser
 - Done when: Pen draws, mouse selects, no mode switching; barrel button erases while held.
-- Status: planned
+- Status: in progress
 
 ### F3.3 · Ink saving (PDF ink + raw strokes in SQLite)
 - Done when: Ink appears in other readers; raw points and pressure kept for re-editing.
@@ -29,6 +29,8 @@
 **Barrel-button test (owner, before F3.2).** ADR-0002: the Huion driver keeps the pen buttons. In the Huion software set one to right-click or clear it, then `cd spikes/s1-pen-pressure; cargo run`, draw, and draw while holding it. `barrel=true` means F3.2 reads the button; if not, map it to a key that erases while held (check that the driver holds the key). The same run's `samples.csv` becomes the replay data in `crates/ink/tests/data/`.
 
 Result (2026-12-22): `barrel=true` never appeared, so F3.2 does not read the barrel flag. The recording is `crates/ink/tests/data/pen-hs64.csv` (40 pen strokes; `source=egui` rows have every sample, `wm_pointer` rows only the latest per message). The spike logs no right-click and no keys, so before F3.2 is built, check what the driver sends while the button is held: a right button or a key that stays down.
+
+Second result (2026-12-22, spike now logs keys and buttons): both work as "held". A button set to a key sends one key-down on press and one key-up on release, with no repeats; set to right-click it sends right down and up. Pressing a button can lift the pen's contact (up to 750 ms, sometimes flickering), so the eraser must follow hover movement too. F3.2 reads a key, `X`: a right button could not be told from the mouse's, which opens the page menu.
 
 **Before the features**
 1. Split `app/src/app.rs`, `app/src/ui/viewer.rs`, `engine/src/lib.rs` (over 400 lines); new ink code stays out of `engine/src/annots.rs`.
