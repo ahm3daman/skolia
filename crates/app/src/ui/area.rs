@@ -1,0 +1,50 @@
+//! A rectangle dragged out for an area highlight, from its release until it has a colour.
+
+use eframe::egui::{Id, Rect, Ui};
+
+use crate::annotations;
+use crate::app::State;
+
+use super::layout::{screen_rect, PageGeom};
+use super::note_boxes::preview;
+use super::palette;
+use super::selection_bar::{float, number_key, position};
+
+/// Paints the waiting rectangle if it is on `page`, and says where on screen that is.
+pub(super) fn on_page(ui: &Ui, state: &State, page: u32, geom: &PageGeom) -> Option<Rect> {
+    let (_, rect) = state.area.filter(|&(on, _)| on == page)?;
+    let shown = screen_rect(geom, rect);
+    preview(ui, shown);
+    Some(shown)
+}
+
+/// Draws the swatches by the waiting rectangle, at `shown` on screen, and takes keys 1-9.
+pub(super) fn show(ui: &mut Ui, state: &mut State, shown: Option<Rect>, view: Rect) {
+    // A selection made meanwhile, as by a double click on commented words, takes its place.
+    if state.selection.is_some() {
+        state.area = None;
+    }
+    if state.area.is_none() || state.quick_open.is_some() {
+        return;
+    }
+    // Scrolled or jumped away from, the keys do nothing: nothing is written out of sight.
+    let Some(at) = shown.filter(|at| view.intersects(*at)) else {
+        return;
+    };
+    let keyed = if ui.ctx().wants_keyboard_input() {
+        None
+    } else {
+        number_key(ui.ctx())
+    };
+    let place = |size| position(at, at, size, view);
+    let colors = &mut state.palette;
+    let swatches = float(ui, Id::new("area_bar"), place, |ui| {
+        palette::swatches(ui, colors)
+    });
+    if swatches.changed {
+        state.library.save_palette(state.palette.clone());
+    }
+    if let Some(slot) = swatches.used.or(keyed) {
+        annotations::area_highlight(state, slot);
+    }
+}

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use engine::{Change, DocHandle, EngineError, EngineHandle, Mark, MarkKind};
+use engine::{Change, DocHandle, EngineError, EngineHandle, Mark, MarkKind, Rect};
 
 use crate::selection::Selection;
 use crate::ui::quick_open::file_name;
@@ -42,6 +42,8 @@ pub enum Origin {
     Highlight(Selection),
     /// Removing or moving what is on the page.
     Page,
+    /// Highlighting this rectangle of this page.
+    Area(u32, Rect),
     /// The comment and text box editor.
     Editor,
 }
@@ -75,7 +77,7 @@ fn wording(edit: &Edit) -> (&'static str, &'static str, &'static str) {
         MarkKind::TextBox => "Text box",
     };
     let (kind, (done, not_done)) = match edit {
-        // Nothing in the app draws these yet (F2.6 and Phase 3).
+        // Nothing in the app draws these yet.
         Edit::Ready(Change::AddSquare(_) | Change::AddInk(_)) => {
             return ("Drawing", SAVED.0, SAVED.1)
         }

@@ -1,6 +1,7 @@
 //! The comments and text boxes of a page, under the pointer: hover words or a sticky note to read
 //! its comment, click to edit, and for a text box hover to see its outline, drag to move it, drag a
-//! corner to resize it, and drag across the page with the text box tool to draw a new one.
+//! corner to resize it, and drag across the page with the text box tool to draw a new one. The area
+//! highlight tool draws its rectangle the same way.
 
 use eframe::egui::{self, CursorIcon, PointerButton, Pos2, Ui, Vec2};
 use engine::{Mark, MarkKind, Rect};
@@ -20,6 +21,8 @@ const GRIP: f32 = 6.0;
 const CLICK: f32 = 8.0;
 /// Points: the height of a box of one line, so pulling one flat changes nothing.
 const LEAST_HEIGHT: f32 = 17.4;
+/// An area highlight thinner than this either way, in logical pixels, was not meant.
+const THINNEST: f32 = 4.0;
 
 /// A text box being dragged, or a new one being drawn.
 pub struct Drag {
@@ -117,15 +120,15 @@ fn outline(ui: &Ui, shown: egui::Rect, sizable: bool) {
 }
 
 /// The see-through rectangle of a box being drawn, moved or resized.
-fn preview(ui: &Ui, shown: egui::Rect) {
+pub(super) fn preview(ui: &Ui, shown: egui::Rect) {
     let look = ui.visuals().selection;
     let fill = look.bg_fill.gamma_multiply(0.3);
     ui.painter()
         .rect(shown, 0.0, fill, (1.0, look.stroke.color));
 }
 
-/// What an armed text box tool does on a page: a click places one, and a drag draws its
-/// rectangle.
+/// What an armed tool does on a page: a drag draws the rectangle of a text box or an area
+/// highlight, and a click places a text box.
 pub(super) fn place(
     ui: &Ui,
     state: &mut State,
@@ -143,15 +146,20 @@ pub(super) fn place(
             ui.painter().rect_filled(screen_rect(geom, rect), 0.0, fill);
         }
     }
-    if state.tool != Some(MarkKind::TextBox) {
-        return;
+    // A click or drag on a page drops a rectangle still waiting for its colour.
+    if background.clicked() || background.drag_started_by(PointerButton::Primary) {
+        state.area = None;
     }
+    let Some(tool) = state.tool else {
+        return;
+    };
+    let text_box = tool == MarkKind::TextBox;
     if background.hovered() || background.dragged() {
         ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
     }
     let clicked = background
         .interact_pointer_pos()
-        .filter(|_| background.clicked());
+        .filter(|_| text_box && background.clicked());
     if let Some(at) = clicked {
         state.tool = None;
         let point = page_point(geom, at);
@@ -159,6 +167,10 @@ pub(super) fn place(
         return;
     }
     if background.drag_started_by(PointerButton::Primary) {
+        // The number keys must not mean two things at once.
+        if !text_box {
+            state.selection = None;
+        }
         let press = ui.input(|i| i.pointer.press_origin());
         state.drag = press.map(|press| Drag {
             page,
@@ -181,12 +193,19 @@ pub(super) fn place(
     let rect = spanned(from, page_point(geom, pointer));
     let shown = screen_rect(geom, rect);
     preview(ui, shown);
-    if background.drag_stopped() {
-        state.drag = None;
+    if !background.drag_stopped() {
+        return;
+    }
+    state.drag = None;
+    if text_box {
         state.tool = None;
         let meant = shown.width() > CLICK || shown.height() > CLICK;
         let size = meant.then_some((rect.2 - rect.0, rect.3 - rect.1));
         open_new(state, page, geom.size, (rect.0, rect.3), size, pointer);
+    } else if shown.width().min(shown.height()) > THINNEST {
+        // Too small a rectangle leaves the tool armed, to draw again.
+        state.tool = None;
+        state.area = Some((page, rect));
     }
 }
 

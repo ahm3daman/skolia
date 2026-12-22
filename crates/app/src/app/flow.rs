@@ -9,6 +9,7 @@ use engine::MarkKind;
 
 use super::*;
 use crate::library::tests::engine;
+use crate::selection::Selection;
 
 struct Driven {
     ctx: egui::Context,
@@ -129,13 +130,22 @@ impl Driven {
     }
 }
 
-#[test]
-#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
-fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
+/// The middle of a rectangle filled with `color` in `shape`.
+fn filled_at(shape: &Shape, color: egui::Color32) -> Option<Pos2> {
+    match shape {
+        Shape::Rect(r) if r.fill == color => Some(r.rect.center()),
+        Shape::Vec(shapes) => shapes.iter().find_map(|s| filled_at(s, color)),
+        _ => None,
+    }
+}
+
+/// The window showing a copy of the corpus file `name`, once its first page is in; the temp dir
+/// holds the copy.
+fn open(name: &str) -> (tempfile::TempDir, PathBuf, Driven) {
     let dir = tempfile::tempdir().expect("temp dir");
-    let path = dir.path().join("paper.pdf");
-    let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/plain.pdf");
-    std::fs::copy(corpus, &path).expect("copy");
+    let path = dir.path().join(name);
+    let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus");
+    std::fs::copy(corpus.join(name), &path).expect("copy");
 
     let ctx = egui::Context::default();
     let library = Library::spawn(engine(), None, ctx.clone()).expect("worker");
@@ -147,8 +157,119 @@ fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
         frames: 0,
         painted: Vec::new(),
     };
-    let rendered = |s: &State| s.text.contains_key(&0) && s.marks.contains_key(&0);
     window.until("the page", rendered);
+    (dir, path, window)
+}
+
+fn rendered(s: &State) -> bool {
+    s.text.contains_key(&0) && s.marks.contains_key(&0)
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn an_area_of_a_scan_is_dragged_out_and_coloured() {
+    let (_dir, path, mut window) = open("scan_no_text.pdf");
+    let original = std::fs::read(&path).expect("read");
+    let (from, to) = (pos2(350.0, 150.0), pos2(550.0, 250.0));
+
+    // A click draws nothing and leaves the tool armed.
+    window.press("Area highlight");
+    window.click(from);
+    assert_eq!(window.app.state.tool, Some(MarkKind::Highlight));
+    assert_eq!(window.app.state.area, None);
+
+    // Drawn, then given up with Esc: nothing is written.
+    window.drag(from, to);
+    window.rest();
+    assert_eq!(window.app.state.tool, None, "one rectangle a press");
+    assert!(window.app.state.area.is_some(), "it waits for a colour");
+    window.key(Key::Escape, Modifiers::NONE);
+    assert_eq!(window.app.state.area, None);
+
+    // A click elsewhere on the page drops it too.
+    window.press("Area highlight");
+    window.drag(from, to);
+    window.rest();
+    window.click(pos2(700.0, 500.0));
+    assert_eq!(window.app.state.area, None);
+    assert_eq!(std::fs::read(&path).expect("read"), original);
+
+    // A number key colours it and writes it.
+    window.press("Area highlight");
+    window.drag(to, from);
+    window.rest();
+    let (_, drawn) = window.app.state.area.expect("drawn either way round");
+    window.key(Key::Num2, Modifiers::NONE);
+    window.until("the save", |s| {
+        s.area.is_none() && !s.changing && rendered(s)
+    });
+    let marks = window.marks(MarkKind::Highlight);
+    assert_eq!(marks.len(), 1);
+    let got = marks[0].rects[0];
+    assert!(
+        (got.0 - drawn.0).abs() < 0.5 && (got.3 - drawn.3).abs() < 0.5,
+        "{drawn:?} {got:?}"
+    );
+    assert!(
+        drawn.2 - drawn.0 > 50.0 && drawn.3 - drawn.1 > 25.0,
+        "{drawn:?}"
+    );
+    assert_ne!(std::fs::read(&path).expect("read"), original);
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn an_area_and_a_selection_never_wait_together() {
+    let (_dir, path, mut window) = open("plain.pdf");
+    let (from, to) = (pos2(350.0, 150.0), pos2(550.0, 250.0));
+    let word = Selection {
+        anchor: (0, 0),
+        head: (0, 3),
+    };
+
+    window.app.state.selection = Some(word);
+    window.press("Area highlight");
+    window.drag(from, to);
+    window.rest();
+    assert!(window.app.state.area.is_some());
+    assert_eq!(window.app.state.selection, None, "the drag drops it");
+
+    // Words picked while it waits, as by a double click on commented ones.
+    window.app.state.selection = Some(word);
+    window.rest();
+    assert_eq!(window.app.state.area, None);
+    window.app.state.selection = None;
+
+    // A save that fails keeps the rectangle, to try again by its swatch.
+    window.press("Area highlight");
+    window.drag(from, to);
+    window.rest();
+    let mut permissions = std::fs::metadata(&path).expect("metadata").permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&path, permissions.clone()).expect("lock");
+    window.key(Key::Num1, Modifiers::NONE);
+    window.until("the refusal", |s| s.save_error.is_some() && !s.changing);
+    assert!(window.app.state.area.is_some());
+    #[allow(clippy::permissions_set_readonly_false)] // Windows only; this undoes the lock.
+    permissions.set_readonly(false);
+    std::fs::set_permissions(&path, permissions).expect("unlock");
+
+    window.rest();
+    let [r, g, b] = window.app.state.palette[2].rgb;
+    let color = egui::Color32::from_rgb(r, g, b);
+    let mut painted = window.painted.iter();
+    let swatch = painted.find_map(|c| filled_at(&c.shape, color));
+    window.click(swatch.expect("the third swatch"));
+    window.until("the save", |s| {
+        s.area.is_none() && !s.changing && rendered(s)
+    });
+    assert_eq!(window.marks(MarkKind::Highlight).len(), 1);
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
+    let (_dir, path, mut window) = open("plain.pdf");
 
     // A text box: arm the tool, click the margin, type, Ctrl+Enter.
     let spot = pos2(650.0, 420.0);

@@ -36,7 +36,7 @@
 
 ### F2.6 · Area highlight
 - Done when: Drag a rectangle to highlight regions (figures, scans) with no text layer.
-- Status: planned
+- Status: done
 
 ## Notes for Claude
 

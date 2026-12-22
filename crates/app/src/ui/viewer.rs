@@ -22,7 +22,7 @@ use super::overlays::{
     draw_search_highlights, handle_links, page_menu, page_mode_action, show_back_button,
     show_save_error,
 };
-use super::{note_boxes, select, selection_bar};
+use super::{area, note_boxes, select, selection_bar};
 
 /// Paints the viewer pane for the current state.
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
@@ -113,10 +113,14 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
                 });
             ui.separator();
             // Pressed, the next click or drag on a page makes one. Comments are made on text.
-            let armed = state.tool == Some(MarkKind::TextBox);
-            let label = keymap::ActionId::AddTextBox.label();
-            if ui.selectable_label(armed, label).clicked() {
-                state.tool = (!armed).then_some(MarkKind::TextBox);
+            for (tool, action) in [
+                (MarkKind::TextBox, keymap::ActionId::AddTextBox),
+                (MarkKind::Highlight, keymap::ActionId::AddAreaHighlight),
+            ] {
+                let armed = state.tool == Some(tool);
+                if ui.selectable_label(armed, action.label()).clicked() {
+                    state.tool = (!armed).then_some(tool);
+                }
             }
             requested
         })
@@ -298,6 +302,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
 
     let mut visible_keys = HashSet::new();
     let mut selected_lines = Vec::new();
+    let mut area_shown = None;
     let output = scroll_area.show_viewport(ui, |ui, viewport_rect| {
         ui.set_width(layout.content_width);
         ui.set_height(layout.total_height);
@@ -340,7 +345,9 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
             let shown = ui.allocate_new_ui(area, |ui| {
                 show_page(ui, ctx, state, doc, page as u32, render_width, geom)
             });
-            selected_lines.extend(shown.inner);
+            let (lines, area) = shown.inner;
+            selected_lines.extend(lines);
+            area_shown = area_shown.or(area);
         }
     });
 
@@ -350,6 +357,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     let content = Vec2::new(layout.content_width, layout.total_height);
     select::follow_drag(ctx, state, output.inner_rect, content);
     selection_bar::show(ui, state, doc, &selected_lines, output.inner_rect);
+    area::show(ui, state, area_shown, output.inner_rect);
     // A drag let go of where its page no longer is, or in another window: nothing moves.
     if !ctx.input(|i| i.pointer.primary_down() && i.focused) {
         state.drag = None;
@@ -369,7 +377,7 @@ fn show_page(
     page: u32,
     render_width: u32,
     geom: PageGeom,
-) -> Vec<egui::Rect> {
+) -> (Vec<egui::Rect>, Option<egui::Rect>) {
     let rect = geom.rect;
     let key = state.tile_key(page, render_width);
 
@@ -423,5 +431,6 @@ fn show_page(
     note_boxes::on_page(ui, state, page, &geom);
     note_boxes::place(ui, state, page, &geom, &background);
     // After the links, so the + handle stays on top of them.
-    select::on_page(ui, state, page, &geom, &background)
+    let lines = select::on_page(ui, state, page, &geom, &background);
+    (lines, area::on_page(ui, state, page, &geom))
 }

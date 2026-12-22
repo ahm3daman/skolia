@@ -114,14 +114,16 @@ pub struct State {
     pub palette: Vec<PaletteColor>,
     /// The selection of a highlight being written.
     pub saving: Option<Selection>,
-    /// Whether an annotation is being removed or moved.
+    /// Whether a change to what is on a page, or an area highlight, is being written.
     pub changing: bool,
     /// Each rendered page's highlights, comments and text boxes, kept like `links`.
     pub marks: HashMap<u32, Vec<Mark>>,
     /// The annotation that was under the last right-click, with its page.
     pub menu_mark: Option<(u32, Mark)>,
-    /// What the next click or drag on a page makes: a text box.
+    /// What the next click or drag on a page makes: a text box or an area highlight.
     pub tool: Option<MarkKind>,
+    /// An area highlight drawn out and waiting for its colour: its page and rectangle.
+    pub area: Option<(u32, engine::Rect)>,
     /// The open comment or text box editor.
     pub editor: Option<Editor>,
     /// The comment or text box being dragged.
@@ -250,6 +252,7 @@ impl State {
         self.menu_mark = None;
         self.changing = false;
         self.tool = None;
+        self.area = None;
         self.editor = None;
         self.drag = None;
         self.opening = false;
@@ -387,6 +390,7 @@ impl SkoliaApp {
                 marks: HashMap::new(),
                 menu_mark: None,
                 tool: None,
+                area: None,
                 editor: None,
                 drag: None,
                 save_error: None,

@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 2 — Annotations
-- Next task: F2.6 (area highlight)
+- Next task: end of phase 2 (`phase-review`, when the owner asks), after the F2.6 hand check
 - Blocked on: nothing
 - Last updated: 2026-12-22
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-22: F2.6 done: area highlight (button, drag, colour), saved as a Highlight (ADR-0008); all phase 2 features built. Hand feel not yet checked.
 - 2026-12-22: F2.5 done: underline, strike, square and ink can be written (no buttons yet); all seven types checked in Acrobat and Poppler (ADR-0007).
 - 2026-12-22: Owner confirmed comments on text work; added a small icon to tell them from plain highlights, then made it see-through.
 - 2026-12-22: Comments now sit on the selected text (faint tint, box beside it), not a movable icon; F2.4 criterion changed. Look not yet checked by hand.

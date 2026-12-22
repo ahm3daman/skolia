@@ -8,6 +8,7 @@ use engine::{Change, DocHandle, Highlight, Mark, Rect};
 use crate::app::State;
 use crate::library::{Edit, Origin, Saving, Written};
 use crate::selection::{self, Selection};
+use crate::ui::note_editor;
 
 /// Asks for `selection` to be highlighted in the palette's `slot` (from 0) and saved. The pages
 /// of the selection must all be in `state.text`.
@@ -27,6 +28,28 @@ pub fn highlight(state: &mut State, doc: DocHandle, selection: Selection, slot: 
     if send(state, doc, edit, Origin::Highlight(selection)) {
         state.saving = Some(selection);
     }
+}
+
+/// Asks for the waiting area to be highlighted in the palette's `slot` (from 0) and saved.
+pub fn area_highlight(state: &mut State, slot: usize) {
+    let Some((page, rect)) = state.area else {
+        return;
+    };
+    let Some(color) = state.palette.get(slot).map(|entry| entry.rgb) else {
+        return;
+    };
+    // Words half typed come first, and this says so.
+    if note_editor::hold(state) {
+        return;
+    }
+    let Some(doc) = shown_doc(state).filter(|_| !busy(state)) else {
+        return;
+    };
+    let Some(highlight) = annot::highlight(page, &[rect], color) else {
+        return;
+    };
+    let edit = Edit::Ready(Change::Add(vec![highlight]));
+    state.changing = send(state, doc, edit, Origin::Area(page, rect));
 }
 
 /// One highlight in `color` for each page of `selection` whose text is in `state.text`.
@@ -105,7 +128,7 @@ pub fn finished(
 ) {
     match origin {
         Origin::Highlight(selection) if state.saving == Some(selection) => state.saving = None,
-        Origin::Page => state.changing = false,
+        Origin::Page | Origin::Area(..) => state.changing = false,
         _ => {}
     }
     let shown = shown_doc(state) == Some(doc);
@@ -135,6 +158,8 @@ pub fn finished(
         Origin::Highlight(selection) if state.selection == Some(selection) => {
             state.selection = None
         }
+        // Not one drawn since.
+        Origin::Area(page, rect) if state.area == Some((page, rect)) => state.area = None,
         Origin::Editor => state.editor = None,
         _ => {}
     }

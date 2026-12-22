@@ -28,6 +28,8 @@ pub enum ActionId {
     /// Comment on the selected or highlighted words.
     Comment,
     AddTextBox,
+    /// Highlight a rectangle dragged out on a page.
+    AddAreaHighlight,
     SaveNote,
     CancelNote,
     EditNote,
@@ -65,6 +67,7 @@ impl ActionId {
             | ActionId::SearchSelection
             | ActionId::Comment
             | ActionId::AddTextBox
+            | ActionId::AddAreaHighlight
             | ActionId::EditNote
             | ActionId::DeleteNote
             | ActionId::RemoveComment
@@ -118,6 +121,7 @@ impl ActionId {
             ActionId::SearchSelection => "Search",
             ActionId::Comment => "Comment",
             ActionId::AddTextBox => "Text box",
+            ActionId::AddAreaHighlight => "Area highlight",
             ActionId::SaveNote => "Save",
             ActionId::CancelNote => "Cancel",
             ActionId::EditNote => "Edit",

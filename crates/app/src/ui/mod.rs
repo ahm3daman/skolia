@@ -1,5 +1,6 @@
 //! One module per pane. Panes take `&State` (or `&mut State`) and paint; they call no services.
 
+mod area;
 pub(crate) mod layout;
 pub mod note_boxes;
 pub mod note_editor;

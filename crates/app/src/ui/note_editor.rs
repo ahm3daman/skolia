@@ -178,6 +178,8 @@ fn held(editor: &Editor) -> String {
 fn open(state: &mut State, editor: Editor) -> bool {
     let free = !state.opening && !hold(state);
     if free {
+        // Opening it was a click elsewhere, for a rectangle waiting for its colour.
+        state.area = None;
         state.editor = Some(editor);
     }
     free
@@ -223,9 +225,11 @@ pub fn show(ctx: &Context, state: &mut State) {
     let changing = state.changing;
     let Some(editor) = &mut state.editor else {
         let escape = |i: &mut egui::InputState| i.consume_key(Modifiers::NONE, Key::Escape);
-        if (state.tool.is_some() || state.drag.is_some()) && ctx.input_mut(escape) {
+        let armed = state.tool.is_some() || state.drag.is_some() || state.area.is_some();
+        if armed && ctx.input_mut(escape) {
             state.tool = None;
             state.drag = None;
+            state.area = None;
         }
         return;
     };

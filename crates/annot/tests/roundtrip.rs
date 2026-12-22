@@ -10,6 +10,9 @@ use engine::{
 };
 use tempfile::TempDir;
 
+/// Area highlights.
+#[path = "roundtrip/area.rs"]
+mod area;
 /// Comments and text boxes.
 #[path = "roundtrip/notes.rs"]
 mod notes;

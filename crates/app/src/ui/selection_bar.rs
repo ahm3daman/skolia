@@ -73,12 +73,7 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, doc: DocHandle, lines: &[Rect
         if ctx.input(|i| i.events.contains(&egui::Event::Copy)) {
             start(ctx, state, doc, current, TextUse::Copy);
         }
-        let slot = ctx.input_mut(|i| {
-            NUMBER_KEYS
-                .iter()
-                .position(|&key| i.consume_key(Modifiers::NONE, key))
-        });
-        if let Some(slot) = slot {
+        if let Some(slot) = number_key(ctx) {
             start(ctx, state, doc, current, TextUse::Highlight(slot));
         }
     }
@@ -106,10 +101,19 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, doc: DocHandle, lines: &[Rect
     }
 }
 
+/// The palette slot, from 0, of a number key pressed this frame.
+pub(super) fn number_key(ctx: &Context) -> Option<usize> {
+    ctx.input_mut(|i| {
+        NUMBER_KEYS
+            .iter()
+            .position(|&key| i.consume_key(Modifiers::NONE, key))
+    })
+}
+
 /// Draws a row of `contents` in a popup frame, in `ui`'s own layer: a layer of its own would
 /// swallow the wheel whenever the page scrolled it under the pointer. `place` turns the popup's
 /// size into its top-left corner.
-fn float<R>(
+pub(super) fn float<R>(
     ui: &mut Ui,
     id: Id,
     place: impl FnOnce(Vec2) -> Pos2,
@@ -161,7 +165,7 @@ fn buttons(ui: &mut Ui, colors: &mut Vec<PaletteColor>) -> (Option<TextUse>, boo
 
 /// Where the bar's top-left goes: centred above the `first` line, else below the `last`, else
 /// (a selection filling the view) at the top, and inside `area` in every case.
-fn position(first: Rect, last: Rect, size: Vec2, area: Rect) -> Pos2 {
+pub(super) fn position(first: Rect, last: Rect, size: Vec2, area: Rect) -> Pos2 {
     let above = first.top() - GAP_ABOVE - size.y;
     let below = last.bottom() + GAP_BELOW;
     let (centre, top) = if above >= area.top() {
