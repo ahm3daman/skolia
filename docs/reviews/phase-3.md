@@ -4,8 +4,8 @@ Reviewed on 2026-12-23 against the gate in `docs/phases/phase-3.md`: "Strokes fo
 visible lag, the barrel button erases, and ink shows in other readers."
 
 **Result: passed.** All three done-when lines are met. Five minor bugs were found by reading, none
-breaking the gate; four were fixed the same day (see "Fixed after the review"). The tag `phase-3-done`
-waits for the owner.
+breaking the gate; four were fixed the same day (see "Fixed after the review"). The owner approved the
+tag `phase-3-done`.
 
 Scope: `phase-2-done..HEAD` (76 files). Evidence is from this session, except where a line says the
 owner confirmed it by hand: they chose to let their pen checks of 22 and 23 December stand.

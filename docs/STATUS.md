@@ -1,7 +1,7 @@
 # Status
 
 - Current phase: 3 — Pen (reviewed, gate passed: `docs/reviews/phase-3.md`)
-- Next task: kick off Phase 4 with `phase-kickoff` (`docs/phases/phase-4.md`), once the owner agrees to the tag `phase-3-done`
+- Next task: kick off Phase 4 with `phase-kickoff` (`docs/phases/phase-4.md`)
 - Blocked on: nothing
 - Last updated: 2026-12-23
 
