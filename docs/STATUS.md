@@ -1,7 +1,7 @@
 # Status
 
 - Current phase: 4 — Notes and library (plan approved, in `docs/phases/phase-4.md`)
-- Next task: ask the owner about the tag `phase-4-done`, then Phase 5 kickoff (`phase-kickoff` skill)
+- Next task: Phase 5 kickoff (`phase-kickoff` skill); Phase 4 is tagged `phase-4-done`
 - Blocked on: nothing
 - Last updated: 2026-12-23
 
