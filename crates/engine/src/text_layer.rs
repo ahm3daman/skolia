@@ -9,19 +9,17 @@ use pdfium_render::prelude::*;
 use crate::annots::{place, save_error};
 use crate::{render, text, EngineError};
 
-/// The only place that names the font. An empty font that holds every letter is still the owner's
-/// to decide (ADR-0017); with it, `holds` goes too.
-const FONT: PdfFontBuiltin = PdfFontBuiltin::Helvetica;
+/// Tesseract's `pdf.ttf`: one empty glyph, half as wide as it is high, standing on the baseline.
+const FONT: &[u8] = include_bytes!("../assets/pdf.ttf");
+/// The width of any letter in it at size 1, where it is 1 high.
+const LETTER: f32 = 0.5;
 
-/// What stands for a letter the font does not hold.
-const LOST: char = '?';
-
-/// Whether `letter` can be written into a page, and is not to be lost.
-pub fn holds(letter: char) -> bool {
-    matches!(letter, ' '..='~' | '\u{A1}'..='\u{FF}') && letter != '\u{AD}'
-        // The rest of the Windows Latin alphabet, which the font is written in.
-        || "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ".contains(letter)
-}
+/// Tells readers which letter each code is: the codes are UTF-16 as they are.
+const TO_UNICODE: &str = "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n\
+/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
+/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\n\
+endcodespacerange\n1 beginbfrange\n<0000> <FFFF> <0000>\nendbfrange\nendcmap\n\
+CMapName currentdict /CMap defineresource pop\nend\nend\n";
 
 /// How far a long piece of work has come, and whether it is to stop.
 #[derive(Debug, Default)]
@@ -70,7 +68,12 @@ pub(crate) fn add(
     layer: &TextLayer,
     mut between: impl FnMut(),
 ) -> Result<(), EngineError> {
-    let font = document.fonts_mut().new_built_in(FONT);
+    // Every code is drawn as glyph 1, the empty one.
+    let glyphs = [0, 1].repeat(1 << 16);
+    let fonts = document.fonts_mut();
+    let font = fonts
+        .load_cid_type2_from_bytes(FONT, TO_UNICODE, &glyphs)
+        .map_err(save_error)?;
     for PageWords { page_index, words } in &layer.pages {
         if layer.progress.cancelled() {
             return Err(EngineError::Cancelled);
@@ -99,27 +102,17 @@ fn add_words<'a>(
     let (width, height) = render::effective_size(page);
     let (_, to_page) = place(page, (0.0, 0.0, width, height))?;
     let mut written = false;
-    for word in words {
-        let letters = word.text.chars();
-        let letters: String = letters.map(|c| if holds(c) { c } else { LOST }).collect();
-        if letters.trim().is_empty() {
-            continue;
-        }
-        let mut object = PdfPageTextObject::new(document, letters, font, PdfPoints::new(1.0))
-            .map_err(save_error)?;
-        let natural = object.bounds().map_err(save_error)?;
-        let face = object.font();
-        let one = PdfPoints::new(1.0);
-        let natural = Natural {
-            left: natural.left().value,
-            right: natural.right().value,
-            bottom: face.descent(one).map_err(save_error)?.value,
-            top: face.ascent(one).map_err(save_error)?.value,
-        };
-        drop(face);
-        let Some([a, b, c, d, e, f]) = fit(&natural, word).map(|m| then(m, to_page)) else {
+    for piece in words.iter().flat_map(pieces) {
+        let Some([a, b, c, d, e, f]) =
+            fit(LETTER * units(&piece.text), &piece).map(|m| then(m, to_page))
+        else {
             continue;
         };
+        let mut object =
+            PdfPageTextObject::new(document, "", font, PdfPoints::new(1.0)).map_err(save_error)?;
+        // Not `set_text`, which with this font loses every letter outside Latin-1.
+        let codes: Vec<u32> = piece.text.encode_utf16().map(u32::from).collect();
+        object.set_charcodes(&codes).map_err(save_error)?;
         object
             .set_render_mode(PdfPageTextRenderMode::Invisible)
             .map_err(save_error)?;
@@ -135,28 +128,60 @@ fn add_words<'a>(
     Ok(())
 }
 
-/// The box of a word at size 1: as wide as it comes, and as high as the font.
-struct Natural {
-    left: f32,
-    right: f32,
-    bottom: f32,
-    top: f32,
+/// How many letters wide `text` is in the font, but for the space after it.
+fn units(text: &str) -> f32 {
+    text.trim_end().encode_utf16().count() as f32
 }
 
-/// The matrix that lays `natural` over the word's box; `None` if either has no size.
-fn fit(natural: &Natural, word: &Word) -> Option<[f32; 6]> {
-    let (wide, high) = (natural.right - natural.left, natural.top - natural.bottom);
+/// `word` with the punctuation at either end apart, which is printed about half as wide as
+/// letters are. In the font all are as wide, so in one piece the full stop would push the letters
+/// before it to the left.
+fn pieces(word: &Word) -> Vec<Word> {
+    const NARROW: &[char] = &[
+        '.', ',', ';', ':', '!', '\'', '"', '‘', '’', '“', '”', '(', ')', '[', ']', '-',
+    ];
+    let shown = word.text.trim_end();
+    let before = shown.len() - shown.trim_start_matches(NARROW).len();
+    let after = shown.trim_end_matches(NARROW).len();
+    if before >= after {
+        return vec![word.clone()];
+    }
+    // The space goes with whatever comes last.
+    let after = if after == shown.len() {
+        word.text.len()
+    } else {
+        after
+    };
+    let parts = [
+        (&word.text[..before], 0.5),
+        (&word.text[before..after], 1.0),
+        (&word.text[after..], 0.5),
+    ];
+    let whole: f32 = parts.iter().map(|(text, wide)| units(text) * wide).sum();
+    let along = (word.end.0 - word.start.0, word.end.1 - word.start.1);
+    let mut done = 0.0;
+    let mut out = Vec::new();
+    for (text, wide) in parts.into_iter().filter(|(text, _)| !text.is_empty()) {
+        let from = done / whole;
+        done += units(text) * wide;
+        let to = done / whole;
+        let at = |(x, y): (f32, f32), share: f32| (x + along.0 * share, y + along.1 * share);
+        out.push(Word {
+            text: text.to_owned(),
+            start: at(word.start, from),
+            end: at(word.start, to),
+            top: at(word.top, from),
+        });
+    }
+    out
+}
+
+/// The matrix that lays a box `wide` and 1 high over the word's; `None` if either has no size.
+fn fit(wide: f32, word: &Word) -> Option<[f32; 6]> {
     let (x, y) = word.start;
     let along = ((word.end.0 - x) / wide, (word.end.1 - y) / wide);
-    let up = ((word.top.0 - x) / high, (word.top.1 - y) / high);
-    let matrix = [
-        along.0,
-        along.1,
-        up.0,
-        up.1,
-        x - along.0 * natural.left - up.0 * natural.bottom,
-        y - along.1 * natural.left - up.1 * natural.bottom,
-    ];
+    let up = (word.top.0 - x, word.top.1 - y);
+    let matrix = [along.0, along.1, up.0, up.1, x, y];
     let flat = (along.0 * up.1 - along.1 * up.0).abs() < 1e-6;
     (matrix.iter().all(|v| v.is_finite()) && !flat).then_some(matrix)
 }

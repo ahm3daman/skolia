@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::test_support::{build_pdf_with, engine, write_fixture};
-use crate::{Change, EngineHandle, TextChar};
+use crate::{Change, EngineHandle, Rect, SearchUpdate, TextChar};
 
 fn word(text: &str, start: (f32, f32), end: (f32, f32), top: (f32, f32)) -> Word {
     Word {
@@ -39,22 +39,18 @@ fn text(chars: &[TextChar]) -> String {
     chars.iter().map(|c| c.ch).collect()
 }
 
-/// The box round all of `chars`.
-fn around(chars: &[TextChar]) -> (f32, f32, f32, f32) {
-    chars
-        .iter()
-        .filter_map(|c| c.rect)
-        .fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |a, b| {
-            (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
-        })
+/// The box round all of `rects`.
+fn around(rects: impl Iterator<Item = Rect>) -> Rect {
+    rects.fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |a, b| {
+        (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
+    })
 }
 
 #[track_caller]
 fn assert_near(got: (f32, f32, f32, f32), want: (f32, f32, f32, f32)) {
-    // The letters' ink is laid on the word; their boxes reach a little further to either side.
     let wide = (got.0 - want.0).abs().max((got.2 - want.2).abs());
     let high = (got.1 - want.1).abs().max((got.3 - want.3).abs());
-    assert!(wide < 2.5 && high < 0.6, "{got:?} for {want:?}");
+    assert!(wide < 0.6 && high < 0.6, "{got:?} for {want:?}");
 }
 
 /// Pages of one filled square, each with `extra` in its dictionary, all sharing one resource
@@ -92,25 +88,51 @@ fn squares(extra: &[&str], content: &str) -> Vec<u8> {
 }
 
 #[test]
-fn a_box_is_laid_over_a_leaning_word() {
-    let natural = Natural {
-        left: 0.0,
-        right: 2.0,
-        bottom: -0.2,
-        top: 0.8,
+fn punctuation_at_the_ends_of_a_word_takes_half_a_letters_room() {
+    let cut = |text: &str| -> Vec<(String, f32, f32)> {
+        let word = word(text, (10.0, 10.0), (70.0, 16.0), (9.0, 20.0));
+        let pieces = pieces(&word);
+        for piece in &pieces {
+            // They lean as the word does.
+            assert!((piece.start.1 - 10.0 - (piece.start.0 - 10.0) / 10.0).abs() < 0.01);
+            assert!((piece.top.0 - piece.start.0 + 1.0).abs() < 0.01);
+        }
+        let whole = pieces.iter().map(|p| p.text.as_str()).collect::<String>();
+        assert_eq!(whole, text);
+        pieces
+            .into_iter()
+            .map(|p| (p.text, p.start.0, p.end.0))
+            .collect()
     };
+    let is = |text: &str, from, to| (text.to_owned(), from, to);
+    assert_eq!(
+        cut("“You. "),
+        [
+            is("“", 10.0, 17.5),
+            is("You", 17.5, 62.5),
+            is(". ", 62.5, 70.0)
+        ]
+    );
+    assert_eq!(cut("don’t "), [is("don’t ", 10.0, 70.0)]);
+    assert_eq!(cut("..."), [is("...", 10.0, 70.0)]);
+    assert_eq!(cut(""), [is("", 10.0, 70.0)]);
+}
+
+#[test]
+fn a_box_is_laid_over_a_leaning_word() {
     let leaning = word("ab", (10.0, 10.0), (50.0, 12.0), (9.5, 20.0));
-    let [a, b, c, d, e, f] = fit(&natural, &leaning).expect("a matrix");
+    let [a, b, c, d, e, f] = fit(2.0, &leaning).expect("a matrix");
     let at = |x: f32, y: f32| (a * x + c * y + e, b * x + d * y + f);
     for (got, want) in [
-        (at(0.0, -0.2), leaning.start),
-        (at(2.0, -0.2), leaning.end),
-        (at(0.0, 0.8), leaning.top),
+        (at(0.0, 0.0), leaning.start),
+        (at(2.0, 0.0), leaning.end),
+        (at(0.0, 1.0), leaning.top),
     ] {
         assert!((got.0 - want.0).abs() < 0.01 && (got.1 - want.1).abs() < 0.01);
     }
-    let nothing = word("ab", (10.0, 10.0), (10.0, 10.0), (10.0, 20.0));
-    assert_eq!(fit(&natural, &nothing), None);
+    let flat = word("ab", (10.0, 10.0), (10.0, 10.0), (10.0, 20.0));
+    assert_eq!(fit(2.0, &flat), None);
+    assert_eq!(fit(0.0, &leaning), None, "a word without letters");
 }
 
 #[test]
@@ -137,7 +159,7 @@ fn words_lie_where_they_were_read_on_every_kind_of_page_and_nothing_looks_differ
     assert_eq!(text(&before[last as usize].1), "real");
 
     let (first, second) = ((20.0, 150.0, 80.0, 162.0), (90.0, 150.0, 130.0, 162.0));
-    let words = || vec![level("Hello", first), level("Ägypt’s", second)];
+    let words = || vec![level("Erdős", first), level("“Łódź.”", second)];
     let layer = TextLayer {
         pages: (0..=last)
             .map(|page_index| PageWords {
@@ -161,9 +183,10 @@ fn words_lie_where_they_were_read_on_every_kind_of_page_and_nothing_looks_differ
                 assert_eq!(text(&chars), "real", "a page with text is left alone");
                 continue;
             }
-            assert_eq!(text(&chars), "Hello Ägypt’s", "page {i}, round {round}");
-            assert_near(around(&chars[..5]), first);
-            assert_near(around(&chars[6..]), second);
+            assert_eq!(text(&chars), "Erdős “Łódź.”", "page {i}, round {round}");
+            let boxes = |chars: &[TextChar]| around(chars.iter().filter_map(|c| c.rect));
+            assert_near(boxes(&chars[..5]), first);
+            assert_near(boxes(&chars[6..]), second);
         }
     }
     let (_, again) = handle.open(file.path().to_owned()).expect("should reopen");
@@ -172,33 +195,48 @@ fn words_lie_where_they_were_read_on_every_kind_of_page_and_nothing_looks_differ
 
 #[test]
 #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
-fn every_letter_said_to_be_held_comes_back_and_the_others_are_question_marks() {
-    let held: Vec<char> = ('!'..='\u{2FFF}').filter(|&c| holds(c)).collect();
-    assert!(held.len() > 200);
+fn words_in_any_letters_come_back_and_are_found() {
     let handle = engine();
     let file = write_fixture(&squares(&["", ""], ""));
     let (doc, _) = handle.open(file.path().to_owned()).expect("should open");
-    let mut words: Vec<Word> = held
-        .chunks(10)
-        .zip(0u16..)
-        .map(|(letters, i)| {
-            let bottom = 380.0 - 14.0 * f32::from(i);
-            let letters: String = letters.iter().collect();
-            level(&letters, (20.0, bottom, 120.0, bottom + 10.0))
-        })
-        .collect();
-    words.push(level("Erd\u{151}s", (20.0, 5.0, 60.0, 15.0)));
+    let printed = [
+        "Erdős",
+        "Łódź",
+        "Ägypt’s",
+        "“quoted”",
+        "π",
+        "Ἀθῆναι",
+        "α→β",
+        "Москва",
+        "日本",
+        // Two UTF-16 halves.
+        "𝔸𝑥",
+        "Q≤½€",
+    ];
+    let words = printed.iter().zip(0u16..).map(|(word, i)| {
+        let bottom = 370.0 - 20.0 * f32::from(i);
+        level(word, (20.0, bottom, 90.0, bottom + 12.0))
+    });
+    let change = Change::AddText(layer(0, words.collect()));
     handle
-        .save(
-            doc,
-            file.path().to_owned(),
-            Change::AddText(layer(0, words)),
-        )
+        .save(doc, file.path().to_owned(), change)
         .expect("should save");
-    let read = text(&read(&handle, doc, 0).1);
-    let lost: String = held.iter().filter(|&&c| !read.contains(c)).collect();
-    assert_eq!(lost, "");
-    assert!(read.ends_with("Erd?s"), "{read}");
+    let (_, chars) = read(&handle, doc, 0);
+    let read: Vec<String> = text(&chars).split_whitespace().map(Into::into).collect();
+    assert_eq!(read, printed);
+    for (word, i) in printed.iter().zip(0u16..) {
+        let updates = handle.request_search(doc, (*word).to_owned(), Arc::default());
+        let hits = updates.iter().filter_map(|update| match update {
+            SearchUpdate::Hit(hit) => Some(hit),
+            SearchUpdate::Done => None,
+        });
+        let hits: Vec<_> = hits.collect();
+        assert_eq!(hits.len(), 1, "{word}");
+        let bottom = 370.0 - 20.0 * f32::from(i);
+        // Its punctuation has rects of its own.
+        let whole = around(hits[0].rects.iter().copied());
+        assert_near(whole, (20.0, bottom, 90.0, bottom + 12.0));
+    }
     handle.open(file.path().to_owned()).expect("should reopen");
 }
 

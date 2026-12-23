@@ -349,7 +349,7 @@
    "phase": 5,
    "done_when": "Invisible text layer added via Windows OCR (Tesseract fallback); scans become selectable and searchable.",
    "status": "done",
-   "note": "\"Make searchable\" reads the pages without text with Windows OCR and saves their words, unseen, into the PDF, with progress and cancel (ADR-0017). On the corpus scan under 0.5% of letters are wrong and the boxes lie on the print, turned and leaning pages included; Poppler reads it too. Letters outside Windows Latin become \"?\" and are counted, Tesseract is written but has never read a page, and a real scanned book and Acrobat are the owner's to try."
+   "note": "\"Make searchable\" reads the pages without text with Windows OCR and saves their words, unseen, into the PDF, with progress and cancel (ADR-0017). On the corpus scan under 0.5% of letters are wrong and the boxes lie on the print, turned and leaning pages included; Poppler reads it too, in any letters. Tesseract stands in where Windows has no English OCR and reads the same scan as well, but takes seven times as long; a real scanned book and Acrobat are the owner's to try."
   },
   {
    "id": "F5.7",

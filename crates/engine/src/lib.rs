@@ -35,7 +35,7 @@ pub use marks::{Mark, MarkKind};
 pub use page::{DocInfo, OutlineNode, PageLink, RenderedPage, SearchHit, SearchUpdate, TextChar};
 pub use save::BeforeReplace;
 pub use scan::Scan;
-pub use text_layer::{holds, PageWords, Progress, TextLayer, Word};
+pub use text_layer::{PageWords, Progress, TextLayer, Word};
 
 /// An error opening or reading a document through the engine thread.
 #[derive(Debug, Error)]

@@ -1,7 +1,8 @@
 # Download what the reading tools need, pinned and checked by SHA-256. Not committed to git.
 #   vendor/onnxruntime             ONNX Runtime 1.31.1, CPU (Microsoft)
 #   vendor/models/pix2text-mfr-1.5 equation to LaTeX (breezedeus, MIT)
-# See docs/spikes/s7-equations.md. Tesseract is left out: docs/spikes/s6-ocr.md.
+#   vendor/tesseract/tessdata      English data for Tesseract (tesseract-ocr, Apache 2.0)
+# See docs/spikes/s7-equations.md. The Tesseract program itself is left out: docs/spikes/s6-ocr.md.
 $ErrorActionPreference = "Stop"
 $vendor = Join-Path $PSScriptRoot "..\vendor"
 
@@ -42,7 +43,13 @@ $files = @{
 foreach ($name in $files.Keys) {
     Get-Checked "$from/$name" (Join-Path $model $name) $files[$name]
 }
-Write-Host "ONNX Runtime and the equation model are in $vendor"
+
+$tessdata = Join-Path $vendor "tesseract\tessdata"
+New-Item -ItemType Directory -Force $tessdata | Out-Null
+# The commit of tag 4.1.0.
+Get-Checked "https://github.com/tesseract-ocr/tessdata_fast/raw/65727574dfcd264acbb0c3e07860e4e9e9b22185/eng.traineddata" `
+    (Join-Path $tessdata "eng.traineddata") "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+Write-Host "ONNX Runtime, the equation model and Tesseract's English data are in $vendor"
 # The program reads a converted decoder, not decoder_model.onnx itself.
 if (-not (Test-Path (Join-Path $model "decoder_cross.onnx")) -or -not (Test-Path (Join-Path $model "decoder_step.onnx"))) {
     Write-Warning "Now make decoder_cross.onnx and decoder_step.onnx with scripts/add-decoder-cache.py (docs/adr/0018-equation-model-and-runtime.md)"

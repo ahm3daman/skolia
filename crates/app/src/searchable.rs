@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 
-use engine::{Change, PageWords, Progress, TextLayer};
+use engine::{Change, Progress, TextLayer};
 use tools::ocr::{self, Found};
 
 use crate::annotations;
@@ -168,19 +168,7 @@ fn summary(name: &str, found: &Found) -> String {
     if found.empty > 0 {
         said += &format!(" No words were found on {}.", pages(found.empty as usize));
     }
-    match lost(&found.pages) {
-        0 => {}
-        1 => said += " 1 letter could not be written and stands as \"?\".",
-        n => said += &format!(" {n} letters could not be written and stand as \"?\"."),
-    }
     said
-}
-
-/// How many letters the text layer cannot hold.
-fn lost(pages: &[PageWords]) -> usize {
-    let words = pages.iter().flat_map(|page| &page.words);
-    let letters = words.flat_map(|word| word.text.chars());
-    letters.filter(|&letter| !engine::holds(letter)).count()
 }
 
 #[cfg(test)]
@@ -189,15 +177,9 @@ mod tests {
 
     #[test]
     fn what_was_not_done_is_said() {
-        let word = |text: &str| engine::Word {
-            text: text.into(),
-            start: (0.0, 0.0),
-            end: (1.0, 0.0),
-            top: (0.0, 1.0),
-        };
-        let page = PageWords {
+        let page = engine::PageWords {
             page_index: 0,
-            words: vec![word("Erdős"), word("naïve")],
+            words: Vec::new(),
         };
         let mut found = Found {
             pages: vec![page],
@@ -207,7 +189,7 @@ mod tests {
         assert_eq!(
             summary("a.pdf", &found),
             "Made 1 page of a.pdf searchable. 3 pages had text already. No words were found on \
-             1 page. 1 letter could not be written and stands as \"?\"."
+             1 page."
         );
         found.pages.clear();
         found.empty = 0;

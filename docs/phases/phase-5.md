@@ -92,7 +92,7 @@
 
 10. Before (F5.5, F5.7): the ruler is a plain band of the right height (24 pt); a boxed equation gives its LaTeX, on a faint or crooked page too.
 11. "Make searchable" (F5.6): the count moves, you can read meanwhile, and Cancel stops it. Run it to the end: how long does it take, and does the laptop stay usable?
-12. After (F5.6): select, search, highlight and use the ruler. They follow the printed lines, also in columns, tables, footnotes and crooked pages. How many words are wrong?
+12. After (F5.6): select, search, highlight and use the ruler. They follow the printed lines, also in columns, tables, footnotes and crooked pages. How many words are wrong? If the book has names with accents (`Erdős`) or Greek, are they found? (Windows reads as English, so it may misread them.)
 13. Acrobat (F5.6): that file opens without an error, looks the same, and its search and selection find the words. (Untried so far.)
 
 **Decided by the owner (2026-12-23):** a faster decoder for long equations. Done: 100 tokens in 0.3 s, 296 in 0.7 s, 502 in 1.1 s (ADR-0018).

@@ -6,6 +6,7 @@
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: F5.6 finished: OCR words in an empty font keep every letter (`ő`, Greek); Tesseract read its first pages, as well as Windows but at 0.46 s a page, not 0.06 (ADR-0017).
 - 2026-12-23: F5.7 faster: the decoder keeps a cache (ADR-0018), same tokens on 21 pictures; 100 take 0.3 s (was 1.2), 296 0.7 s (was 5.5), 502 1.1 s (was 14.7).
 - 2026-12-23: F5.7 done: Ctrl+Shift+L copies a boxed equation's LaTeX (ADR-0018); 18 of 18 corpus boxes right in 0.35 to 0.8 s, first use 2 s, long ones 1 to 3 s; owner yet to try it.
 - 2026-12-23: F5.6 done: "Make searchable" writes a scan's words into the PDF by Windows OCR (ADR-0017); 240 pages took 15 s to read, 7 s to write; Acrobat untried.
@@ -63,8 +64,7 @@
 - 2026-12-19: F1.2 rendering and cache, F1.1 workspace; phase 0 done (ADR-0002 pen, ADR-0003 Pdfium annotations).
 
 ## Open before Phase 4
-- Owner to decide: may `eng.traineddata` (`tesseract-ocr/tessdata_fast`) be downloaded? Without it the Tesseract fallback cannot run and stays untried (ADR-0017).
-- Owner to decide: may the empty font `pdf.ttf` go into the program? Without it, letters outside Windows Latin (`ő`, Greek) in a scan are written as `?` (ADR-0017).
+- Owner to decide: does Tesseract go into the release zip (about 11 MB zipped, licences to collect, links `libcurl`)? It is needed only where Windows has no English OCR (ADR-0017).
 - F5.6 leaves out a page with any real text on it, even a stamped line; words of a page scanned upside down select in the wrong order, and Poppler mixes up the lines of a leaning page.
 - F5.6: a page that cannot be drawn or read stops the whole job, named in the message, and nothing is written.
 - F5.7: `scripts/get-models.ps1` does not make the converted decoder; that takes Python and `onnx` (ADR-0018).
