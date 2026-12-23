@@ -7,7 +7,7 @@ use chrono::Utc;
 use pdfium_render::prelude::*;
 
 use crate::ffi::Finish;
-use crate::{geometry, marks, EngineError, Mark, MarkKind};
+use crate::{geometry, marks, EngineError, Mark, MarkKind, TextLayer};
 
 mod ink;
 mod shapes;
@@ -102,6 +102,8 @@ pub enum Change {
         page_index: u32,
         mark: Mark,
     },
+    /// Invisible words for pages that have none: the one change to a page's own content.
+    AddText(TextLayer),
 }
 
 impl Change {
@@ -123,6 +125,7 @@ impl Change {
                 let added = add.iter().map(|stroke| stroke.page_index);
                 added.chain(remove.iter().map(|(page, _)| *page)).collect()
             }
+            Change::AddText(layer) => layer.pages.iter().map(|p| p.page_index).collect(),
         }
     }
 }
@@ -193,6 +196,8 @@ pub(crate) fn apply(
                 .map_err(save_error)?;
         }
         Change::Remove { mark, .. } => remove(page, mark)?,
+        // No annotation: `text_layer` writes it.
+        Change::AddText(_) => {}
     }
     Ok(Vec::new())
 }
@@ -211,7 +216,7 @@ fn line_breaks(text: &str) -> String {
 
 /// `rect` in the page's content space, with the `cm` matrix that takes a drawing made for the
 /// displayed box (origin at its bottom-left) there, however the page is turned or cropped.
-fn place(
+pub(crate) fn place(
     page: &PdfPage,
     (left, bottom, right, top): Rect,
 ) -> Result<(PdfRect, [f32; 6]), EngineError> {

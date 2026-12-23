@@ -1,7 +1,7 @@
 //! Writing a change into a PDF: the only code that changes a user's file. The new version is
 //! written beside it and renamed over it, so the file is always the old one or the new one.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use pdfium_render::prelude::*;
 
 use crate::annots::{self, save_error};
-use crate::{ffi, Change, DocHandle, EngineError};
+use crate::{ffi, text_layer, Change, DocHandle, EngineError};
 
 const TEMP: &str = ".skolia.tmp";
 const BACKUP: &str = ".skolia.bak";
@@ -19,7 +19,8 @@ const BACKUP: &str = ".skolia.bak";
 pub type BeforeReplace = Box<dyn FnOnce(&Path) + Send>;
 
 /// Writes `change` into the file at `path`, then reloads it as `doc`. On failure the file is as
-/// it was and `doc` stays usable, except for [`EngineError::SavedNotReopened`].
+/// it was and `doc` stays usable, except for [`EngineError::SavedNotReopened`]. `between` is
+/// called again and again during a long one, with the documents as they were before it.
 pub(crate) fn save<'a>(
     pdfium: &'a Pdfium,
     documents: &mut HashMap<DocHandle, PdfDocument<'a>>,
@@ -27,19 +28,35 @@ pub(crate) fn save<'a>(
     path: &Path,
     change: &Change,
     before_replace: BeforeReplace,
+    mut between: impl FnMut(&HashMap<DocHandle, PdfDocument<'a>>),
 ) -> Result<(), EngineError> {
     if !documents.contains_key(&doc) {
         return Err(EngineError::UnknownDocument);
     }
     // A link to the file must stay a link: replace what it points at.
     let target = fs::canonicalize(path).map_err(save_error)?;
-    let permissions = fs::metadata(&target).map_err(save_error)?.permissions();
-    if permissions.readonly() {
+    let was = fs::metadata(&target).map_err(save_error)?;
+    if was.permissions().readonly() {
         return Err(EngineError::Save("the file is read-only".into()));
     }
+    // The words of a whole book take seconds to write, in which it may be cancelled or another
+    // program may save the file.
+    let still_wanted = || {
+        if matches!(change, Change::AddText(layer) if layer.progress.cancelled()) {
+            return Err(EngineError::Cancelled);
+        }
+        let now = fs::metadata(&target).map_err(save_error)?;
+        if (now.len(), now.modified().ok()) != (was.len(), was.modified().ok()) {
+            let why = "another program changed the file meanwhile; open it again";
+            return Err(EngineError::Save(why.into()));
+        }
+        Ok(())
+    };
     let temp = beside(&target, TEMP);
-    let written = write_copy(pdfium, &target, &temp, change)
-        .and_then(|()| back_up(&target).map_err(save_error));
+    let written = write_copy(pdfium, &target, &temp, change, || between(documents))
+        .and_then(|()| still_wanted())
+        .and_then(|()| back_up(&target).map_err(save_error))
+        .and_then(|()| still_wanted());
     if let Err(e) = written {
         let _ = fs::remove_file(&temp);
         return Err(e);
@@ -95,11 +112,24 @@ fn back_up(file: &Path) -> io::Result<()> {
 }
 
 /// Writes `from` with `change` made to `to`, flushed to disk and checked to open.
-fn write_copy(pdfium: &Pdfium, from: &Path, to: &Path, change: &Change) -> Result<(), EngineError> {
-    let document = pdfium.load_pdf_from_file(from, None).map_err(save_error)?;
+fn write_copy(
+    pdfium: &Pdfium,
+    from: &Path,
+    to: &Path,
+    change: &Change,
+    between: impl FnMut(),
+) -> Result<(), EngineError> {
+    let mut document = pdfium.load_pdf_from_file(from, None).map_err(save_error)?;
     let pages = document.pages().len();
     let mut unfinished = Vec::new();
-    for index in change.pages() {
+    let annotated = match change {
+        Change::AddText(layer) => {
+            text_layer::add(&mut document, layer, between)?;
+            BTreeSet::new()
+        }
+        _ => change.pages(),
+    };
+    for index in annotated {
         // Ink can be of a page a shorter version brought along no longer has. It stays in the
         // database, and must not stop the other pages' ink from being written.
         if matches!(change, Change::Ink { .. }) && i64::from(index) >= i64::from(pages) {

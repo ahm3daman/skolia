@@ -22,16 +22,20 @@ mod owner;
 mod page;
 mod render;
 mod save;
+mod scan;
 mod search;
 #[cfg(test)]
 mod test_support;
 mod text;
+mod text_layer;
 
 pub use annots::{Change, Highlight, InkStroke, Markup, Note, Piece, Quad, Rect, Square, TextBox};
 pub use dark::Inversion;
 pub use marks::{Mark, MarkKind};
 pub use page::{DocInfo, OutlineNode, PageLink, RenderedPage, SearchHit, SearchUpdate, TextChar};
 pub use save::BeforeReplace;
+pub use scan::Scan;
+pub use text_layer::{holds, PageWords, Progress, TextLayer, Word};
 
 /// An error opening or reading a document through the engine thread.
 #[derive(Debug, Error)]
@@ -47,6 +51,8 @@ pub enum EngineError {
     /// The new version is on disk, but the engine no longer has the document.
     #[error("could not reopen the file: {0}")]
     SavedNotReopened(String),
+    #[error("cancelled")]
+    Cancelled,
     #[error("document handle is no longer open")]
     UnknownDocument,
     #[error("engine thread is gone")]
@@ -216,6 +222,26 @@ impl EngineHandle {
             reply,
         });
         result_rx
+    }
+
+    /// Draws a page for an OCR program, no side longer than `largest_side` pixels; `None` if it
+    /// has text already. Blocks until done, so call it from a worker.
+    pub fn scan(
+        &self,
+        doc: DocHandle,
+        page_index: u32,
+        largest_side: u32,
+    ) -> Result<Option<Scan>, EngineError> {
+        let (reply, result_rx) = mpsc::channel();
+        self.tx
+            .send(Request::Scan {
+                doc,
+                page_index,
+                largest_side,
+                reply,
+            })
+            .map_err(|_| EngineError::Disconnected)?;
+        result_rx.recv().map_err(|_| EngineError::Disconnected)?
     }
 
     /// Asks for the characters of `pages` without rendering them; they arrive together on the

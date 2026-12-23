@@ -18,6 +18,8 @@ engine     Pdfium owner thread: open, render tiles, text boxes, search
 - `annot` depends on `engine` types only through plain data (page index, rects in PDF user space).
   `annot` builds the QuadPoints (and `/AP` bytes where Pdfium cannot, ADR-0005 to ADR-0007, ADR-0009);
   `engine` issues the Pdfium calls to write and save them (ADR-0004), raw ones in `engine/src/ffi/`.
+- `tools` reads pages through `engine` (`scan`) and hands back words; writing them is a save like any
+  other (`Change::AddText`, `engine/src/text_layer.rs`), so `tools` never touches a file (ADR-0017).
 - `notes` never reads PDF bytes; documents are identified by content hash.
 - `app` contains no PDF or SQL logic; it sends actions and draws state.
 - Long jobs (render, OCR, inference, search) are requests with ids and cancel flags; results return by channel.

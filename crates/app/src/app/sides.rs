@@ -5,6 +5,7 @@
 use engine::DocHandle;
 
 use super::{Document, State, View};
+use crate::searchable;
 use crate::ui::{note_editor, selection_bar};
 
 /// The side of a split window that is not in hand.
@@ -161,6 +162,7 @@ impl State {
         // One typed since another file was picked, while `doc` is still the one it is about.
         self.commit_note();
         note_editor::close(self);
+        searchable::closing(self);
         self.doc.cancel_thumbnails();
         if let Some(doc) = self.doc.handle() {
             self.library.close(doc);

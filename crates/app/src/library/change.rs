@@ -53,6 +53,8 @@ pub enum Origin {
     Editor,
     /// Pen strokes, saved of their own accord.
     Ink,
+    /// The words read on scanned pages.
+    Text,
 }
 
 /// A change to be written into a document's file.
@@ -86,6 +88,7 @@ fn wording(edit: &Edit) -> (&'static str, &'static str, &'static str) {
         Edit::Ready(Change::AddSquare(_) | Change::Ink { .. }) | Edit::Ink(_) => {
             return ("Drawing", SAVED.0, SAVED.1)
         }
+        Edit::Ready(Change::AddText(_)) => return ("Searchable text", "added to", "not added to"),
         Edit::Ready(Change::Add(new)) if new.iter().any(|h| !h.note.is_empty()) => {
             (MarkKind::Comment, SAVED)
         }

@@ -15,6 +15,8 @@ pub struct SearchState {
     cancel: Arc<AtomicBool>,
     /// Set for one frame after `current` changes, so the viewer scrolls it into view.
     pub jump_to_hit: bool,
+    /// Whether the first hit of this search leaves the view where it is.
+    stay: bool,
     /// Set once a search jump is in the history, so the jumps made while the query is still
     /// being typed add no more. Cleared by next/previous and by closing the bar.
     pub jump_recorded: bool,
@@ -31,6 +33,7 @@ impl SearchState {
             rx: None,
             cancel: Arc::new(AtomicBool::new(false)),
             jump_to_hit: false,
+            stay: false,
             jump_recorded: false,
             request_focus: false,
         }
@@ -53,12 +56,19 @@ impl SearchState {
             .store(true, std::sync::atomic::Ordering::Relaxed);
         self.hits.clear();
         self.current = None;
+        self.stay = false;
         if query.is_empty() {
             self.rx = None;
             return;
         }
         self.cancel = Arc::new(AtomicBool::new(false));
         self.rx = Some(engine.request_search(doc, query, self.cancel.clone()));
+    }
+
+    /// Searches again, as the document's words have changed, without taking the reader anywhere.
+    pub fn refresh(&mut self, engine: &EngineHandle, doc: DocHandle) {
+        self.start_search(engine, doc, self.query.clone());
+        self.stay = true;
     }
 
     /// Drains whatever search results have arrived since the last frame.
@@ -71,7 +81,7 @@ impl SearchState {
                     self.hits.push(hit);
                     if is_first {
                         self.current = Some(0);
-                        self.jump_to_hit = true;
+                        self.jump_to_hit = !self.stay;
                     }
                 }
                 Ok(SearchUpdate::Done) => {

@@ -7,6 +7,15 @@ use pdfium_render::prelude::*;
 
 use crate::{geometry, order, DocHandle, TextChar};
 
+/// Whether the page has a single letter of text, seen or unseen.
+pub(crate) fn has_text(page: &PdfPage) -> Result<bool, PdfiumError> {
+    // Not `all()`, which leaves out what lies beyond the page's size measured from 0, 0.
+    let text = page.text()?;
+    let blank = |code| char::from_u32(code).is_some_and(|c| c.is_whitespace() || c.is_control());
+    let found = text.chars().iter().any(|c| !blank(c.unicode_value()));
+    Ok(found)
+}
+
 /// Every character of the page in reading order (which a selection's indices refer to).
 pub(crate) fn page_chars(page: &PdfPage) -> Vec<TextChar> {
     let Ok(text) = page.text() else {

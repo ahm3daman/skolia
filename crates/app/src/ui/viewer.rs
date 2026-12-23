@@ -19,7 +19,7 @@ use super::overlays::{show_back_button, show_save_error};
 use super::scroll::{
     anchor_at, anchored_offset, centred_x, jump_to_hit_offset, jump_to_rect_offset, resized_offset,
 };
-use super::{area, link_card, page, ruler, select, selection_bar, toolbar};
+use super::{area, link_card, page, ruler, searchable, select, selection_bar, toolbar};
 
 /// Paints the view in hand; of the two of a split window, the one in use has an outline.
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
@@ -115,6 +115,7 @@ fn contents(ui: &mut Ui, ctx: &Context, state: &mut State) {
     toolbar::find(ui, ctx, state, doc);
     if state.other.is_none() {
         show_save_error(ui, state);
+        searchable::show(ui, state);
     }
 
     // Measured here, below the toolbar and find bar, where the page list really starts.

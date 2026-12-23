@@ -173,6 +173,7 @@ impl SkoliaApp {
     /// One frame of the whole window; apart from `eframe` so that tests can drive it.
     fn frame(&mut self, ctx: &eframe::egui::Context) {
         self.state.poll_library();
+        self.state.each_document(crate::searchable::poll);
         crate::ui::dock::keep_focus(ctx);
         // Before everything else that takes keys: an awaited letter is for the mark alone.
         crate::ui::place_marks::show(ctx, &mut self.state);

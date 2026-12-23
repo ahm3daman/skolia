@@ -24,6 +24,7 @@ mod place_marks;
 mod ruler;
 /// Ink through to the database and the PDF.
 mod saved_ink;
+mod searchable;
 mod side_notes;
 mod sidebar;
 /// Two places in one PDF, or two PDFs, side by side.

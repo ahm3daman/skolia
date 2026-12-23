@@ -1,2 +1,3 @@
-//! OCR, equation-to-LaTeX, reference preview and search helpers. Arrives in Phase 5; empty
-//! stub for now so the workspace layout matches ARCHITECTURE.md.
+//! Slow jobs for worker threads: OCR now, equation-to-LaTeX next (F5.7).
+
+pub mod ocr;

@@ -10,6 +10,7 @@ use crate::app::{PendingRender, State};
 use crate::cache::TileKey;
 use crate::ink_state::Batch;
 use crate::library::{Edit, Origin, Saving, Written};
+use crate::searchable;
 use crate::selection::{self, Selection};
 use crate::ui::note_editor;
 
@@ -135,7 +136,7 @@ pub fn save_ink(state: &mut State, doc: DocHandle, batch: Batch) {
 }
 
 /// Hands `edit` to the worker; false, with the reason shown, if the file cannot be identified.
-fn send(state: &mut State, doc: DocHandle, edit: Edit, origin: Origin) -> bool {
+pub fn send(state: &mut State, doc: DocHandle, edit: Edit, origin: Origin) -> bool {
     let (Some(_), Some(opened)) = (state.doc.kept(), &state.doc.opened) else {
         say(state, "Not saved: the file could not be read.".into());
         return false;
@@ -157,6 +158,13 @@ pub fn finished(
     pages: &[u32],
     written: Result<Written, String>,
 ) {
+    if origin == Origin::Text {
+        let error = written.as_ref().err().cloned();
+        let row = |state: &mut State| searchable::written(state, error);
+        if state.on_document(doc, row) && written.is_err() {
+            return;
+        }
+    }
     // Said even if no side shows the file by now.
     match &written {
         Err(e) => say(state, e.clone()),
@@ -186,8 +194,8 @@ fn settle(
         Origin::Page | Origin::Area(..) => state.doc.changing = false,
         _ => {}
     }
-    // Ink only added leaves every annotation before it where it was.
-    let mut places_kept = false;
+    // Ink only added leaves every annotation before it where it was, and so do words.
+    let mut places_kept = origin == Origin::Text;
     if origin == Origin::Ink {
         places_kept = !state.doc.ink.save_ended(written.is_some());
         if !places_kept {
@@ -209,8 +217,10 @@ fn settle(
         note_editor::close(state);
     }
     drop_old(&mut state.doc.thumb_pending, pages);
+    let engine = state.engine.clone();
     for view in state.views() {
         match origin {
+            Origin::Text => view.search.refresh(&engine, doc),
             Origin::Highlight(selection) if view.selection == Some(selection) => {
                 view.selection = None
             }
@@ -232,6 +242,11 @@ fn settle(
         // Out of date until the new render lists them again.
         if !places_kept {
             state.doc.marks.remove(&page);
+        }
+        // A page out of view is read again when it is wanted, not taken for one without words.
+        if origin == Origin::Text {
+            state.doc.text.remove(&page);
+            state.doc.lines.remove(&page);
         }
     }
 }

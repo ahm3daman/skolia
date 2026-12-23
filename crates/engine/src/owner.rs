@@ -1,6 +1,6 @@
 //! The Pdfium owner thread: what it can be asked, and the loop that answers.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
@@ -9,10 +9,10 @@ use std::sync::Arc;
 use pdfium_render::prelude::*;
 
 use crate::geometry::Frame;
-use crate::{outline, render, save, search, text};
+use crate::{outline, render, save, scan, search, text};
 use crate::{
     BeforeReplace, Change, DocHandle, DocInfo, EngineError, Inversion, PagesText, RenderedPage,
-    SearchUpdate,
+    Scan, SearchUpdate,
 };
 
 pub(crate) enum Request {
@@ -29,6 +29,12 @@ pub(crate) enum Request {
         hide: Arc<HashSet<String>>,
         cancel: Arc<AtomicBool>,
         reply: Sender<Result<RenderedPage, EngineError>>,
+    },
+    Scan {
+        doc: DocHandle,
+        page_index: u32,
+        largest_side: u32,
+        reply: Sender<Result<Option<Scan>, EngineError>>,
     },
     Search {
         doc: DocHandle,
@@ -72,11 +78,16 @@ pub(crate) fn run(
     let _ = ready.send(Ok(()));
 
     let mut documents: HashMap<DocHandle, PdfDocument> = HashMap::new();
-    // Saving only touches annotations, so these outlive it.
+    // Saving never turns or crops a page, so these outlive it.
     let mut frames: HashMap<DocHandle, Vec<Option<Frame>>> = HashMap::new();
     let mut next_handle: DocHandle = 1;
+    // Requests taken off the channel during a long save, to be answered after it.
+    let mut waiting = VecDeque::new();
 
-    for request in requests {
+    while let Some(request) = waiting.pop_front().or_else(|| requests.recv().ok()) {
+        let Some(request) = look(&documents, &frames, request) else {
+            continue;
+        };
         match request {
             Request::Open { path, reply } => {
                 let result = pdfium
@@ -93,49 +104,6 @@ pub(crate) fn run(
                     });
                 let _ = reply.send(result);
             }
-            Request::RenderPage {
-                doc,
-                page_index,
-                target_width,
-                invert,
-                quarter_turns,
-                hide,
-                cancel,
-                reply,
-            } => {
-                if cancel.load(Ordering::Relaxed) {
-                    continue; // no longer visible; don't spend time rendering it
-                }
-                let result = render::render_page(
-                    &documents,
-                    doc,
-                    page_index,
-                    target_width,
-                    invert,
-                    quarter_turns,
-                    &hide,
-                    frames.get(&doc).map_or(&[], Vec::as_slice),
-                );
-                if !cancel.load(Ordering::Relaxed) {
-                    let _ = reply.send(result);
-                }
-            }
-            Request::Search {
-                doc,
-                query,
-                cancel,
-                reply,
-            } => {
-                search::search_document(&documents, doc, &query, &cancel, &reply);
-            }
-            Request::Text {
-                doc,
-                pages,
-                cancel,
-                reply,
-            } => {
-                let _ = reply.send(text::read_pages(&documents, doc, &pages, &cancel));
-            }
             Request::Save {
                 doc,
                 path,
@@ -143,16 +111,94 @@ pub(crate) fn run(
                 before_replace,
                 reply,
             } => {
-                let result =
-                    save::save(&pdfium, &mut documents, doc, &path, &change, before_replace);
+                // Writing the words of a whole book takes seconds; the pages go on being drawn.
+                let between = |documents: &HashMap<_, _>| {
+                    while let Ok(request) = requests.try_recv() {
+                        waiting.extend(look(documents, &frames, request));
+                    }
+                };
+                let result = save::save(
+                    &pdfium,
+                    &mut documents,
+                    doc,
+                    &path,
+                    &change,
+                    before_replace,
+                    between,
+                );
                 let _ = reply.send(result);
             }
             Request::CloseDocument { doc } => {
                 documents.remove(&doc);
                 frames.remove(&doc);
             }
+            // Answered by `look`.
+            _ => {}
         }
     }
+}
+
+/// Answers a request that changes nothing; any other is handed back.
+fn look(
+    documents: &HashMap<DocHandle, PdfDocument>,
+    frames: &HashMap<DocHandle, Vec<Option<Frame>>>,
+    request: Request,
+) -> Option<Request> {
+    match request {
+        Request::RenderPage {
+            doc,
+            page_index,
+            target_width,
+            invert,
+            quarter_turns,
+            hide,
+            cancel,
+            reply,
+        } => {
+            if cancel.load(Ordering::Relaxed) {
+                return None; // no longer visible; don't spend time rendering it
+            }
+            let result = render::render_page(
+                documents,
+                doc,
+                page_index,
+                target_width,
+                invert,
+                quarter_turns,
+                &hide,
+                frames.get(&doc).map_or(&[], Vec::as_slice),
+            );
+            if !cancel.load(Ordering::Relaxed) {
+                let _ = reply.send(result);
+            }
+        }
+        Request::Scan {
+            doc,
+            page_index,
+            largest_side,
+            reply,
+        } => {
+            let _ = reply.send(scan::scan_page(documents, doc, page_index, largest_side));
+        }
+        Request::Search {
+            doc,
+            query,
+            cancel,
+            reply,
+        } => search::search_document(documents, doc, &query, &cancel, &reply),
+        Request::Text {
+            doc,
+            pages,
+            cancel,
+            reply,
+        } => {
+            let _ = reply.send(text::read_pages(documents, doc, &pages, &cancel));
+        }
+        Request::Open { .. } | Request::Save { .. } | Request::CloseDocument { .. } => {
+            return Some(request)
+        }
+    }
+    None
 }
 
 /// The document's basic facts, and how each page lies as displayed.

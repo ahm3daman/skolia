@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 5 — Reading tools (plan approved, in `docs/phases/phase-5.md`)
-- Next task: F5.6 (OCR for scanned PDFs)
+- Next task: F5.7 (equation to LaTeX)
 - Blocked on: nothing
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: F5.6 done: "Make searchable" writes a scan's words into the PDF by Windows OCR (ADR-0017); 240 pages took 15 s to read, 7 s to write; Acrobat untried.
 - 2026-12-23: F5.5 done: reading ruler (`F7`, Down and Up) keeps one line clear and dims the rest, in columns and on turned pages; tested, owner yet to try it.
 - 2026-12-23: F5.4 done: split view (`Ctrl+\`, F6) of one PDF or two, each with its own place (ADR-0019); writing into the right file tested, owner yet to try it.
 - 2026-12-23: F5.3 done: right-clicking selected words offers arXiv, Google Scholar and Wikipedia in the default browser; addresses tested, no real browser opened yet.
@@ -60,7 +61,10 @@
 - 2026-12-19: F1.2 rendering and cache, F1.1 workspace; phase 0 done (ADR-0002 pen, ADR-0003 Pdfium annotations).
 
 ## Open before Phase 4
-- Owner to decide for F5.6: may `eng.traineddata` (`tesseract-ocr/tessdata_fast`) be downloaded? Without it there is no Tesseract fallback (ADR-0017).
+- Owner to decide: may `eng.traineddata` (`tesseract-ocr/tessdata_fast`) be downloaded? Without it the Tesseract fallback cannot run and stays untried (ADR-0017).
+- Owner to decide: may the empty font `pdf.ttf` go into the program? Without it, letters outside Windows Latin (`ő`, Greek) in a scan are written as `?` (ADR-0017).
+- F5.6 leaves out a page with any real text on it, even a stamped line; words of a page scanned upside down select in the wrong order, and Poppler mixes up the lines of a leaning page.
+- F5.6: a page that cannot be drawn or read stops the whole job, named in the message, and nothing is written.
 - Owner to decide for F5.7: long equations take over 1 s, and a release grows by 137 MB (ADR-0018).
 - F4.7 minor: a box cannot be dragged into the notebook's own window (send it); quick double sends stack; dark mode inverts photos in pictures.
 - A notebook stroke the database refuses is reported but not retried, so it is lost on closing.

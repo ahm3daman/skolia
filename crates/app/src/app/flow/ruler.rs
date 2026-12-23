@@ -41,7 +41,7 @@ impl Driven {
     }
 
     /// The words in the band, on pages the reader has not turned.
-    fn read(&self) -> String {
+    pub(super) fn read(&self) -> String {
         let band = self.band().expect("a band");
         let state = &self.app.state;
         let sizes = &state.doc.contents().expect("a document").1;
@@ -65,7 +65,7 @@ impl Driven {
         words.trim().to_owned()
     }
 
-    fn down(&mut self) {
+    pub(super) fn down(&mut self) {
         self.tap(Key::ArrowDown);
     }
 

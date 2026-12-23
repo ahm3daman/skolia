@@ -11,6 +11,7 @@ mod maths;
 mod notes_state;
 mod pen;
 mod search_state;
+mod searchable;
 mod selection;
 mod touchpad;
 mod ui;

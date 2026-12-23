@@ -29,6 +29,18 @@ where Windows OCR is unavailable. Measurements: `docs/spikes/s6-ocr.md`.
   hold, and has not read a page yet. Either the owner approves that download, or F5.6 goes without
   the fallback and says so where Windows OCR is missing.
 
+## As built (F5.6, 2026-12-23)
+Both proposed points still wait for the owner. Until then:
+- The words are in Helvetica, named once in `engine/src/text_layer.rs`. The box height is corrected
+  from the font's own ascent and descent, so the 2.6 pt error is gone. A letter outside the Windows Latin
+  alphabet is written as `?`, never as another letter, and the reader is told how many there were.
+- The Tesseract fallback is written and is used only where Windows has no English OCR; if the program
+  or its data is missing, the message says so. It has never read a real page: only its output parser
+  is tested, on a sample written by hand.
+- Each word but the last of its line carries its space. Pdfium otherwise guesses spaces from the
+  gaps and missed some ("inevery").
+- The engine goes on drawing pages between the pages it writes.
+
 ## Consequences
 - The page looks the same to the pixel in Pdfium; a file grows by about 20 bytes a word.
 - 500 pages take about 7 s to write, on top of the reading, so both need progress on a worker.

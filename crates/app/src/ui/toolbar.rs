@@ -77,6 +77,7 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, scale: f32) -> Option<ZoomMod
             ui.ctx().request_repaint();
         }
         super::ruler::button(ui, state);
+        super::searchable::button(ui, state);
         requested
     })
     .inner

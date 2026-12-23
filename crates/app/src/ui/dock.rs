@@ -8,7 +8,7 @@ use eframe::egui::{self, Context, Id, Key, Modifiers, Ui, WidgetText};
 use egui_dock::{AllowedSplits, DockArea, DockState, Node, NodeIndex, Style, TabIndex, TabViewer};
 use keymap::ActionId;
 
-use super::{notebook, overlays::show_save_error, toolbar, viewer};
+use super::{notebook, overlays::show_save_error, searchable, toolbar, viewer};
 use crate::app::{SideAsk, State};
 
 pub use focus::{choose_side, keep_focus};
@@ -180,6 +180,7 @@ pub fn show(ctx: &Context, dock: &mut DockState<Pane>, state: &mut State) {
                 state.view.zoom_request = zoom;
             }
             show_save_error(ui, state);
+            searchable::show(ui, state);
         }
         // As tabs, the notebook in front hides the document and the errors it would show.
         let hides_document = !split && tabbed(dock, active);
@@ -251,6 +252,7 @@ impl TabViewer for Panes<'_> {
             Pane::Notebook => {
                 if self.hides_document {
                     show_save_error(ui, self.state);
+                    searchable::show(ui, self.state);
                 }
                 notebook::pane(ui, self.state);
             }

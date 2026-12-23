@@ -108,6 +108,11 @@ pub enum ActionId {
     /// The same, for a highlight that carries a comment.
     RemoveHighlightAndNote,
     DismissError,
+    /// Reads the pages that have no text and saves their words into the PDF.
+    MakeSearchable,
+    CancelSearchable,
+    /// Puts away the message saying how that went.
+    DismissMessage,
     /// Picks up a brush, or puts it down if it is in hand.
     BrushPen,
     BrushPencil,
@@ -180,6 +185,9 @@ impl ActionId {
             | ActionId::RemoveColor
             | ActionId::RemoveHighlight
             | ActionId::RemoveHighlightAndNote
+            | ActionId::MakeSearchable
+            | ActionId::CancelSearchable
+            | ActionId::DismissMessage
             | ActionId::DismissError => "",
             ActionId::Highlight(slot) => ["", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
                 .get(usize::from(slot))
@@ -293,7 +301,9 @@ impl ActionId {
             ActionId::RemoveColor => "Remove colour",
             ActionId::RemoveHighlight => "Remove highlight",
             ActionId::RemoveHighlightAndNote => "Remove highlight and its comment",
-            ActionId::DismissError => "Dismiss",
+            ActionId::DismissError | ActionId::DismissMessage => "Dismiss",
+            ActionId::MakeSearchable => "Make searchable",
+            ActionId::CancelSearchable => "Cancel",
             ActionId::BrushPen => "Pen",
             ActionId::BrushPencil => "Pencil",
             ActionId::BrushMarker => "Marker",

@@ -14,6 +14,7 @@ use crate::cache::TileKey;
 use crate::ink_state::Sheet;
 use crate::library::{Opened, Reply};
 use crate::notes_state::{NoteChange, NotesState};
+use crate::searchable::Searchable;
 use crate::selection::Selection;
 use crate::ui::note_editor::{self, Editor};
 use crate::ui::ruler::Lines;
@@ -64,6 +65,8 @@ pub struct Document {
     pub notes: NotesState,
     /// The places the reader has given a letter.
     pub place_marks: Vec<PlaceMark>,
+    /// Its scanned pages being given their text, or how that went.
+    pub searchable: Option<Searchable>,
     /// The position last sent to be saved.
     saved: Option<Position>,
 }

@@ -28,7 +28,7 @@
 
 ### F5.6 · OCR for scanned PDFs
 - Done when: Invisible text layer added via Windows OCR (Tesseract fallback); scans become selectable and searchable.
-- Status: planned
+- Status: done
 
 ### F5.7 · Equation to LaTeX
 - Done when: Box an equation, Ctrl Shift L, LaTeX on the clipboard from a local ONNX model; works on scans.
@@ -88,6 +88,9 @@
 - F5.5: in a two-column paper press `F7` (or "Ruler" in the toolbar) and read down with the Down key: is each formula and heading one band, does the page scroll comfortably, and is the dimming right in Paper, Sepia, Dim and Dark? Does `F7` work without Fn on your keyboard?
 - F5.5: hover with the pen: the band follows it; write under a line: the band stays while the tip is down, with no added lag. Does it jump about too much between strokes?
 - F5.5: in a scanned book the band is plain and follows the pointer: is its height right (24 pt)?
+- F5.6: on a copy of a real scanned book press "Make searchable": does the count move, can you read and scroll meanwhile, and does Cancel stop it? How long does it take, and does the laptop stay usable?
+- F5.6: afterwards select, search, highlight and use the ruler (`F7`) on the scan: do they follow the printed lines, also in two columns, tables, footnotes and pages scanned askew or sideways? How many words are wrong?
+- F5.6: open that file in Acrobat: no error message, the pages look the same, and its search and selection find the words. (Pdfium drops font names nothing uses; Poppler only warns about it, Acrobat is untried.)
 
 Not planned: OCR of handwriting, languages other than English, choosing your own search sites.
 

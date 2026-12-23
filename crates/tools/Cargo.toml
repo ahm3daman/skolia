@@ -6,3 +6,10 @@ license-file.workspace = true
 publish.workspace = true
 
 [dependencies]
+engine = { path = "../engine" }
+thiserror = "1"
+# Windows.Media.Ocr (ADR-0017).
+windows = { version = "0.101", features = ["Foundation", "Foundation_Collections", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams"] }
+
+[dev-dependencies]
+tempfile = "3"
