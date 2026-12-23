@@ -1,12 +1,18 @@
-"""Generates the Phase 2 synthetic PDF corpus into tests/corpus/.
+"""Generates the synthetic PDF corpus into tests/corpus/.
 
 Run with: python tests/corpus/gen/generate.py
-Requires: reportlab, pypdf (pip install reportlab pypdf).
+Requires: reportlab, pypdf (pip install reportlab pypdf), and TeX Live's pdflatex and pdftoppm
+for the scans and equation images.
 """
 
+import io
+import random
+import subprocess
+import tempfile
 from pathlib import Path
 
 from reportlab.lib.pagesizes import letter
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (
@@ -18,7 +24,7 @@ from pypdf.generic import (
     NumberObject,
     TextStringObject,
 )
-from PIL import Image
+from PIL import Image, ImageFilter, ImageOps
 
 OUT = Path(__file__).resolve().parent.parent
 
@@ -224,7 +230,167 @@ def numbered_equations() -> None:
     c.save()
 
 
+def links_to_exact_places() -> None:
+    """Links to an equation, a figure on a turned page and a reference, each part-way down its
+    page, and one link that names only a page."""
+    path = OUT / "links.pdf"
+    c = canvas.Canvas(str(path), pagesize=letter, invariant=1)
+
+    def link(x: float, y: float, text: str, key: str) -> None:
+        c.setFillColorRGB(0, 0, 0.8)
+        c.drawString(x, y, text)
+        c.setFillColorRGB(0, 0, 0)
+        width = c.stringWidth(text)
+        c.linkRect("", key, (x, y - 3, x + width, y + 10), relative=1, Border="[0 0 0]")
+
+    def place(key: str, x: float, y: float) -> None:
+        left, top = c.absolutePosition(x, y)
+        c.bookmarkPage(key, fit="XYZ", left=left, top=top)
+
+    def filler(y: float, lines: int) -> None:
+        for i in range(lines):
+            c.drawString(72, y - 16 * i, f"Line {i + 1} of ordinary text around the target.")
+
+    c.setFont("Times-Roman", 12)
+    c.drawString(72, 720, "1. Introduction")
+    for y, before, text, key in [
+        (680, "The energy is given by", "Eq. (1)", "equation"),
+        (650, "The apparatus is drawn in", "Fig. 1", "figure"),
+        (620, "The method follows", "[9]", "reference"),
+        (590, "Details are in", "Appendix A", "appendix"),
+    ]:
+        c.drawString(72, y, before)
+        link(76 + c.stringWidth(before), y, text, key)
+    c.showPage()
+
+    c.setFont("Times-Roman", 12)
+    filler(720, 18)
+    place("equation", 72, 400)
+    c.drawCentredString(306, 380, "E = m c^2")
+    c.drawRightString(540, 380, "(1)")
+    filler(340, 12)
+    c.showPage()
+
+    # Stored upright, shown turned: drawn sideways so that it reads normally, 792 wide.
+    # reportlab takes the size as shown, and swaps it for the stored page.
+    c.setPageSize((792, 612))
+    c.setPageRotation(90)
+    c.translate(612, 0)
+    c.rotate(90)
+    c.setFont("Times-Roman", 12)
+    c.drawString(72, 540, "A wide figure on a turned page.")
+    place("figure", 200, 420)
+    c.rect(200, 220, 400, 200)
+    c.line(200, 220, 600, 420)
+    c.drawString(200, 200, "Figure 1. The apparatus.")
+    link(72, 150, "Back to Eq. (1)", "equation")
+    c.showPage()
+    c.setPageSize(letter)
+    c.setPageRotation(0)
+
+    c.setFont("Times-Roman", 12)
+    c.drawString(72, 720, "References")
+    for i in range(1, 15):
+        y = 720 - 40 * i
+        if i == 9:
+            place("reference", 72, y + 12)
+        c.drawString(72, y, f"[{i}] A. Author {i}, An Invented Paper, J. Made Up {i}, {100 + i}.")
+    c.showPage()
+
+    c.bookmarkPage("appendix")
+    c.setFont("Times-Roman", 12)
+    c.drawString(72, 720, "Appendix A")
+    filler(690, 10)
+    c.showPage()
+    c.save()
+
+
+def rasterised(pdf: Path) -> list[Image.Image]:
+    """The pages of `pdf` as 300 dpi greyscale pictures."""
+    subprocess.run(["pdftoppm", "-r", "300", "-gray", pdf, pdf.with_suffix("")], check=True)
+    return [Image.open(p).copy() for p in sorted(pdf.parent.glob(f"{pdf.stem}-*.pgm"))]
+
+
+def as_if_scanned(clean: Image.Image, skew_degrees: float) -> Image.Image:
+    """Greyer, softer, speckled and slightly skewed, the same on every run."""
+    page = clean.rotate(skew_degrees, Image.Resampling.BICUBIC, fillcolor=255)
+    page = page.point(lambda v: 45 + v * 190 // 255).filter(ImageFilter.GaussianBlur(1))
+    speckle = random.Random(1).randbytes(page.width * page.height)
+    return Image.blend(page, Image.frombytes("L", page.size, speckle), 0.08)
+
+
+def scanned_book() -> None:
+    """The chapters of scan_book.txt, one a page: scans, except chapter 4, which is real text."""
+    path = OUT / "scan_book.pdf"
+    book = (OUT / "scan_book.txt").read_text(encoding="utf-8")
+    chapters = ["Chapter " + text for text in book.split("Chapter ")[1:]]
+    width, height = 432, 648  # 6 x 9 inches
+
+    def typeset(c: canvas.Canvas, chapter: str) -> None:
+        heading, *lines = chapter.splitlines()
+        c.setFont("Times-Bold", 15)
+        c.drawString(54, 580, heading)
+        text = c.beginText(54, 550)
+        text.setFont("Times-Roman", 11.5)
+        text.setLeading(16)
+        text.textLines(lines)
+        c.drawText(text)
+        c.showPage()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        clean = Path(tmp) / "clean.pdf"
+        c = canvas.Canvas(str(clean), pagesize=(width, height))
+        for chapter in chapters:
+            typeset(c, chapter)
+        c.save()
+
+        c = canvas.Canvas(str(path), pagesize=(width, height), invariant=1)
+        for number, picture in enumerate(rasterised(clean), start=1):
+            if number == 4:
+                typeset(c, chapters[3])
+                continue
+            scan = as_if_scanned(picture, 1.5 if number == 2 else 0)
+            size = (width, height)
+            if number == 3:  # scanned lying on its side, put right by /Rotate
+                scan = scan.transpose(Image.Transpose.ROTATE_90)
+                size = (height, width)
+            jpeg = io.BytesIO()  # a file's path would end up in the PDF as the picture's name
+            scan.save(jpeg, "JPEG", quality=50, dpi=(300, 300))
+            c.setPageRotation(90 if number == 3 else 0)
+            c.drawImage(ImageReader(jpeg), 0, 0, *size)
+            c.showPage()
+            c.setPageRotation(0)
+        c.save()
+
+
+def equation_images() -> None:
+    """For each equation_images/NAME.tex: NAME.png, clean, and NAME_scan.png, as if scanned."""
+    for source in sorted((OUT / "equation_images").glob("*.tex")):
+        with tempfile.TemporaryDirectory() as tmp:
+            tex = Path(tmp) / "eq.tex"
+            tex.write_text(
+                "\\documentclass{article}\\usepackage{amsmath,amssymb}\\pagestyle{empty}"
+                f"\\begin{{document}}\\[{source.read_text(encoding='utf-8').strip()}\\]"
+                "\\end{document}",
+                encoding="utf-8",
+            )
+            subprocess.run(
+                ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", tex.name],
+                cwd=tmp,
+                check=True,
+                stdout=subprocess.DEVNULL,
+            )
+            page = rasterised(tex.with_suffix(".pdf"))[0]
+        left, top, right, bottom = ImageOps.invert(page).getbbox()
+        clean = page.crop((left - 30, top - 30, right + 30, bottom + 30))
+        clean.save(source.with_suffix(".png"), optimize=True)
+        as_if_scanned(clean, 1).save(source.with_name(f"{source.stem}_scan.png"), optimize=True)
+
+
 if __name__ == "__main__":
+    links_to_exact_places()
+    scanned_book()
+    equation_images()
     numbered_equations()
     ink_from_another_program()
     plain_text_paper()
