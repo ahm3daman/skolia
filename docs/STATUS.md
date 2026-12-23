@@ -1,11 +1,13 @@
 # Status
 
 - Current phase: 5 — Reading tools (plan approved, in `docs/phases/phase-5.md`)
-- Next task: spikes S6 (Windows OCR, invisible text) and S7 (equation model speed), then F5.1
+- Next task: F5.1 (hover previews of references, equations and figures)
 - Blocked on: nothing
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: Spike S7: go with `pix2text-mfr-1.5` (ADR-0018); corpus equations 0.27 to 0.64 s, all 12 right; about 100 tokens is the 1 s limit, 296 took 4.4 s.
+- 2026-12-23: Spike S6: go with Windows OCR and invisible text (ADR-0017); under 0.5% wrong letters, search boxes on the words; Tesseract unproven, no language data.
 - 2026-12-23: Phase 5 prep done: corpus has `links.pdf`, `scan_book.pdf` and equation images; `ui/layout.rs` and `engine/lib.rs` split (`scroll.rs`, `owner.rs`).
 - 2026-12-23: Phase 5 kicked off: plan approved; `M` for marks, OCR text goes into the PDF on request, owner's checks wait for the end.
 - 2026-12-23: Phase 4 review: gate met on a real 529-page book; four bugs found and fixed, second monitor untried. Owner confirmed F4.5 to F4.7 by hand.
@@ -53,6 +55,8 @@
 - 2026-12-19: F1.2 rendering and cache, F1.1 workspace; phase 0 done (ADR-0002 pen, ADR-0003 Pdfium annotations).
 
 ## Open before Phase 4
+- Owner to decide for F5.6: may `eng.traineddata` (`tesseract-ocr/tessdata_fast`) be downloaded? Without it there is no Tesseract fallback (ADR-0017).
+- Owner to decide for F5.7: long equations take over 1 s, and a release grows by 137 MB (ADR-0018).
 - F4.7 minor: a box cannot be dragged into the notebook's own window (send it); quick double sends stack; dark mode inverts photos in pictures.
 - A notebook stroke the database refuses is reported but not retried, so it is lost on closing.
 - A copy made outside Skolia and never opened in it gets no notes or editable ink once the original is changed here (ADR-0012).
