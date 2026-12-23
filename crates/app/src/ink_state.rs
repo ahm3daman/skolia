@@ -86,8 +86,13 @@ pub struct InkState {
     pub pen: Pen,
     /// A right-click menu was open as the frame began.
     menu_open: bool,
-    pub pages: HashMap<u32, Vec<Drawn>>,
     pub live: Option<Live>,
+}
+
+/// The ink of one document and its notebook.
+#[derive(Default)]
+pub struct Sheet {
+    pub pages: HashMap<u32, Vec<Drawn>>,
     pub unsaved: Unsaved,
 }
 
@@ -106,9 +111,7 @@ impl InkState {
             last: Kind::Pen,
             pen: Pen::default(),
             menu_open: false,
-            pages: HashMap::new(),
             live: None,
-            unsaved: Unsaved::default(),
         }
     }
 
@@ -121,20 +124,32 @@ impl InkState {
     }
 
     /// Takes up `kind`, or puts the brush down.
-    pub fn hold(&mut self, kind: Option<Kind>) {
-        self.finish();
+    pub fn hold(&mut self, sheet: &mut Sheet, kind: Option<Kind>) {
+        self.finish(sheet);
         self.held = kind;
         let drawing = kind.filter(|&kind| kind != Kind::Eraser);
         self.last = drawing.unwrap_or(self.last);
     }
 
     /// Reads which pointer is in use, before the pages see the frame's events.
-    pub fn sense(&mut self, events: &[Event], typing: bool, now: f64, menu_open: bool) {
+    pub fn sense(
+        &mut self,
+        sheet: &mut Sheet,
+        events: &[Event],
+        typing: bool,
+        now: f64,
+        menu_open: bool,
+    ) {
         self.menu_open = menu_open;
         if self.pen.sense(events, typing, now) {
             // The button takes over from whatever was being drawn.
-            self.finish();
+            self.finish(sheet);
         }
+    }
+
+    /// Whether nothing is being drawn or erased.
+    pub fn resting(&self) -> bool {
+        self.live.is_none() && !self.pen.erasing
     }
 
     /// Whether a page's words, links, notes and menu are to leave the pointer alone.
@@ -148,45 +163,17 @@ impl InkState {
     /// lifts the tip as the button is pressed. `over` says whether a window position shows the
     /// pages, and `to_page` gives it in page points.
     pub fn rub(
-        &mut self,
+        &self,
+        sheet: &mut Sheet,
         page: u32,
         over: impl Fn(Pos2) -> bool,
         to_page: impl Fn(Pos2) -> (f32, f32),
     ) {
         let radius = self.brush(Kind::Eraser).width / 2.0;
-        let swept = self.pen.swept.clone();
-        for (from, to) in swept.into_iter().filter(|&(_, to)| over(to)) {
-            self.erase(page, to_page(from), to_page(to), radius);
+        let swept = self.pen.swept.iter();
+        for &(from, to) in swept.filter(|&&(_, to)| over(to)) {
+            sheet.erase(page, to_page(from), to_page(to), radius);
         }
-    }
-
-    /// Removes each stroke on `page` that an eraser of `radius`, moved from `from` to `to`,
-    /// passes over.
-    fn erase(&mut self, page: u32, from: (f32, f32), to: (f32, f32), radius: f32) {
-        let Some(strokes) = self.pages.get_mut(&page) else {
-            return;
-        };
-        let unsaved = &mut self.unsaved;
-        strokes.retain(|d| {
-            let hit = ink::touches(&d.line, from, to, radius);
-            if hit {
-                // No file ever has the notebook's strokes.
-                let in_file = page < NOTEBOOK && (d.in_file || d.kept);
-                let id = d.id.clone();
-                if in_file {
-                    unsaved.gone.push((page, id.clone()));
-                }
-                unsaved.notes.push(Note::Erased { id, in_file });
-            }
-            !hit
-        });
-    }
-
-    /// Forgets the ink, for another document; the brushes stay as set.
-    pub fn clear(&mut self) {
-        self.live = None;
-        self.pages.clear();
-        self.unsaved = Unsaved::default();
     }
 
     /// Takes a live eraser over to `page`, where the pointer now is. A stroke stays on its page.
@@ -207,6 +194,7 @@ impl InkState {
     // it is kept but nothing reads it: take the pen's own clock if something does.
     pub fn feed(
         &mut self,
+        sheet: &mut Sheet,
         page: u32,
         events: &[Event],
         may_start: bool,
@@ -243,14 +231,14 @@ impl InkState {
                 } => match phase {
                     TouchPhase::Start if pen_free => {
                         self.live = Some(start(Hand::Pen(id)));
-                        self.add(to_page(pos), force.unwrap_or(0.0), time);
+                        self.add(sheet, to_page(pos), force.unwrap_or(0.0), time);
                     }
                     TouchPhase::Move if hand == Some(Hand::Pen(id)) => {
-                        self.add(to_page(pos), force.unwrap_or(pressed), time);
+                        self.add(sheet, to_page(pos), force.unwrap_or(pressed), time);
                     }
                     TouchPhase::End | TouchPhase::Cancel if hand == Some(Hand::Pen(id)) => {
-                        self.add(to_page(pos), pressed, time);
-                        self.finish();
+                        self.add(sheet, to_page(pos), pressed, time);
+                        self.finish(sheet);
                     }
                     _ => {}
                 },
@@ -261,7 +249,7 @@ impl InkState {
                     ..
                 } if mouse_free => {
                     self.live = Some(start(Hand::Mouse));
-                    self.add(to_page(pos), MOUSE_PRESSURE, time);
+                    self.add(sheet, to_page(pos), MOUSE_PRESSURE, time);
                 }
                 Event::PointerButton {
                     pos,
@@ -269,11 +257,11 @@ impl InkState {
                     pressed: false,
                     ..
                 } if hand == Some(Hand::Mouse) => {
-                    self.add(to_page(pos), MOUSE_PRESSURE, time);
-                    self.finish();
+                    self.add(sheet, to_page(pos), MOUSE_PRESSURE, time);
+                    self.finish(sheet);
                 }
                 Event::PointerMoved(pos) if hand == Some(Hand::Mouse) => {
-                    self.add(to_page(pos), MOUSE_PRESSURE, time);
+                    self.add(sheet, to_page(pos), MOUSE_PRESSURE, time);
                 }
                 _ => {}
             }
@@ -281,7 +269,7 @@ impl InkState {
     }
 
     /// Adds a sample to the live stroke; an eraser takes what it passed over.
-    fn add(&mut self, (x, y): (f32, f32), pressure: f32, time: f64) {
+    fn add(&mut self, sheet: &mut Sheet, (x, y): (f32, f32), pressure: f32, time: f64) {
         let Some(live) = &mut self.live else {
             return;
         };
@@ -294,18 +282,45 @@ impl InkState {
         });
         let (page, brush) = (live.page, live.stroke.brush);
         if brush.kind == Kind::Eraser {
-            self.erase(page, before, (x, y), brush.width / 2.0);
+            sheet.erase(page, before, (x, y), brush.width / 2.0);
         }
     }
 
     /// Ends the stroke being drawn, if any, and keeps it.
-    pub fn finish(&mut self) {
+    pub fn finish(&mut self, sheet: &mut Sheet) {
         let Some(Live { page, stroke, .. }) = self.live.take() else {
             return;
         };
-        if stroke.brush.kind == Kind::Eraser {
-            return;
+        if stroke.brush.kind != Kind::Eraser {
+            sheet.draw(page, stroke);
         }
+    }
+}
+
+impl Sheet {
+    /// Removes each stroke on `page` that an eraser of `radius`, moved from `from` to `to`,
+    /// passes over.
+    fn erase(&mut self, page: u32, from: (f32, f32), to: (f32, f32), radius: f32) {
+        let Some(strokes) = self.pages.get_mut(&page) else {
+            return;
+        };
+        let unsaved = &mut self.unsaved;
+        strokes.retain(|d| {
+            let hit = ink::touches(&d.line, from, to, radius);
+            if hit {
+                // No file ever has the notebook's strokes.
+                let in_file = page < NOTEBOOK && (d.in_file || d.kept);
+                let id = d.id.clone();
+                if in_file {
+                    unsaved.gone.push((page, id.clone()));
+                }
+                unsaved.notes.push(Note::Erased { id, in_file });
+            }
+            !hit
+        });
+    }
+
+    fn draw(&mut self, page: u32, stroke: Stroke) {
         let id = ink::new_id();
         if page < NOTEBOOK {
             Arc::make_mut(&mut self.unsaved.names).insert(id.clone());

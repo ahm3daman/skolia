@@ -25,14 +25,14 @@ impl Driven {
     /// Scrolls down to `y`, and returns where the view stopped. Sideways it stays: the turned page
     /// is wider, so the others start some way in.
     fn scroll_down(&mut self, y: f32) -> Vec2 {
-        let x = self.app.state.scroll_offset.x;
+        let x = self.app.state.view.scroll_offset.x;
         self.scroll(vec2(x, y))
     }
 
     fn scroll(&mut self, offset: Vec2) -> Vec2 {
-        self.app.state.scroll_to = Some(offset);
+        self.app.state.view.scroll_to = Some(offset);
         self.rest();
-        self.app.state.scroll_offset
+        self.app.state.view.scroll_offset
     }
 }
 
@@ -47,7 +47,7 @@ fn book() -> (tempfile::TempDir, PathBuf, PathBuf) {
 
 #[track_caller]
 fn assert_near(window: &Driven, place: Vec2) {
-    let at = window.app.state.scroll_offset;
+    let at = window.app.state.view.scroll_offset;
     assert!((at - place).length() < 1.0, "{at:?} {place:?}");
 }
 
@@ -90,12 +90,12 @@ fn a_mark_returns_to_its_exact_place_and_back_undoes_it() {
     assert_eq!(window.find("Mark B is not set"), None);
 
     // Zoomed in, and then with the page turned: the place is kept across as well as down.
-    window.app.state.zoom = ZoomMode::Custom(3.0);
+    window.app.state.view.zoom = ZoomMode::Custom(3.0);
     for turns in [0, 1] {
-        window.app.state.rotate_request = Some((1, turns));
+        window.app.state.view.rotate_request = Some((1, turns));
         window.rest();
         let marked = window.scroll(vec2(900.0, 3000.0));
-        assert_eq!(window.app.state.current_page, 1);
+        assert_eq!(window.app.state.view.current_page, 1);
         assert_eq!(window.app.state.turns(1), turns);
         assert!(marked.x > 800.0, "{marked:?}");
         window.tap(Key::M);
@@ -165,13 +165,13 @@ fn typing_in_a_text_field_sets_no_mark() {
     window.key(Key::F, Modifiers::CTRL);
     window.rest();
     type_ma(&mut window);
-    assert_eq!(window.app.state.search.query, "ma");
+    assert_eq!(window.app.state.view.search.query, "ma");
     window.key(Key::Escape, Modifiers::NONE);
     window.rest();
 
     window.app.state.tool = Some(MarkKind::TextBox);
     window.click(pos2(700.0, 420.0));
-    assert!(window.app.state.editor.is_some());
+    assert!(window.app.state.doc.editor.is_some());
     type_ma(&mut window);
     window.key(Key::Escape, Modifiers::NONE);
     window.rest();
@@ -215,7 +215,7 @@ fn marks_survive_a_save_a_rename_and_reopening() {
         painted: Vec::new(),
         opened_urls: Vec::new(),
     };
-    window.until("the file", |s| s.opened.is_some());
+    window.until("the file", |s| s.doc.opened.is_some());
     window.rest();
     for (key, place) in [(Key::A, first), (Key::B, second)] {
         window.tap(Key::Quote);

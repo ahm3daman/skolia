@@ -41,12 +41,12 @@ pub(super) fn draw(window: &mut Driven, from_top: f32) {
 /// Draws nothing until the file on screen has been written again.
 #[track_caller]
 pub(super) fn until_written(window: &mut Driven) {
-    let was = window.app.state.doc_key.clone();
-    window.until("the ink to be saved", |s| s.doc_key != was && rendered(s));
+    let was = window.app.state.doc.key.clone();
+    window.until("the ink to be saved", |s| s.doc.key != was && rendered(s));
 }
 
 pub(super) fn on_screen(window: &Driven) -> usize {
-    window.app.state.ink.pages.get(&0).map_or(0, Vec::len)
+    window.app.state.doc.ink.pages.get(&0).map_or(0, Vec::len)
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn closing_or_opening_another_file_writes_the_ink_without_waiting() {
     draw(&mut window, 200.0);
     window.app.state.open_file(other.clone());
     window.until("the other file", |s| {
-        s.opened.as_ref().is_some_and(|o| o.path == other) && rendered(s)
+        s.doc.opened.as_ref().is_some_and(|o| o.path == other) && rendered(s)
     });
     assert_eq!(annotations(&path), 1);
     assert_eq!(kept(&db, &path), [Status::Saved]);
@@ -165,12 +165,12 @@ fn no_ink_is_taken_or_rubbed_off_while_another_file_is_on_its_way() {
     let mut window = open_at(&path, Some(db.clone()));
     draw(&mut window, 200.0);
     window.app.state.open_file(other.clone());
-    assert!(window.app.state.opening);
-    window.until("the other file", |s| !s.opening && rendered(s));
+    assert!(window.app.state.view.opening);
+    window.until("the other file", |s| !s.view.opening && rendered(s));
 
     draw(&mut window, 200.0);
     // As between picking a file and seeing it.
-    window.app.state.opening = true;
+    window.app.state.view.opening = true;
     draw(&mut window, 400.0);
     assert_eq!(on_screen(&window), 1);
     window.key(Key::E, Modifiers::NONE);
@@ -183,7 +183,7 @@ fn no_ink_is_taken_or_rubbed_off_while_another_file_is_on_its_way() {
 fn ink_on_a_file_that_could_not_be_identified_is_said_to_be_unsaved() {
     let (_dir, path, db) = copy();
     let mut window = open_at(&path, Some(db));
-    window.app.state.doc_key = None;
+    window.app.state.doc.key = None;
     draw(&mut window, 200.0);
     let said = window.app.state.save_error.clone().expect("said");
     assert!(said.contains("Drawing not saved"), "{said}");

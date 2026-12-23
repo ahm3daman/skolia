@@ -27,7 +27,7 @@ fn kept(db: &Path, path: &Path) -> Vec<SideNote> {
 }
 
 fn on_page(s: &State, page: u32) -> bool {
-    s.current_page == page && s.text.contains_key(&page)
+    s.view.current_page == page && s.doc.text.contains_key(&page)
 }
 
 impl Driven {
@@ -35,8 +35,8 @@ impl Driven {
     /// words are outlined where they can be seen.
     #[track_caller]
     fn leave_and_come_back(&mut self, body: &str) {
-        self.app.state.notes.shown = None;
-        self.app.state.jump_to_page = Some(1);
+        self.app.state.doc.notes.shown = None;
+        self.app.state.view.jump_to_page = Some(1);
         self.until("the second page", |s| on_page(s, 1));
         self.rest();
         self.press(body);
@@ -60,15 +60,18 @@ fn a_note_on_selected_words_jumps_back_to_them_also_turned_and_reopened() {
     std::fs::copy(corpus.join("equations.pdf"), &path).expect("copy");
     let original = std::fs::read(&path).expect("read");
     let mut window = open_at(&path, Some(db.clone()));
-    window.app.state.zoom = ZoomMode::Custom(2.0);
+    window.app.state.view.zoom = ZoomMode::Custom(2.0);
     window.rest();
 
     let (from, to) = a_line_of_text(&mut window);
     window.drag(from, to);
     window.rest();
-    assert!(window.app.state.selection.is_some(), "words to tie it to");
+    assert!(
+        window.app.state.view.selection.is_some(),
+        "words to tie it to"
+    );
     window.press("Note");
-    assert!(window.app.state.notes.open && window.app.state.notes.draft.is_some());
+    assert!(window.app.state.panel.open && window.app.state.doc.notes.draft.is_some());
 
     // The keys that highlight, draw and erase are only letters here.
     for key in [Key::Num1, Key::P, Key::E, Key::X, Key::M] {
@@ -76,13 +79,16 @@ fn a_note_on_selected_words_jumps_back_to_them_also_turned_and_reopened() {
     }
     window.type_text("why 1 p e x m");
     assert_eq!(window.app.state.ink.held, None);
-    assert_eq!(window.app.state.saving, None);
+    assert_eq!(window.app.state.doc.saving, None);
     window.key(Key::Enter, Modifiers::CTRL);
     window.rest();
-    assert!(window.app.state.notes.draft.is_none(), "Ctrl+Enter saves");
+    assert!(
+        window.app.state.doc.notes.draft.is_none(),
+        "Ctrl+Enter saves"
+    );
     window.leave_and_come_back("why 1 p e x m");
 
-    window.app.state.rotate_request = Some((0, 1));
+    window.app.state.view.rotate_request = Some((0, 1));
     window.rest();
     window.leave_and_come_back("why 1 p e x m");
     drop(window);
@@ -99,7 +105,7 @@ fn a_note_on_selected_words_jumps_back_to_them_also_turned_and_reopened() {
 
     let mut window = open_at(&path, Some(db));
     window.press("Notes");
-    window.app.state.zoom = ZoomMode::Custom(2.0);
+    window.app.state.view.zoom = ZoomMode::Custom(2.0);
     window.rest();
     window.leave_and_come_back("why 1 p e x m");
 }
@@ -119,16 +125,16 @@ fn a_page_note_is_edited_deleted_and_never_dropped_unasked() {
     window.type_text("never mind");
     window.key(Key::Escape, Modifiers::NONE);
     window.rest();
-    assert!(window.app.state.notes.draft.is_none());
+    assert!(window.app.state.doc.notes.draft.is_none());
 
     // Ctrl+P and another file: what was typed is saved on the way.
     window.press("Add note on page 1");
     window.type_text("half typed");
     window.app.state.open_file(other.clone());
-    window.until("the other file", |s| !s.opening && rendered(s));
-    assert_eq!(window.app.state.notes.list, Some(Vec::new()));
+    window.until("the other file", |s| !s.view.opening && rendered(s));
+    assert_eq!(window.app.state.doc.notes.list, Some(Vec::new()));
     window.app.state.open_file(path.clone());
-    window.until("the first file", |s| !s.opening && rendered(s));
+    window.until("the first file", |s| !s.view.opening && rendered(s));
     assert_eq!(kept(&db, &path)[0].body, "half typed");
 
     window.press("Edit");
@@ -201,7 +207,7 @@ fn colour_tag_and_page_filter_the_notes_and_each_file_keeps_its_filter() {
     // Keys that draw and erase are only letters in the tag field.
     window.fill("Tags, comma separated", "p e 1 x m");
     assert_eq!(window.app.state.ink.held, None);
-    assert_eq!(window.app.state.saving, None);
+    assert_eq!(window.app.state.doc.saving, None);
     window.press("Save");
     window.press("Add note on page 1");
     window.type_text("bare");
@@ -218,29 +224,29 @@ fn colour_tag_and_page_filter_the_notes_and_each_file_keeps_its_filter() {
     let mut shapes = window.painted.iter().rev();
     let at = shapes.find_map(|c| painted_at(&c.shape, "#p e 1 x m"));
     window.click(at.expect("the tag").center());
-    assert_eq!(window.app.state.notes.filter.tag, "p e 1 x m");
+    assert_eq!(window.app.state.doc.notes.filter.tag, "p e 1 x m");
 
     // A page with no notes, then the one that has them.
     window.fill("Page", "2");
-    assert_eq!(window.app.state.notes.filter.page, Some(1));
+    assert_eq!(window.app.state.doc.notes.filter.page, Some(1));
     assert!(window.find("No note matches the filter.").is_some());
     assert_eq!(window.app.state.ink.held, None);
     window.press("Clear filters");
     assert!(window.find("bare").is_some());
     window.press_dot(color, false);
     window.fill("Page", "1");
-    let filter = window.app.state.notes.filter.clone();
+    let filter = window.app.state.doc.notes.filter.clone();
     assert_eq!((filter.color, filter.page), (Some(color), Some(0)));
 
     // Another file has its own, and this one's is there again afterwards.
     window.app.state.open_file(other.clone());
-    window.until("the other file", |s| !s.opening && rendered(s));
-    assert_eq!(window.app.state.notes.filter, Default::default());
+    window.until("the other file", |s| !s.view.opening && rendered(s));
+    assert_eq!(window.app.state.doc.notes.filter, Default::default());
     drop(window);
 
     let mut window = open_at(&path, Some(db));
     window.press("Notes");
-    assert_eq!(window.app.state.notes.filter, filter);
+    assert_eq!(window.app.state.doc.notes.filter, filter);
     assert!(window.find("marked").is_some() && window.find("bare").is_none());
 }
 
@@ -250,7 +256,7 @@ fn closing_the_panel_or_the_program_saves_what_is_typed() {
     let (_dir, path, db) = copy();
     let mut window = open_at(&path, Some(db.clone()));
     let bodies = |window: &Driven| {
-        let list = window.app.state.notes.list.iter().flatten();
+        let list = window.app.state.doc.notes.list.iter().flatten();
         list.map(|n| n.body.clone()).collect::<Vec<_>>()
     };
     for (close, typed) in [("×", "by the cross"), ("Notes", "by the button")] {
@@ -266,7 +272,7 @@ fn closing_the_panel_or_the_program_saves_what_is_typed() {
         } else {
             window.press(close);
         }
-        assert!(!window.app.state.notes.open, "{close}");
+        assert!(!window.app.state.panel.open, "{close}");
         assert_eq!(bodies(&window).last().map(String::as_str), Some(typed));
     }
 
@@ -274,9 +280,16 @@ fn closing_the_panel_or_the_program_saves_what_is_typed() {
     window.press("Add note on page 1");
     window.type_text("on the way out");
     // An edit is not started under a file on its way.
-    window.app.state.opening = true;
+    window.app.state.view.opening = true;
     window.press("Edit");
-    let draft = window.app.state.notes.draft.as_ref().expect("still typed");
+    let draft = window
+        .app
+        .state
+        .doc
+        .notes
+        .draft
+        .as_ref()
+        .expect("still typed");
     assert_eq!(draft.note.body, "on the way out");
     eframe::App::on_exit(&mut window.app);
     drop(window);

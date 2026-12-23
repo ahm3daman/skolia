@@ -14,7 +14,7 @@ use super::selection_bar::{float, number_key, position};
 
 /// Paints the waiting rectangle if it is on `page`, and says where on screen that is.
 pub(super) fn on_page(ui: &Ui, state: &State, page: u32, geom: &PageGeom) -> Option<Rect> {
-    let (_, rect) = state.area.filter(|&(on, _)| on == page)?;
+    let (_, rect) = state.view.area.filter(|&(on, _)| on == page)?;
     let shown = screen_rect(geom, rect);
     preview(ui, shown);
     // The box can be carried into the notebook.
@@ -31,10 +31,10 @@ pub(super) fn on_page(ui: &Ui, state: &State, page: u32, geom: &PageGeom) -> Opt
 /// Draws the swatches by the waiting rectangle, at `shown` on screen, and takes keys 1-9.
 pub(super) fn show(ui: &mut Ui, state: &mut State, shown: Option<Rect>, view: Rect) {
     // A selection made meanwhile, as by a double click on commented words, takes its place.
-    if state.selection.is_some() {
-        state.area = None;
+    if state.view.selection.is_some() {
+        state.view.area = None;
     }
-    if state.area.is_none() || state.quick_open.is_some() || state.library_view.is_some() {
+    if state.view.area.is_none() || state.quick_open.is_some() || state.library_view.is_some() {
         return;
     }
     // Scrolled or jumped away from, the keys do nothing: nothing is written out of sight.
@@ -53,7 +53,7 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, shown: Option<Rect>, view: Re
         let send = ui.button(ActionId::SendToNotebook.label()).clicked();
         (swatches, send)
     });
-    if let Some((page, rect)) = state.area.filter(|_| send) {
+    if let Some((page, rect)) = state.view.area.filter(|_| send) {
         notebook_clips::send(state, page, rect, None);
         return;
     }

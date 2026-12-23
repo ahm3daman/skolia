@@ -34,7 +34,7 @@ pub(super) fn on_page(
         )
     });
     if !held {
-        state.selecting = None;
+        state.view.selecting = None;
     }
     let dragged_to = last_seen(ui.ctx());
 
@@ -42,26 +42,27 @@ pub(super) fn on_page(
         // The click places a comment or text box, or draws, instead.
     } else if background.drag_started_by(PointerButton::Primary) {
         let at = press.and_then(|p| char_at(state, page, geom, p));
-        state.selection = selection::pressed(state.selection, at, shift);
-        state.selecting = at.map(|_| Vec2::ZERO);
+        state.view.selection = selection::pressed(state.view.selection, at, shift);
+        state.view.selecting = at.map(|_| Vec2::ZERO);
     } else if background.double_clicked() && !shift {
         // egui counts a double click by time alone, so a quick Shift-click must not be one.
-        state.selection = pointer.and_then(|p| word_under(state, page, geom, p));
+        state.view.selection = pointer.and_then(|p| word_under(state, page, geom, p));
     } else if background.clicked() {
         let at = pointer.and_then(|p| char_at(state, page, geom, p));
         // A plain click only clears.
-        state.selection = selection::pressed(state.selection, at.filter(|_| shift), shift);
+        state.view.selection =
+            selection::pressed(state.view.selection, at.filter(|_| shift), shift);
     }
 
     // A drag can run onto other pages, so whichever page is level with the pointer takes it.
     if let (Some(grab), Some(pointer), Some(current)) =
-        (state.selecting, dragged_to, state.selection)
+        (state.view.selecting, dragged_to, state.view.selection)
     {
         // Past the view's edge the selection stops at what shows, and `follow_drag` scrolls on.
         let point = held_in(ui.clip_rect(), pointer + grab);
         if (geom.rect.top() - PAGE_GAP..geom.rect.bottom()).contains(&point.y) {
             if let Some(at) = char_at(state, page, geom, point) {
-                state.selection = Some(Selection {
+                state.view.selection = Some(Selection {
                     head: at,
                     ..current
                 });
@@ -77,13 +78,13 @@ pub(super) fn on_page(
 /// Scrolls on while a selection is dragged at or past an edge of `view`, over `content` points.
 pub(super) fn follow_drag(ctx: &Context, state: &mut State, view: Rect, content: Vec2) {
     let dt = ctx.input(|i| i.stable_dt);
-    let (Some(_), Some(pointer)) = (state.selecting, last_seen(ctx)) else {
+    let (Some(_), Some(pointer)) = (state.view.selecting, last_seen(ctx)) else {
         return;
     };
     let max = (content - view.size()).max(Vec2::ZERO);
-    let to = (state.scroll_offset + edge_step(pointer, view, dt)).clamp(Vec2::ZERO, max);
-    if to != state.scroll_offset {
-        state.scroll_to = Some(to);
+    let to = (state.view.scroll_offset + edge_step(pointer, view, dt)).clamp(Vec2::ZERO, max);
+    if to != state.view.scroll_offset {
+        state.view.scroll_to = Some(to);
         ctx.request_repaint();
     }
 }
@@ -117,7 +118,7 @@ fn edge_step(pointer: Pos2, view: Rect, dt: f32) -> Vec2 {
 
 fn char_at(state: &State, page: u32, geom: &PageGeom, pos: Pos2) -> Option<TextPos> {
     let (x, y) = page_point(geom, pos);
-    selection::hit(state.text.get(&page)?, x, y).map(|index| (page, index))
+    selection::hit(state.doc.text.get(&page)?, x, y).map(|index| (page, index))
 }
 
 /// The selection, if `pos` is on its part of `page`.
@@ -127,8 +128,8 @@ pub(super) fn selection_under(
     geom: &PageGeom,
     pos: Pos2,
 ) -> Option<Selection> {
-    let current = state.selection?;
-    let chars = state.text.get(&page)?;
+    let current = state.view.selection?;
+    let chars = state.doc.text.get(&page)?;
     let selected = &chars[current.range_on(page, chars.len())];
     let (x, y) = page_point(geom, pos);
     selection::line_rects(selected)
@@ -150,6 +151,7 @@ pub(super) fn word_under(
 ) -> Option<Selection> {
     let (page, index) = char_at(state, page, geom, pos)?;
     let (first, last) = state
+        .doc
         .text
         .get(&page)
         .map_or((index, index), |chars| selection::word_at(chars, index));
@@ -169,10 +171,10 @@ pub(super) fn page_point(geom: &PageGeom, pos: Pos2) -> (f32, f32) {
 }
 
 fn paint(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom, lines: &mut Vec<egui::Rect>) {
-    let Some(current) = state.selection else {
+    let Some(current) = state.view.selection else {
         return;
     };
-    let Some(chars) = state.text.get(&page) else {
+    let Some(chars) = state.doc.text.get(&page) else {
         return;
     };
     let selected = &chars[current.range_on(page, chars.len())];
@@ -204,14 +206,14 @@ fn paint(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom, lines: &mut Vec
         .interact(area, egui::Id::new("selection_handle"), sense)
         .on_hover_cursor(egui::CursorIcon::Grab);
     if handle.drag_started_by(PointerButton::Primary) {
-        state.selection = Some(Selection {
+        state.view.selection = Some(Selection {
             anchor: current.start(),
             head: current.end(),
         });
         // The handle hangs off the text, so the end aims as far from the pointer as the last
         // character was when grabbed.
         let grabbed = ui.input(|i| i.pointer.press_origin()).unwrap_or(centre);
-        state.selecting = Some(last.center() - grabbed);
+        state.view.selecting = Some(last.center() - grabbed);
     }
     let arm = HANDLE_RADIUS * 0.6;
     let painter = ui.painter();

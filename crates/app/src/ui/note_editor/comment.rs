@@ -19,13 +19,13 @@ const GAP: f32 = 12.0;
 /// How solid the icon on commented words is.
 const FAINT: f32 = 0.4;
 
-/// A new comment on the words of `selection`, which must all be in `state.text`.
+/// A new comment on the words of `selection`, which must all be in `state.doc.text`.
 pub(in crate::ui) fn comment_on(ctx: &Context, state: &mut State, selection: Selection) {
     let highlights = annotations::over(state, selection, annot::COMMENT_TINT);
     let Some(page) = highlights.first().map(|h| h.page_index) else {
         return;
     };
-    let contents = state.opened.as_ref().and_then(|o| o.doc.as_ref().ok());
+    let contents = state.doc.contents();
     let Some(&size) = contents.and_then(|(_, sizes, _)| sizes.get(page as usize)) else {
         return;
     };
@@ -35,7 +35,7 @@ pub(in crate::ui) fn comment_on(ctx: &Context, state: &mut State, selection: Sel
     let editor = Editor::new(page, MarkKind::Highlight, size, target, screen);
     if open(state, editor) {
         // The tint says which words now.
-        state.selection = None;
+        state.view.selection = None;
     }
 }
 
@@ -96,7 +96,7 @@ pub(in crate::ui) fn on_words(
             let mut response = ui
                 .interact(rect, id, egui::Sense::click())
                 .on_hover_cursor(CursorIcon::PointingHand);
-            if state.drag.is_none() && state.editor.is_none() {
+            if state.view.drag.is_none() && state.doc.editor.is_none() {
                 response = response.on_hover_text(&mark.text);
             }
             page_menu(&response, state, page, geom);
@@ -105,9 +105,9 @@ pub(in crate::ui) fn on_words(
             };
             // A double click still selects a word, as anywhere else on the page.
             if response.double_clicked() {
-                state.selection = word_under(state, page, geom, at);
+                state.view.selection = word_under(state, page, geom, at);
             } else if response.clicked() {
-                state.selection = None;
+                state.view.selection = None;
                 open_existing(state, page, geom.size, mark.clone(), at);
             }
         }

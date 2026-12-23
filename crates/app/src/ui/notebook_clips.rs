@@ -31,17 +31,16 @@ pub(super) fn send(
     rect: (f32, f32, f32, f32),
     to: Option<(u32, Pos2)>,
 ) {
-    if state.opening {
+    if state.view.opening {
         return;
     }
-    let contents = state.opened.as_ref().and_then(|o| o.doc.as_ref().ok());
-    let Some((doc, sizes, _)) = contents else {
+    let Some((doc, sizes, _)) = state.doc.contents() else {
         return;
     };
     let (Some(&size), doc) = (sizes.get(page as usize), *doc) else {
         return;
     };
-    let Some(key) = state.doc_key.clone() else {
+    let Some(key) = state.doc.key.clone() else {
         crate::annotations::say(
             state,
             "Picture not kept: the file could not be read.".into(),
@@ -71,10 +70,10 @@ pub(super) fn send(
             png: Vec::new(),
         },
     });
-    state.area = None;
+    state.view.area = None;
     state.commit_note();
-    state.notes.open = true;
-    state.notes.handwritten = true;
+    state.panel.open = true;
+    state.panel.handwritten = true;
 }
 
 /// A corner kept where the whole of a picture `size` in size is on its page.
@@ -87,13 +86,18 @@ fn held(corner: Pos2, size: (f32, f32)) -> (f32, f32) {
 
 /// The lowest point of each thing on the notebook's pages, as `(page, y from the top)`.
 fn used(state: &State) -> impl Iterator<Item = (u32, f32)> + '_ {
-    let strokes = state.ink.pages.iter().filter(|(&page, _)| page >= NOTEBOOK);
+    let strokes = state
+        .doc
+        .ink
+        .pages
+        .iter()
+        .filter(|(&page, _)| page >= NOTEBOOK);
     let ink = strokes.flat_map(|(&page, drawn)| {
         // Ink's points count up from the page's foot.
         let samples = drawn.iter().flat_map(|d| d.stroke.samples.iter());
         samples.map(move |s| (page - NOTEBOOK, PAGE.1 - s.y))
     });
-    let pictures = state.notes.pictures.iter();
+    let pictures = state.doc.notes.pictures.iter();
     ink.chain(pictures.map(|p| (p.clip.page, p.clip.at.1 + p.clip.size.1)))
 }
 
@@ -108,7 +112,7 @@ pub(super) fn paint(ui: &Ui, state: &mut State, number: u32, geom: &PageGeom) {
     let mode = state.page_mode;
     let levels = mode.inverted_levels();
     let painter = ui.painter().with_clip_rect(geom.rect);
-    let here = state.notes.pictures.iter_mut();
+    let here = state.doc.notes.pictures.iter_mut();
     for picture in here.filter(|p| p.clip.page == number) {
         let dark = levels.is_some();
         if picture.texture.as_ref().is_none_or(|(was, _)| *was != dark) {
@@ -145,7 +149,7 @@ pub(super) fn interact(
     let at_page = |at: Pos2| ((at - geom.rect.min) / geom.scale).to_pos2();
     let mut removed = None;
     let mut jump = None;
-    let clips = state.notes.pictures.iter().map(|p| &p.clip);
+    let clips = state.doc.notes.pictures.iter().map(|p| &p.clip);
     for clip in clips.filter(|c| c.page == number) {
         let at = place(clip, geom);
         // While a brush is held or the pen is near, the pointer writes over pictures.
@@ -191,12 +195,12 @@ pub(super) fn interact(
         painter.text(corner.center(), middle, badge, font, look.text_color());
     }
     if let Some(jump) = jump {
-        state.notes.jump = Some(jump);
+        state.view.jump_to_note = Some(jump);
         ui.ctx().request_repaint();
     }
     if let Some(id) = removed {
-        state.notes.pictures.retain(|p| p.clip.id != id);
-        if let Some(key) = state.doc_key.clone() {
+        state.doc.notes.pictures.retain(|p| p.clip.id != id);
+        if let Some(key) = state.doc.key.clone() {
             state.library.delete_clip(key, id);
         }
     }
@@ -217,13 +221,13 @@ pub(super) fn interact(
     match &*dropped {
         &Dragged::Area { page, rect } => send(state, page, rect, Some((number, at_page(at)))),
         Dragged::Picture { id, grab } => {
-            let mut pictures = state.notes.pictures.iter_mut();
+            let mut pictures = state.doc.notes.pictures.iter_mut();
             let Some(picture) = pictures.find(|p| p.clip.id == *id) else {
                 return;
             };
             picture.clip.page = number;
             picture.clip.at = held(at_page(at) - *grab, picture.clip.size);
-            if let Some(key) = state.doc_key.clone() {
+            if let Some(key) = state.doc.key.clone() {
                 let at = picture.clip.at;
                 state.library.move_clip(key, id.clone(), number, at);
             }

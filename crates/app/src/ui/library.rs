@@ -278,25 +278,25 @@ fn details(
 /// Shows the file, at `page` if given, and closes the window.
 fn open_file(state: &mut State, path: PathBuf, page: Option<u32>) {
     if is_shown(state, &path) {
-        state.jump_to_page = page.or(state.jump_to_page);
+        state.view.jump_to_page = page.or(state.view.jump_to_page);
     } else {
         // Opening another file would drop what is typed in the editor.
         if note_editor::hold(state) {
             return;
         }
         // Stop a running search, or the new document queues behind it.
-        state.search.close();
+        state.view.search.close();
         selection_bar::drop_pending(state);
         state.open_file(path.clone());
         // After `open_file`, which drops any page asked for before.
-        state.open_at = page.map(|page| (path, page));
+        state.view.open_at = page.map(|page| (path, page));
         note_editor::close(state);
     }
     state.library_view = None;
 }
 
 fn is_shown(state: &State, path: &Path) -> bool {
-    let opened = state.opened.as_ref().filter(|o| o.doc.is_ok());
+    let opened = state.doc.opened.as_ref().filter(|o| o.doc.is_ok());
     // Windows paths ignore case, and a file named on the command line may be spelled otherwise.
     let spelled = |p: &Path| p.to_string_lossy().to_lowercase();
     opened.is_some_and(|o| spelled(&o.path) == spelled(path))

@@ -29,7 +29,7 @@ fn ink_brought_to_a_version_without_it_is_written_into_it() {
     let mut window = open_at(&path, Some(db));
     window.press("Bring them");
     window.until("the answer", |s| {
-        s.bring.is_none() && !s.opening && rendered(s)
+        s.doc.bring.is_none() && !s.view.opening && rendered(s)
     });
     until_written(&mut window);
     assert_eq!((on_screen(&window), annotations(&path)), (1, 1));
@@ -43,9 +43,9 @@ fn ink_from_a_page_the_new_version_lacks_does_not_stop_saving() {
     let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus");
     std::fs::copy(corpus.join("equations.pdf"), &path).expect("copy");
     let mut window = open_at(&path, Some(db.clone()));
-    window.app.state.jump_to_page = Some(1);
+    window.app.state.view.jump_to_page = Some(1);
     window.until("the second page", |s| {
-        s.current_page == 1 && s.text.contains_key(&1)
+        s.view.current_page == 1 && s.doc.text.contains_key(&1)
     });
     window.rest();
     draw(&mut window, 300.0);
@@ -57,10 +57,10 @@ fn ink_from_a_page_the_new_version_lacks_does_not_stop_saving() {
     let mut window = open_at(&path, Some(db));
     window.press("Bring them");
     window.until("the answer", |s| {
-        s.bring.is_none() && !s.opening && rendered(s)
+        s.doc.bring.is_none() && !s.view.opening && rendered(s)
     });
     // The brought stroke has no page here, but its save still rewrites the file: draw during it.
-    window.until("that save to start", |s| s.ink.due_in(0.0).is_none());
+    window.until("that save to start", |s| s.doc.ink.due_in(0.0).is_none());
     draw(&mut window, 300.0);
     until_written(&mut window);
     if annotations(&path) == 0 {
@@ -85,10 +85,10 @@ fn bringing_waits_for_words_being_typed() {
     window.press("Bring them");
     window.rest();
     assert!(
-        window.app.state.editor.is_some(),
+        window.app.state.doc.editor.is_some(),
         "the words are still there"
     );
-    assert!(window.app.state.bring.is_some(), "and still asked");
+    assert!(window.app.state.doc.bring.is_some(), "and still asked");
     assert!(window.app.state.save_error.is_some(), "and it says why");
 }
 
@@ -135,17 +135,17 @@ fn a_file_changed_by_another_program_is_asked_about_once() {
         std::fs::write(&path, bytes).expect("write");
 
         let mut window = open_at(&path, Some(db.clone()));
-        assert!(window.app.state.bring.is_some());
+        assert!(window.app.state.doc.bring.is_some());
         assert_eq!(on_screen(&window), 0);
         window.press(button);
         window.until("the answer", |s| {
-            s.bring.is_none() && !s.opening && rendered(s)
+            s.doc.bring.is_none() && !s.view.opening && rendered(s)
         });
         assert_eq!(on_screen(&window), brought);
         drop(window);
 
         let window = open_at(&path, Some(db.clone()));
-        assert!(window.app.state.bring.is_none(), "not asked again");
+        assert!(window.app.state.doc.bring.is_none(), "not asked again");
         assert_eq!(on_screen(&window), brought);
         assert_eq!(strokes(&db, &path), brought);
     }

@@ -2,7 +2,7 @@
 //! which are part of the key.
 
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use eframe::egui::{load::SizedTexture, Color32};
@@ -25,21 +25,21 @@ impl State {
 
     /// How far the reader has turned `page`, in quarter turns clockwise.
     pub fn turns(&self, page: u32) -> u8 {
-        self.rotations.get(&page).copied().unwrap_or(0)
+        self.doc.rotations.get(&page).copied().unwrap_or(0)
     }
 
     /// Applies and remembers a pending page rotation; returns whether there was one.
     pub fn apply_rotation(&mut self) -> bool {
-        let Some((page, more)) = self.rotate_request.take() else {
+        let Some((page, more)) = self.view.rotate_request.take() else {
             return false;
         };
         let turns = (self.turns(page) + more) % 4;
         if turns == 0 {
-            self.rotations.remove(&page);
+            self.doc.rotations.remove(&page);
         } else {
-            self.rotations.insert(page, turns);
+            self.doc.rotations.insert(page, turns);
         }
-        if let Some(key) = &self.doc_key {
+        if let Some(key) = &self.doc.key {
             self.library.save_rotation(key.clone(), page, turns);
         }
         true
@@ -53,16 +53,9 @@ impl State {
             &page.rgba,
         );
         self.cache.insert(ctx, key, image);
-        self.links.insert(key.0, page.links);
-        self.marks.insert(key.0, page.marks);
-        self.text.insert(key.0, page.chars);
-    }
-
-    /// Drops the thumbnail renders still under way, for a sidebar that is put away.
-    pub fn cancel_thumbnails(&mut self) {
-        for (_, pending) in self.thumb_pending.drain() {
-            pending.cancel.store(true, Ordering::Relaxed);
-        }
+        self.doc.links.insert(key.0, page.links);
+        self.doc.marks.insert(key.0, page.marks);
+        self.doc.text.insert(key.0, page.chars);
     }
 
     /// Asks the engine for `key`'s tile, coloured for the current page mode, without the pen
@@ -113,20 +106,5 @@ impl State {
         };
         let [r, g, b] = tint;
         Some((texture, Color32::from_rgb(r, g, b)))
-    }
-
-    /// Cancels and drops any pending render request for a tile no longer worth rendering, and
-    /// forgets any recorded failure for it, as judged by `is_still_wanted`: its page may have
-    /// scrolled out of the visible range, or the width it was requested at may be stale (the
-    /// viewport resized, the zoom changed, or the display's DPI changed).
-    pub fn retain_tiles(&mut self, is_still_wanted: impl Fn(TileKey) -> bool) {
-        self.pending.retain(|&key, pending| {
-            let keep = is_still_wanted(key);
-            if !keep {
-                pending.cancel.store(true, Ordering::Relaxed);
-            }
-            keep
-        });
-        self.failed.retain(|&key| is_still_wanted(key));
     }
 }

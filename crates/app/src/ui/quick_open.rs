@@ -126,7 +126,7 @@ pub fn show(ctx: &Context, state: &mut State) {
 
     if let Some(path) = chosen {
         // Stop a running search, or the new document queues behind it.
-        state.search.close();
+        state.view.search.close();
         selection_bar::drop_pending(state);
         state.open_file(path);
         // Unchanged, or Ctrl+P would not have opened; nothing typed into it now would survive.

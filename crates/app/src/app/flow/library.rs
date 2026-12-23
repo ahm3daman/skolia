@@ -82,8 +82,8 @@ fn a_document_is_filed_found_again_and_opened_at_a_note() {
     });
     window.press("p. 2  a needle in it");
     window.until("the note's page", |s| {
-        let shown = s.opened.as_ref().is_some_and(|o| o.path == paper);
-        shown && s.restore_page.is_none() && s.current_page == 1
+        let shown = s.doc.opened.as_ref().is_some_and(|o| o.path == paper);
+        shown && s.view.restore_page.is_none() && s.view.current_page == 1
     });
     assert!(window.app.state.library_view.is_none());
 

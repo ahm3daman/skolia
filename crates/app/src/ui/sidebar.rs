@@ -1,5 +1,5 @@
 //! Left pane: the bookmarks tree and a strip of page thumbnails. Both just set
-//! `state.jump_to_page`; the viewer pane (which owns scrolling) does the actual jump.
+//! `state.view.jump_to_page`; the viewer pane (which owns scrolling) does the actual jump.
 
 use std::sync::mpsc::TryRecvError;
 
@@ -22,10 +22,8 @@ fn render_width(width: f32, pixels_per_point: f32) -> u32 {
 }
 
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
-    let Some(opened) = &state.opened else { return };
-    let (doc, page_sizes, outline) = match &opened.doc {
-        Ok((doc, sizes, outline)) => (*doc, sizes.clone(), outline.clone()),
-        Err(_) => return,
+    let Some((doc, page_sizes, outline)) = state.doc.contents().cloned() else {
+        return;
     };
     if page_sizes.is_empty() {
         return;
@@ -39,10 +37,16 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
             .id_salt("outline")
             .max_height(ui.available_height() * 0.4)
             .show(ui, |ui| {
-                let active_id = active_outline_id(&outline, state.current_page);
+                let active_id = active_outline_id(&outline, state.view.current_page);
                 let mut counter = 0usize;
                 for node in &outline {
-                    show_outline_node(ui, node, &mut counter, active_id, &mut state.jump_to_page);
+                    show_outline_node(
+                        ui,
+                        node,
+                        &mut counter,
+                        active_id,
+                        &mut state.view.jump_to_page,
+                    );
                 }
             });
     }
@@ -110,7 +114,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
             let wanted: Vec<_> = (first..last)
                 .map(|page| state.tile_key(page as u32, render))
                 .collect();
-            state.thumb_pending.retain(|key, pending| {
+            state.doc.thumb_pending.retain(|key, pending| {
                 let keep = wanted.contains(key);
                 if !keep {
                     pending
@@ -126,7 +130,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         ctx.request_repaint();
     }
 
-    if !state.thumb_pending.is_empty() {
+    if !state.doc.thumb_pending.is_empty() {
         ctx.request_repaint();
     }
 }
@@ -227,44 +231,47 @@ fn show_thumbnail(
 ) {
     let key = state.tile_key(page, render);
 
-    if let Some(pending) = state.thumb_pending.get(&key) {
+    if let Some(pending) = state.doc.thumb_pending.get(&key) {
         match pending.rx.try_recv() {
             Ok(Ok(rendered)) => {
                 state.take_render(ctx, key, rendered);
-                state.thumb_pending.remove(&key);
+                state.doc.thumb_pending.remove(&key);
             }
             Ok(Err(_)) => {
-                state.thumb_failed.insert(key);
-                state.thumb_pending.remove(&key);
+                state.doc.thumb_failed.insert(key);
+                state.doc.thumb_pending.remove(&key);
             }
             Err(TryRecvError::Empty) => {}
             Err(TryRecvError::Disconnected) => {
-                state.thumb_failed.insert(key);
-                state.thumb_pending.remove(&key);
+                state.doc.thumb_failed.insert(key);
+                state.doc.thumb_pending.remove(&key);
             }
         }
     }
 
     let response = ui.interact(rect, ui.id().with(("thumb", page)), egui::Sense::click());
     if response.clicked() {
-        state.jump_to_page = Some(page);
+        state.view.jump_to_page = Some(page);
     }
 
     let fresh = state.cache.is_fresh(key);
-    if !fresh && !state.thumb_failed.contains(&key) && !state.thumb_pending.contains_key(&key) {
-        let pending = state.request_tile(doc, key, state.ink.unsaved.names.clone());
-        state.thumb_pending.insert(key, pending);
+    if !fresh
+        && !state.doc.thumb_failed.contains(&key)
+        && !state.doc.thumb_pending.contains_key(&key)
+    {
+        let pending = state.request_tile(doc, key, state.doc.ink.unsaved.names.clone());
+        state.doc.thumb_pending.insert(key, pending);
     }
 
     if let Some(image) = state.page_image(key) {
         ui.put(rect, image.fit_to_exact_size(rect.size()));
-    } else if state.thumb_failed.contains(&key) {
+    } else if state.doc.thumb_failed.contains(&key) {
         ui.put(rect, egui::Label::new("…"));
     } else {
         ui.put(rect, egui::Spinner::new());
     }
 
-    if page == state.current_page {
+    if page == state.view.current_page {
         ui.painter()
             .rect_stroke(rect, 2.0, (2.0, egui::Color32::from_rgb(0, 120, 215)));
     }

@@ -148,7 +148,7 @@ impl Driven {
 
     /// The first page's comments or text boxes, once it has been rendered again.
     fn marks(&self, kind: MarkKind) -> Vec<engine::Mark> {
-        let marks = self.app.state.marks.get(&0).into_iter().flatten();
+        let marks = self.app.state.doc.marks.get(&0).into_iter().flatten();
         marks.filter(|m| m.kind == kind).cloned().collect()
     }
 }
@@ -192,7 +192,7 @@ fn open_at(path: &std::path::Path, db: Option<PathBuf>) -> Driven {
 }
 
 fn rendered(s: &State) -> bool {
-    s.text.contains_key(&0) && s.marks.contains_key(&0)
+    s.doc.text.contains_key(&0) && s.doc.marks.contains_key(&0)
 }
 
 #[test]
@@ -204,15 +204,15 @@ fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
     let spot = pos2(650.0, 420.0);
     window.app.state.tool = Some(MarkKind::TextBox);
     window.click(spot);
-    assert!(window.app.state.editor.is_some(), "the click opens it");
+    assert!(window.app.state.doc.editor.is_some(), "the click opens it");
     assert_eq!(window.app.state.tool, None, "one placement a press");
     window.type_text("in the margin");
     // Ctrl+P must not throw the words away.
     window.key(Key::P, Modifiers::CTRL);
-    assert!(window.app.state.quick_open.is_none() && window.app.state.editor.is_some());
+    assert!(window.app.state.quick_open.is_none() && window.app.state.doc.editor.is_some());
     assert!(window.app.state.save_error.take().is_some(), "and says why");
     window.key(Key::Enter, Modifiers::CTRL);
-    window.until("the save", |s| s.editor.is_none() && rendered(s));
+    window.until("the save", |s| s.doc.editor.is_none() && rendered(s));
     let boxes = window.marks(MarkKind::TextBox);
     assert_eq!(boxes.len(), 1);
     assert_eq!(boxes[0].text, "in the margin");
@@ -220,17 +220,17 @@ fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
 
     // Drag it left and down.
     window.drag(spot + vec2(10.0, 8.0), spot + vec2(-90.0, 68.0));
-    window.until("the move", |s| !s.changing && rendered(s));
+    window.until("the move", |s| !s.doc.changing && rendered(s));
     let moved = window.marks(MarkKind::TextBox)[0].rects[0];
     assert!(moved.0 < placed.0 - 50.0, "{placed:?} {moved:?}");
     assert!(moved.3 < placed.3 - 30.0, "{placed:?} {moved:?}");
 
     // Click it and add to it.
     window.click(spot + vec2(-90.0, 68.0));
-    assert!(window.app.state.editor.is_some(), "a click edits it");
+    assert!(window.app.state.doc.editor.is_some(), "a click edits it");
     window.type_text(" and more");
     window.key(Key::Enter, Modifiers::CTRL);
-    window.until("the edit", |s| s.editor.is_none() && rendered(s));
+    window.until("the edit", |s| s.doc.editor.is_none() && rendered(s));
     let boxes = window.marks(MarkKind::TextBox);
     assert_eq!(boxes.len(), 1);
     assert!(boxes[0].text.contains(" and more"), "{}", boxes[0].text);
@@ -245,7 +245,7 @@ fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
     // Taken a little outside the corner, as a hand does.
     let grab = corner + vec2(4.0, 4.0);
     window.drag(grab, grab + vec2(-width(wide) * scale / 2.0, 80.0));
-    window.until("the new size", |s| !s.changing && rendered(s));
+    window.until("the new size", |s| !s.doc.changing && rendered(s));
     let shaped = window.marks(MarkKind::TextBox)[0].rects[0];
     assert!(
         (width(shaped) - width(wide) / 2.0).abs() < 1.5,
@@ -261,7 +261,7 @@ fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
     window.click(top_left + vec2(10.0, 8.0));
     window.type_text(" still");
     window.key(Key::Enter, Modifiers::CTRL);
-    window.until("the second edit", |s| s.editor.is_none() && rendered(s));
+    window.until("the second edit", |s| s.doc.editor.is_none() && rendered(s));
     let kept = window.marks(MarkKind::TextBox)[0].rects[0];
     assert!(
         (width(kept) - width(shaped)).abs() < 0.5 && (height(kept) - height(shaped)).abs() < 0.5,
@@ -272,11 +272,11 @@ fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
     window.app.state.tool = Some(MarkKind::TextBox);
     window.drag(pos2(740.0, 210.0), pos2(640.0, 150.0));
     window.rest();
-    assert!(window.app.state.editor.is_some(), "the drag opens it");
+    assert!(window.app.state.doc.editor.is_some(), "the drag opens it");
     assert_eq!(window.app.state.tool, None);
     window.type_text("drawn");
     window.key(Key::Enter, Modifiers::CTRL);
-    window.until("the drawn box", |s| s.editor.is_none() && rendered(s));
+    window.until("the drawn box", |s| s.doc.editor.is_none() && rendered(s));
     let boxes = window.marks(MarkKind::TextBox);
     assert_eq!(boxes.len(), 2);
     let drawn = boxes[1].rects[0];
@@ -287,7 +287,7 @@ fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
 
     // A comment on the first line of text: select it and press the bar's button.
     let on_screen = |x: f32, y: f32| top_left + vec2(x - kept.0, kept.3 - y) * scale;
-    let line = crate::selection::line_rects(&window.app.state.text[&0])[0];
+    let line = crate::selection::line_rects(&window.app.state.doc.text[&0])[0];
     let middle = (line.1 + line.3) / 2.0;
     let (start, end) = (
         on_screen(line.0 + 1.0, middle),
@@ -296,13 +296,13 @@ fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
     window.drag(start, end);
     window.rest();
     window.press("Comment");
-    assert!(window.app.state.editor.is_some(), "the button opens it");
-    assert_eq!(window.app.state.selection, None);
+    assert!(window.app.state.doc.editor.is_some(), "the button opens it");
+    assert_eq!(window.app.state.view.selection, None);
     window.type_text("why?");
     window.key(Key::Enter, Modifiers::NONE);
     window.type_text("see page 2");
     window.key(Key::Enter, Modifiers::CTRL);
-    window.until("the comment", |s| s.editor.is_none() && rendered(s));
+    window.until("the comment", |s| s.doc.editor.is_none() && rendered(s));
     let commented = window.marks(MarkKind::Highlight);
     assert_eq!(commented.len(), 1);
     assert_eq!(commented[0].text, "why?\nsee page 2");
@@ -317,7 +317,7 @@ fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
     // A drag across them still selects, and opens nothing.
     window.drag(start, end);
     window.rest();
-    assert!(window.app.state.selection.is_some() && window.app.state.editor.is_none());
+    assert!(window.app.state.view.selection.is_some() && window.app.state.doc.editor.is_none());
 
     // A double click selects a word there, as anywhere else.
     window.rest();
@@ -327,32 +327,32 @@ fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
         window.button(at, pressed);
     }
     window.rest();
-    assert!(window.app.state.selection.is_some(), "a word");
-    assert!(window.app.state.editor.is_none(), "and no box");
+    assert!(window.app.state.view.selection.is_some(), "a word");
+    assert!(window.app.state.doc.editor.is_none(), "and no box");
 
     // A click reads and edits; a click elsewhere puts it away, if nothing was typed.
     window.click(start.lerp(end, 0.5));
-    assert!(window.app.state.editor.is_some(), "a click opens it");
+    assert!(window.app.state.doc.editor.is_some(), "a click opens it");
     window.click(pos2(780.0, 600.0));
-    assert!(window.app.state.editor.is_none(), "a click elsewhere");
+    assert!(window.app.state.doc.editor.is_none(), "a click elsewhere");
     window.click(start.lerp(end, 0.5));
     window.type_text(" again");
     window.click(pos2(780.0, 600.0));
-    assert!(window.app.state.editor.is_some(), "typed words stay");
+    assert!(window.app.state.doc.editor.is_some(), "typed words stay");
     window.press("Save");
-    window.until("the new words", |s| s.editor.is_none() && rendered(s));
+    window.until("the new words", |s| s.doc.editor.is_none() && rendered(s));
     assert!(window.marks(MarkKind::Highlight)[0]
         .text
         .ends_with(" again"));
 
     // Its icon, just off the first word, opens it too.
     window.click(on_screen(line.0, line.3) - vec2(3.0, 3.0));
-    assert!(window.app.state.editor.is_some(), "a click on the icon");
+    assert!(window.app.state.doc.editor.is_some(), "a click on the icon");
     window.click(pos2(780.0, 600.0));
 
     window.click(start.lerp(end, 0.5));
     window.press("Delete");
-    window.until("the removal", |s| !s.changing && rendered(s));
+    window.until("the removal", |s| !s.doc.changing && rendered(s));
     assert!(window.marks(MarkKind::Highlight).is_empty());
 
     // One given up with Esc writes nothing.
@@ -362,7 +362,7 @@ fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
     window.press("Comment");
     window.type_text("never mind");
     window.key(Key::Escape, Modifiers::NONE);
-    assert!(window.app.state.editor.is_none());
+    assert!(window.app.state.doc.editor.is_none());
     window.rest();
     assert_eq!(std::fs::read(&path).expect("read"), saved);
     assert_eq!(window.app.state.save_error, None);
@@ -377,7 +377,7 @@ fn text_boxes_are_drawn_and_dragged_and_comments_stay_on_their_words() {
     window.key(Key::Escape, Modifiers::NONE);
     window.rest();
     assert!(
-        window.app.state.editor.is_some(),
+        window.app.state.doc.editor.is_some(),
         "the words are still there"
     );
 }

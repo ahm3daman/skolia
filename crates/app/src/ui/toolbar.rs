@@ -17,7 +17,7 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, scale: f32) -> Option<ZoomMod
         // First, so it sits beside the pane it works.
         side_panel_button(ui, &mut state.sidebar_open);
         if !state.sidebar_open {
-            state.cancel_thumbnails();
+            state.doc.cancel_thumbnails();
         }
         if ui.button(keymap::ActionId::FitWidth.label()).clicked() {
             requested = Some(ZoomMode::FitWidth);
@@ -59,13 +59,13 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, scale: f32) -> Option<ZoomMod
             brush_panel::hold(state, held.is_none().then_some(state.ink.last));
         }
         ui.separator();
-        let open = state.notes.open;
+        let open = state.panel.open;
         if ui
             .selectable_label(open, keymap::ActionId::SideNotes.label())
             .clicked()
         {
             state.commit_note();
-            state.notes.open = !open;
+            state.panel.open = !open;
         }
         if ui.button(keymap::ActionId::Library.label()).clicked() {
             super::library::toggle(state);
@@ -110,58 +110,58 @@ pub(super) fn find(ui: &mut Ui, ctx: &Context, state: &mut State, doc: DocHandle
         )
     });
     if find_next {
-        state.search.go_next();
+        state.view.search.go_next();
     }
     if find_prev {
-        state.search.go_previous();
+        state.view.search.go_previous();
     }
     if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::F)) {
-        state.search.open = true;
-        state.search.request_focus = true;
+        state.view.search.open = true;
+        state.view.search.request_focus = true;
     }
-    if state.search.open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-        state.search.close();
+    if state.view.search.open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        state.view.search.close();
     }
-    if !state.search.open {
+    if !state.view.search.open {
         return;
     }
 
     ui.horizontal(|ui| {
         ui.label(keymap::ActionId::Find.label());
-        let response = ui.text_edit_singleline(&mut state.search.query);
-        if state.search.request_focus {
+        let response = ui.text_edit_singleline(&mut state.view.search.query);
+        if state.view.search.request_focus {
             response.request_focus();
-            state.search.request_focus = false;
+            state.view.search.request_focus = false;
         }
         if response.changed() {
-            let query = state.search.query.clone();
-            state.search.start_search(&state.engine, doc, query);
+            let query = state.view.search.query.clone();
+            state.view.search.start_search(&state.engine, doc, query);
         }
         let submitted = response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
 
-        let status = if state.search.query.is_empty() {
+        let status = if state.view.search.query.is_empty() {
             String::new()
-        } else if state.search.is_searching() && state.search.hits.is_empty() {
+        } else if state.view.search.is_searching() && state.view.search.hits.is_empty() {
             "Searching…".to_string()
-        } else if state.search.hits.is_empty() {
+        } else if state.view.search.hits.is_empty() {
             "No results".to_string()
         } else {
             format!(
                 "{}/{}",
-                state.search.current.map(|c| c + 1).unwrap_or(0),
-                state.search.hits.len()
+                state.view.search.current.map(|c| c + 1).unwrap_or(0),
+                state.view.search.hits.len()
             )
         };
         ui.label(status);
 
         if ui.button(keymap::ActionId::FindPrevious.label()).clicked() {
-            state.search.go_previous();
+            state.view.search.go_previous();
         }
         if ui.button(keymap::ActionId::FindNext.label()).clicked() || submitted {
-            state.search.go_next();
+            state.view.search.go_next();
         }
         if ui.button(keymap::ActionId::FindClose.label()).clicked() {
-            state.search.close();
+            state.view.search.close();
         }
     });
 }

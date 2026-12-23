@@ -36,11 +36,11 @@ pub(super) fn start(
     rect: Option<(f32, f32, f32, f32)>,
     quote: String,
 ) {
-    if state.opening {
+    if state.view.opening {
         return;
     }
-    state.notes.open = true;
-    state.notes.handwritten = false;
+    state.panel.open = true;
+    state.panel.handwritten = false;
     let note = SideNote {
         id: ink::new_id(),
         page,
@@ -50,19 +50,18 @@ pub(super) fn start(
         color: None,
         tags: String::new(),
     };
-    let change = state.notes.start(note);
+    let change = state.doc.notes.start(note);
     state.write_note(change);
 }
 
 /// Paints the panel while it is open. Call before the pages, so its keys win.
 pub fn show(ctx: &Context, state: &mut State) {
-    let opened = state.opened.as_ref().and_then(|o| o.doc.as_ref().ok());
-    if !state.notes.open || state.notes.handwritten || opened.is_none() {
+    if !state.panel.open || state.panel.handwritten || state.doc.handle().is_none() {
         return;
     }
 
     // Taken before the text field sees them, and only from it: Esc elsewhere keeps the words.
-    let typing = state.notes.draft.as_ref().is_some_and(|d| d.typing);
+    let typing = state.doc.notes.draft.as_ref().is_some_and(|d| d.typing);
     let (save_key, cancel_key) = ctx.input_mut(|i| {
         (
             typing && i.consume_key(Modifiers::CTRL, Key::Enter),
@@ -101,35 +100,35 @@ pub fn show(ctx: &Context, state: &mut State) {
     match asked {
         Asked::Close => {
             state.commit_note();
-            state.notes.open = false;
+            state.panel.open = false;
         }
         Asked::Notebook => {
             state.commit_note();
-            state.notes.handwritten = true;
+            state.panel.handwritten = true;
         }
-        Asked::Add => start(state, state.current_page, None, String::new()),
+        Asked::Add => start(state, state.view.current_page, None, String::new()),
         Asked::Go(id) => {
-            let mut list = state.notes.list.iter().flatten();
+            let mut list = state.doc.notes.list.iter().flatten();
             if let Some(note) = list.find(|n| n.id == id) {
-                state.notes.jump = Some((note.page, note.rect));
-                state.notes.shown = Some(id);
+                state.view.jump_to_note = Some((note.page, note.rect));
+                state.doc.notes.shown = Some(id);
                 ctx.request_repaint();
             }
         }
         // What is typed now would go when the other file arrives.
-        Asked::Edit(_) if state.opening => {}
+        Asked::Edit(_) if state.view.opening => {}
         Asked::Edit(id) => {
-            let change = state.notes.edit(&id);
+            let change = state.doc.notes.edit(&id);
             state.write_note(change);
         }
         Asked::Save => state.commit_note(),
-        Asked::Cancel => state.notes.discard(),
+        Asked::Cancel => state.doc.notes.discard(),
         Asked::Delete => {
-            let change = state.notes.delete();
+            let change = state.doc.notes.delete();
             state.write_note(change);
         }
         Asked::Filter(filter) => {
-            state.notes.filter.clone_from(&filter);
+            state.doc.notes.filter.clone_from(&filter);
             state.write_note(Some(NoteChange::Filter(filter)));
             ctx.request_repaint();
         }
@@ -137,8 +136,8 @@ pub fn show(ctx: &Context, state: &mut State) {
 }
 
 fn contents(ui: &mut Ui, state: &mut State) -> Option<Asked> {
-    let page = state.current_page;
-    let notes = &mut state.notes;
+    let page = state.view.current_page;
+    let notes = &mut state.doc.notes;
     let Some(list) = &notes.list else {
         ui.label(NO_DATABASE);
         return None;

@@ -139,7 +139,7 @@ pub(super) fn place(
     background: &egui::Response,
 ) {
     // The rectangle drawn stays while its words are typed, and so do the words of a comment.
-    if let Some(editor) = &state.editor {
+    if let Some(editor) = &state.doc.editor {
         if let Some(rect) = editor.drawn(page) {
             preview(ui, screen_rect(geom, rect));
         }
@@ -150,7 +150,7 @@ pub(super) fn place(
     }
     // A click or drag on a page drops a rectangle still waiting for its colour.
     if background.clicked() || background.drag_started_by(PointerButton::Primary) {
-        state.area = None;
+        state.view.area = None;
     }
     let Some(tool) = state.tool else {
         return;
@@ -187,16 +187,16 @@ pub(super) fn place(
     if background.drag_started_by(PointerButton::Primary) {
         // The number keys must not mean two things at once.
         if !text_box {
-            state.selection = None;
+            state.view.selection = None;
         }
         let press = ui.input(|i| i.pointer.press_origin());
-        state.drag = press.map(|press| Drag {
+        state.view.drag = press.map(|press| Drag {
             page,
             mark: None,
             hold: Hold::Body(page_point(geom, press)),
         });
     }
-    let from = match &state.drag {
+    let from = match &state.view.drag {
         Some(Drag {
             page: on,
             mark: None,
@@ -214,7 +214,7 @@ pub(super) fn place(
     if !background.drag_stopped() {
         return;
     }
-    state.drag = None;
+    state.view.drag = None;
     if text_box {
         state.tool = None;
         let meant = shown.width() > CLICK || shown.height() > CLICK;
@@ -223,21 +223,21 @@ pub(super) fn place(
     } else if shown.width().min(shown.height()) > THINNEST {
         // Too small a rectangle leaves the tool armed, to draw again.
         state.tool = None;
-        state.area = Some((page, rect));
+        state.view.area = Some((page, rect));
     }
 }
 
 /// The page's marks that `wanted` picks, cloned so a menu can change `state`; a page has few of
 /// those that respond, unlike plain highlights.
 fn picked(state: &State, page: u32, wanted: impl Fn(&Mark) -> bool) -> Vec<Mark> {
-    let marks = state.marks.get(&page).into_iter().flatten();
+    let marks = state.doc.marks.get(&page).into_iter().flatten();
     marks.filter(|mark| wanted(mark)).cloned().collect()
 }
 
 /// Makes commented words respond, and keeps an open comment beside its words. Call before the
 /// links, so that a link among those words stays clickable.
 pub(super) fn on_comments(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
-    if let Some(editor) = &mut state.editor {
+    if let Some(editor) = &mut state.doc.editor {
         editor.follow(ui.ctx(), ui.clip_rect(), page, geom);
     }
     let commented = |m: &Mark| m.kind == MarkKind::Highlight && !m.text.is_empty();
@@ -288,7 +288,7 @@ pub(super) fn on_page(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
             Some(corner) => resize_cursor(shown, corner),
             None => CursorIcon::PointingHand,
         });
-        let quiet = state.drag.is_none() && state.editor.is_none();
+        let quiet = state.view.drag.is_none() && state.doc.editor.is_none();
         if !text_box && !mark.text.is_empty() && quiet {
             response = response.on_hover_text(&mark.text);
         }
@@ -300,7 +300,7 @@ pub(super) fn on_page(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
             }
         }
         if response.drag_started_by(PointerButton::Primary) && !annotations::busy(state) {
-            state.drag = press.map(|press| {
+            state.view.drag = press.map(|press| {
                 let from = page_point(geom, press);
                 let hold = match corner_at(shown, press).filter(|_| sizable) {
                     Some(corner) => Hold::Corner {
@@ -318,9 +318,9 @@ pub(super) fn on_page(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
                 }
             });
         }
-        let held = state.drag.as_ref();
+        let held = state.view.drag.as_ref();
         let Some(drag) = held.filter(|d| d.page == page && d.mark.as_ref() == Some(&mark)) else {
-            if text_box && state.drag.is_none() && response.hovered() {
+            if text_box && state.view.drag.is_none() && response.hovered() {
                 outline(ui, shown, sizable);
             }
             continue;
@@ -371,7 +371,7 @@ pub(super) fn on_page(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
             }
         }
         if dropped {
-            state.drag = None;
+            state.view.drag = None;
         }
     }
 }

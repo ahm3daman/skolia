@@ -121,11 +121,12 @@ pub fn keep_focus(ctx: &Context) {
 
 /// Paints the panes in what the side panels have left of the window.
 pub fn show(ctx: &Context, dock: &mut DockState<Pane>, state: &mut State) {
-    let open = state.opened.as_ref().is_some_and(|o| o.doc.is_ok());
+    let open = state.doc.handle().is_some();
     // Asked from the notebook's own window, these bring it back.
-    let arrange = state.notes.arrange.take();
-    state.notes.windowed &= arrange.is_none();
-    let wanted = open && state.notes.open && state.notes.handwritten && !state.notes.windowed;
+    let panel = &mut state.panel;
+    let arrange = panel.arrange.take();
+    panel.windowed &= arrange.is_none();
+    let wanted = open && panel.open && panel.handwritten && !panel.windowed;
     sync(dock, wanted, ctx.available_rect().width());
     if let Some(how) = arrange.filter(|_| wanted) {
         *dock = arranged(how);
@@ -134,8 +135,9 @@ pub fn show(ctx: &Context, dock: &mut DockState<Pane>, state: &mut State) {
         flip(dock);
     }
     // A jump to a place in the document brings it to the front.
-    let asked = state.jump_to_page.is_some() || state.restore_page.is_some();
-    if state.notes.jump.is_some() || asked {
+    let view = &state.view;
+    let asked = view.jump_to_page.is_some() || view.restore_page.is_some();
+    if view.jump_to_note.is_some() || asked {
         show_tab(dock, Pane::Document);
     }
     egui::CentralPanel::default().show(ctx, |ui| {
@@ -176,7 +178,7 @@ impl TabViewer for Panes<'_> {
     fn title(&mut self, pane: &mut Pane) -> WidgetText {
         match pane {
             Pane::Document => {
-                let opened = self.state.opened.as_ref();
+                let opened = self.state.doc.opened.as_ref();
                 let name = opened.and_then(|o| o.path.file_name());
                 name.map_or_else(String::new, |n| n.to_string_lossy().into_owned())
                     .into()
@@ -205,7 +207,7 @@ impl TabViewer for Panes<'_> {
     }
 
     fn on_close(&mut self, _pane: &mut Pane) -> bool {
-        self.state.notes.open = false;
+        self.state.panel.open = false;
         true
     }
 

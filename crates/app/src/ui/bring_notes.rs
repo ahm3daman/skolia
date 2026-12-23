@@ -11,7 +11,7 @@ const LEAVE: &str = "Leave them";
 /// Shows the question while it is unanswered.
 pub fn show(ctx: &egui::Context, state: &mut State) {
     // Answering while another file opens would bring this one back.
-    if state.bring.is_none() || state.opening {
+    if state.doc.bring.is_none() || state.view.opening {
         return;
     }
     let mut answer = None;
@@ -39,11 +39,11 @@ pub fn show(ctx: &egui::Context, state: &mut State) {
     if bring && note_editor::hold(state) {
         return;
     }
-    let (Some(key), Some(opened)) = (state.doc_key.clone(), &state.opened) else {
+    let (Some(key), Some(opened)) = (state.doc.key.clone(), &state.doc.opened) else {
         return;
     };
     let path = opened.path.clone();
-    let from = state.bring.take().filter(|_| bring);
+    let from = state.doc.bring.take().filter(|_| bring);
     state.library.bring(key, path.clone(), from);
     // Read again, now that the database has them under this file.
     if bring {

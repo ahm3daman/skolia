@@ -1,7 +1,7 @@
 use super::*;
 
 fn doc(window: &Driven) -> engine::DocHandle {
-    let opened = window.app.state.opened.as_ref().expect("opened");
+    let opened = window.app.state.doc.opened.as_ref().expect("opened");
     opened.doc.as_ref().expect("readable").0
 }
 
@@ -33,7 +33,7 @@ fn a_later_save_does_not_hide_one_that_failed() {
 
     mark_words(&mut window, 20, 25);
     window.until("the second save", |s| {
-        s.saving.is_none() && !s.marks.contains_key(&0)
+        s.doc.saving.is_none() && !s.doc.marks.contains_key(&0)
     });
     assert_eq!(window.app.state.save_error, said);
 }
@@ -50,7 +50,7 @@ fn what_was_said_about_an_open_editor_goes_with_it() {
     assert!(window.app.state.save_error.is_some(), "held");
 
     window.key(Key::Enter, Modifiers::CTRL);
-    window.until("the save", |s| s.editor.is_none() && rendered(s));
+    window.until("the save", |s| s.doc.editor.is_none() && rendered(s));
     assert_eq!(window.app.state.save_error, None);
 
     // The same when another box takes an emptied one's place.
@@ -64,7 +64,7 @@ fn what_was_said_about_an_open_editor_goes_with_it() {
     assert!(window.app.state.save_error.is_some(), "still said");
     window.app.state.tool = Some(MarkKind::TextBox);
     window.click(pos2(500.0, 250.0));
-    assert!(window.app.state.editor.is_some());
+    assert!(window.app.state.doc.editor.is_some());
     assert_eq!(window.app.state.save_error, None);
 }
 
@@ -81,8 +81,8 @@ fn a_tiny_window_during_a_selection_drag_does_not_crash() {
         window.size = size;
         for _ in 0..3 {
             // As a drag under way; a real one would need the text under the pointer.
-            window.app.state.selecting = Some(egui::Vec2::ZERO);
-            window.app.state.selection = Some(Selection {
+            window.app.state.view.selecting = Some(egui::Vec2::ZERO);
+            window.app.state.view.selection = Some(Selection {
                 anchor: (0, 0),
                 head: (0, 3),
             });
@@ -96,7 +96,7 @@ fn a_tiny_window_during_a_selection_drag_does_not_crash() {
 fn no_text_box_is_placed_on_a_turned_page() {
     let (_dir, path, mut window) = open("plain.pdf");
     let original = std::fs::read(&path).expect("read");
-    window.app.state.rotate_request = Some((0, 1));
+    window.app.state.view.rotate_request = Some((0, 1));
     window.rest();
     window.until("the turned page", rendered);
 
@@ -106,7 +106,7 @@ fn no_text_box_is_placed_on_a_turned_page() {
         let (from, to) = ends(x);
         window.drag(from, to);
         window.rest();
-        window.app.state.selection.take().is_some()
+        window.app.state.view.selection.take().is_some()
     });
     let (from, to) = ends(text_at.expect("some text on the page"));
 
@@ -120,8 +120,8 @@ fn no_text_box_is_placed_on_a_turned_page() {
         } else {
             window.click(pos2(500.0, 400.0));
         }
-        assert!(window.app.state.editor.is_none(), "dragged: {dragged}");
-        assert_eq!(window.app.state.selection, None, "dragged: {dragged}");
+        assert!(window.app.state.doc.editor.is_none(), "dragged: {dragged}");
+        assert_eq!(window.app.state.view.selection, None, "dragged: {dragged}");
         assert_eq!(window.app.state.tool, None);
         let said = window.app.state.save_error.as_deref().unwrap_or_default();
         assert!(said.contains("Turn the page back"), "{said}");
@@ -129,11 +129,11 @@ fn no_text_box_is_placed_on_a_turned_page() {
     assert_eq!(std::fs::read(&path).expect("read"), original);
 
     // Turned back, a text box goes on as ever and the message goes.
-    window.app.state.rotate_request = Some((0, 3));
+    window.app.state.view.rotate_request = Some((0, 3));
     window.rest();
     window.until("the page", rendered);
     window.app.state.tool = Some(MarkKind::TextBox);
     window.click(pos2(650.0, 420.0));
-    assert!(window.app.state.editor.is_some());
+    assert!(window.app.state.doc.editor.is_some());
     assert_eq!(window.app.state.save_error, None);
 }

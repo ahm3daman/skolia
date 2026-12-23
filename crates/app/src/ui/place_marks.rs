@@ -29,24 +29,15 @@ impl Wanted {
     }
 }
 
-/// The open document's marks, and where the keys for them stand.
+/// Where the keys for marks stand, and what was last said of them.
 #[derive(Default)]
-pub struct PlaceMarks {
-    list: Vec<PlaceMark>,
+pub struct PlaceKeys {
     keys: Keys,
     /// The last message, and when it goes.
     said: Option<(String, f64)>,
 }
 
-impl PlaceMarks {
-    /// A newly opened document's.
-    pub fn new(list: Vec<PlaceMark>) -> Self {
-        Self {
-            list,
-            ..Self::default()
-        }
-    }
-
+impl PlaceKeys {
     /// Shows `text` for a moment at the bottom of the window, from the next frame.
     pub fn say(&mut self, ctx: &Context, text: String) {
         self.said = Some((text, ctx.input(|i| i.time) + SAID_FOR));
@@ -127,19 +118,19 @@ fn letter(key: Key) -> Option<char> {
 /// Takes the keys for marks, unless something is being typed, and shows what is awaited or was
 /// done. Call before anything else that takes keys.
 pub fn show(ctx: &Context, state: &mut State) {
-    let open = state.opened.as_ref().is_some_and(|o| o.doc.is_ok());
+    let open = state.doc.handle().is_some();
     let may_start = open && state.library_view.is_none() && !ctx.wants_keyboard_input();
     let now = ctx.input(|i| i.time);
-    let chosen = ctx.input_mut(|i| state.place_marks.keys.take(&mut i.events, may_start));
+    let chosen = ctx.input_mut(|i| state.place_keys.keys.take(&mut i.events, may_start));
     for (wanted, letter) in chosen {
         let said = match wanted {
             Wanted::Set => set(state, letter),
             Wanted::Jump => jump(state, letter),
         };
-        state.place_marks.said = said.map(|said| (said, now + SAID_FOR));
+        state.place_keys.said = said.map(|said| (said, now + SAID_FOR));
     }
 
-    let marks = &mut state.place_marks;
+    let marks = &mut state.place_keys;
     marks.said.take_if(|(_, until)| *until <= now);
     let text = match (marks.keys.awaiting, &marks.said) {
         (Some(wanted), _) => format!("{}: press a letter", wanted.action().label()),
@@ -163,7 +154,7 @@ pub fn show(ctx: &Context, state: &mut State) {
 fn set(state: &mut State, letter: char) -> Option<String> {
     let (page, at) = here(state)?;
     let mark = PlaceMark { letter, page, at };
-    let list = &mut state.place_marks.list;
+    let list = &mut state.doc.place_marks;
     list.retain(|m| m.letter != letter);
     list.push(mark);
     state.write_note(Some(NoteChange::Mark(mark)));
@@ -172,32 +163,28 @@ fn set(state: &mut State, letter: char) -> Option<String> {
 
 /// Goes to the place of `letter`, or says why not.
 fn jump(state: &mut State, letter: char) -> Option<String> {
-    let mark = state.place_marks.list.iter().find(|m| m.letter == letter);
+    let mark = state.doc.place_marks.iter().find(|m| m.letter == letter);
     let Some(mark) = mark else {
         return Some(format!("Mark {letter} is not set"));
     };
-    let pages = match &state.opened.as_ref()?.doc {
-        Ok((_, sizes, _)) => sizes.len(),
-        Err(_) => return None,
-    };
+    let pages = state.doc.contents()?.1.len();
     // Brought along to a shorter version of the file.
     if mark.page as usize >= pages {
         return Some(format!("Mark {letter} is past the last page"));
     }
-    state.jump_to_page = Some(mark.page);
-    state.jump_place = Some(mark.at);
+    state.view.jump_to_page = Some(mark.page);
+    state.view.jump_place = Some(mark.at);
     None
 }
 
 /// The place in view that a jump back to would leave the view as it is now.
 fn here(state: &State) -> Option<(u32, (f32, f32))> {
-    let Ok((_, sizes, _)) = &state.opened.as_ref()?.doc else {
-        return None;
-    };
+    let (_, sizes, _) = state.doc.contents()?;
+    let view = &state.view;
     // None until the document has been on screen; it never is if it has no pages.
-    let view = state.last_viewport?;
-    let layout = compute_layout(state.zoom, view.x, view.y, sizes, &state.rotations);
-    let at = state.scroll_offset + egui::vec2(view.x, state.view_height) * LANDS_AT;
+    let port = view.last_viewport?;
+    let layout = compute_layout(view.zoom, port.x, port.y, sizes, &state.doc.rotations);
+    let at = view.scroll_offset + egui::vec2(port.x, view.height) * LANDS_AT;
     let page = anchor_at(&layout, at).page;
     let geom = PageGeom {
         rect: Rect::from_min_size(

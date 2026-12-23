@@ -19,7 +19,7 @@ pub(super) fn on_page(
     background: &egui::Response,
 ) {
     // Another file is about to take this one's place: ink drawn or rubbed off now would be lost.
-    if state.opening {
+    if state.view.opening {
         paint(ui, state, page, geom);
         return;
     }
@@ -32,18 +32,23 @@ pub(super) fn on_page(
         state.ink.erase_on(page);
     }
     let kind = state.ink.held.unwrap_or(state.ink.last);
-    state.ink.feed(page, &events, may_start, time, |pos| {
-        // A stroke is held to its page. An eraser is not: held to the edge, it would rub
-        // out ink the pointer never touched.
-        let pos = match kind {
-            Kind::Eraser => pos,
-            _ => geom.rect.clamp(pos),
-        };
-        page_point(geom, pos)
-    });
+    let sheet = &mut state.doc.ink;
+    state
+        .ink
+        .feed(sheet, page, &events, may_start, time, |pos| {
+            // A stroke is held to its page. An eraser is not: held to the edge, it would rub
+            // out ink the pointer never touched.
+            let pos = match kind {
+                Kind::Eraser => pos,
+                _ => geom.rect.clamp(pos),
+            };
+            page_point(geom, pos)
+        });
     // Not from under the toolbar, a card or a window over the pages.
     let over = |at| ui.clip_rect().contains(at) && ui.ctx().layer_id_at(at) == Some(ui.layer_id());
-    state.ink.rub(page, over, |pos| page_point(geom, pos));
+    state
+        .ink
+        .rub(sheet, page, over, |pos| page_point(geom, pos));
     paint(ui, state, page, geom);
     let erasing = state.ink.pen.erasing.then_some(Kind::Eraser);
     let Some(kind) = erasing.or(state.ink.held) else {
@@ -75,7 +80,7 @@ fn paint(ui: &Ui, state: &State, page: u32, geom: &PageGeom) {
         let (blend, color) = paint_of(brush, mode);
         Draw { mesh, color, blend }
     };
-    let drawn = state.ink.pages.get(&page).into_iter().flatten();
+    let drawn = state.doc.ink.pages.get(&page).into_iter().flatten();
     let mut draws: Vec<Draw> = drawn
         .map(|d| draw(&d.stroke.brush, d.mesh.clone()))
         .collect();

@@ -12,7 +12,7 @@ fn select_first_sentence(window: &mut Driven) {
     let (from, to) = (on_screen(window, from), on_screen(window, to));
     window.drag(from, to);
     window.rest();
-    assert!(window.app.state.selection.is_some());
+    assert!(window.app.state.view.selection.is_some());
 }
 
 #[test]
@@ -36,7 +36,10 @@ fn a_click_asks_for_exactly_the_address_of_the_selected_words() {
         assert_eq!(asked, [format!("{address}{query}")]);
         assert_eq!(window.find(site), None, "the menu closes");
     }
-    assert!(window.app.state.selection.is_some(), "it stays selected");
+    assert!(
+        window.app.state.view.selection.is_some(),
+        "it stays selected"
+    );
 
     // Off the selection, the menu is the page's alone.
     let blank = on_screen(&window, (100.0, 500.0));
@@ -57,20 +60,20 @@ fn over_a_link_or_a_highlight_their_own_entries_stay() {
     window.press("Search Wikipedia");
     assert_eq!(window.opened_urls.len(), 1);
     assert!(
-        window.app.state.back_to.is_none(),
+        window.app.state.view.back_to.is_none(),
         "the link is not followed"
     );
 
     window.key(Key::Num1, Modifiers::NONE);
     window.until("the highlight", |s| {
-        s.saving.is_none() && s.marks.get(&0).is_some_and(|m| !m.is_empty())
+        s.doc.saving.is_none() && s.doc.marks.get(&0).is_some_and(|m| !m.is_empty())
     });
     select_first_sentence(&mut window);
     window.secondary_click(words);
     assert!(SITES.iter().all(|site| window.find(site).is_some()));
     window.press("Remove highlight");
     window.until("the removal", |s| {
-        !s.changing && rendered(s) && s.marks[&0].is_empty()
+        !s.doc.changing && rendered(s) && s.doc.marks[&0].is_empty()
     });
     assert_eq!(window.opened_urls.len(), 1);
 }
@@ -80,16 +83,16 @@ fn over_a_link_or_a_highlight_their_own_entries_stay() {
 fn a_selection_onto_pages_never_shown_waits_for_their_words() {
     let (_dir, mut window) = window();
     let title = on_screen(&window, (100.0, 723.0));
-    window.app.state.selection = Some(Selection {
+    window.app.state.view.selection = Some(Selection {
         anchor: (0, 0),
         head: (4, 3),
     });
     // As in a long book: the thumbnails of this short one have read every page.
-    window.app.state.text.remove(&4);
+    window.app.state.doc.text.remove(&4);
     window.secondary_click(title);
     window.press("Search arXiv");
     window.until("the words", |s| {
-        s.pending_text.is_none() && s.text.contains_key(&4)
+        s.view.pending_text.is_none() && s.doc.text.contains_key(&4)
     });
     assert_eq!(window.opened_urls.len(), 1);
     let url = &window.opened_urls[0];
@@ -119,7 +122,7 @@ fn words_split_at_the_end_of_a_line_are_put_together() {
     let path = dir.path().join("hyphens.pdf");
     std::fs::write(&path, pdf).expect("write");
     let window = open_at(&path, None);
-    let text = &window.app.state.text;
+    let text = &window.app.state.doc.text;
     let all = Selection {
         anchor: (0, 0),
         head: (0, text[&0].len() - 1),
@@ -140,7 +143,7 @@ fn words_split_at_the_end_of_a_line_are_put_together() {
 fn a_selection_without_words_says_so_and_asks_for_nothing() {
     let (_dir, mut window) = window();
     // The space after "1.".
-    window.app.state.selection = Some(Selection {
+    window.app.state.view.selection = Some(Selection {
         anchor: (0, 2),
         head: (0, 2),
     });

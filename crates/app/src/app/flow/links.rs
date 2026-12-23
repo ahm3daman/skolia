@@ -11,7 +11,7 @@ pub(super) fn window() -> (tempfile::TempDir, Driven) {
     let (dir, _path, mut window) = open("links.pdf");
     // Until the page list has stopped moving into place.
     window.until("the renders", |s| {
-        s.pending.is_empty() && s.thumb_pending.is_empty() && s.links.contains_key(&0)
+        s.view.pending.is_empty() && s.doc.thumb_pending.is_empty() && s.doc.links.contains_key(&0)
     });
     window.rest();
     (dir, window)
@@ -21,9 +21,9 @@ pub(super) fn window() -> (tempfile::TempDir, Driven) {
 pub(super) fn on_screen(window: &Driven, (x, y): (f32, f32)) -> Pos2 {
     let state = &window.app.state;
     let view = state.brush_area.expect("the page list");
-    let scale = state.last_viewport.expect("a viewport").x / 612.0;
+    let scale = state.view.last_viewport.expect("a viewport").x / 612.0;
     let aside = (792.0 - 612.0) / 2.0;
-    view.min - state.scroll_offset + vec2(x + aside, 792.0 - y) * scale
+    view.min - state.view.scroll_offset + vec2(x + aside, 792.0 - y) * scale
 }
 
 /// The card's picture: where it is, and which part of the page it shows.
@@ -47,7 +47,7 @@ fn point_at(window: &mut Driven, at: Pos2) {
 #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
 fn resting_on_a_link_shows_its_target_and_the_page_stays_put() {
     let (_dir, mut window) = window();
-    let before = window.app.state.scroll_offset;
+    let before = window.app.state.view.scroll_offset;
     let equation = on_screen(&window, EQUATION);
 
     // Crossing it shows nothing.
@@ -86,16 +86,16 @@ fn resting_on_a_link_shows_its_target_and_the_page_stays_put() {
 
     // Off the links it goes, and nothing has moved.
     point_at(&mut window, equation + vec2(0.0, 250.0));
-    assert!(window.app.state.link_card.is_none() && picture(&window).is_none());
-    assert_eq!(window.app.state.scroll_offset, before);
-    assert!(window.app.state.back_to.is_none());
+    assert!(window.app.state.view.link_card.is_none() && picture(&window).is_none());
+    assert_eq!(window.app.state.view.scroll_offset, before);
+    assert!(window.app.state.view.back_to.is_none());
 }
 
 #[test]
 #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
 fn a_right_click_shows_the_card_beside_the_menu() {
     let (_dir, mut window) = window();
-    let before = window.app.state.scroll_offset;
+    let before = window.app.state.view.scroll_offset;
     let equation = on_screen(&window, EQUATION);
     window.secondary_click(equation);
     window.until("the card's render", |s| {
@@ -111,7 +111,7 @@ fn a_right_click_shows_the_card_beside_the_menu() {
         !at.contains(row) && !at.contains(equation),
         "{at:?} {row:?}"
     );
-    assert_eq!(window.app.state.scroll_offset, before);
+    assert_eq!(window.app.state.view.scroll_offset, before);
 
     window.key(Key::Escape, Modifiers::NONE);
     window.rest();
@@ -135,26 +135,26 @@ fn the_card_takes_no_click_and_is_not_there_for_the_pen() {
     );
 
     window.pen_stroke(equation, equation + vec2(30.0, 60.0));
-    assert!(window.app.state.link_card.is_none());
-    assert_eq!(window.app.state.ink.pages[&0].len(), 1);
+    assert!(window.app.state.view.link_card.is_none());
+    assert_eq!(window.app.state.doc.ink.pages[&0].len(), 1);
 }
 
 #[test]
 #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
 fn a_clicked_link_lands_on_its_place_and_back_returns() {
     let (_dir, mut window) = window();
-    let before = window.app.state.scroll_offset;
+    let before = window.app.state.view.scroll_offset;
     let equation = on_screen(&window, EQUATION);
     window.click(equation);
     let state = &window.app.state;
-    let scale = state.last_viewport.expect("a viewport").x / 612.0;
+    let scale = state.view.last_viewport.expect("a viewport").x / 612.0;
     // The place is 392 points down the second page, and lands 0.3 of the way down the view.
     let place = (792.0 + 392.0) * scale + 8.0;
-    let expected = place - 0.3 * state.view_height;
-    assert!((state.scroll_offset.y - expected).abs() < 1.0);
-    assert_eq!(state.scroll_offset.x, before.x);
+    let expected = place - 0.3 * state.view.height;
+    assert!((state.view.scroll_offset.y - expected).abs() < 1.0);
+    assert_eq!(state.view.scroll_offset.x, before.x);
 
     window.press("Back to page 1");
     window.rest();
-    assert!((window.app.state.scroll_offset - before).length() < 1.0);
+    assert!((window.app.state.view.scroll_offset - before).length() < 1.0);
 }

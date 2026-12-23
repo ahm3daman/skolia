@@ -64,10 +64,10 @@ impl Drop for LinkCard {
     }
 }
 
-/// Shows the card of the link in `state.link_hover`, or drops the one there was.
+/// Shows the card of the link in `state.view.link_hover`, or drops the one there was.
 pub(super) fn show(ctx: &Context, state: &mut State, doc: DocHandle, page_sizes: &[(f32, f32)]) {
-    let old = state.link_card.take();
-    let Some(hover) = state.link_hover.take() else {
+    let old = state.view.link_card.take();
+    let Some(hover) = state.view.link_hover.take() else {
         return;
     };
     let Some(&size) = page_sizes.get(hover.link.page_index as usize) else {
@@ -86,7 +86,7 @@ pub(super) fn show(ctx: &Context, state: &mut State, doc: DocHandle, page_sizes:
     let wait = card.since + DELAY - now;
     if wait > 0.0 && !hover.menu_open {
         ctx.request_repaint_after(Duration::from_secs_f64(wait));
-        state.link_card = Some(card);
+        state.view.link_card = Some(card);
         return;
     }
 
@@ -131,7 +131,7 @@ pub(super) fn show(ctx: &Context, state: &mut State, doc: DocHandle, page_sizes:
         };
         painter.text(inner.center(), Align2::CENTER_CENTER, why, font, text);
     }
-    state.link_card = Some(card);
+    state.view.link_card = Some(card);
 }
 
 /// Takes `key`'s render if it is in, and asks for it if nobody has.
@@ -154,7 +154,7 @@ fn fetch(ctx: &Context, state: &mut State, doc: DocHandle, key: TileKey, card: &
         }
     }
     if !state.cache.is_fresh(key) && card.failed != Some(key) && card.render.is_none() {
-        let pending = state.request_tile(doc, key, state.ink.unsaved.names.clone());
+        let pending = state.request_tile(doc, key, state.doc.ink.unsaved.names.clone());
         card.render = Some((key, pending));
     }
     if card.render.is_some() {

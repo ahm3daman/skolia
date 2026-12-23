@@ -32,12 +32,12 @@ fn action(paper: Paper) -> ActionId {
 
 /// How many pages to show: up to the last ever written on, and a clean one after it.
 fn page_count(state: &State) -> u32 {
-    let written = state.ink.pages.iter();
+    let written = state.doc.ink.pages.iter();
     let last = written
         .filter(|(&page, strokes)| page >= NOTEBOOK && !strokes.is_empty())
         .map(|(&page, _)| page - NOTEBOOK)
         .max();
-    let pictured = state.notes.pictures.iter().map(|p| p.clip.page).max();
+    let pictured = state.doc.notes.pictures.iter().map(|p| p.clip.page).max();
     last.max(pictured)
         .map_or(1, |last| last.saturating_add(2))
         .min(MAX_PAGES)
@@ -47,20 +47,20 @@ fn page_count(state: &State) -> u32 {
 fn buttons(ui: &mut Ui, state: &mut State) {
     ui.horizontal_wrapped(|ui| {
         if ui.button(ActionId::TypedNotes.label()).clicked() {
-            state.notes.handwritten = false;
+            state.panel.handwritten = false;
         }
         if ui.button(ActionId::NotebookSide.label()).clicked() {
-            state.notes.arrange = Some(Arrange::SideBySide);
+            state.panel.arrange = Some(Arrange::SideBySide);
         }
         let tab = ui.button(ActionId::NotebookTab.label());
         if tab
             .on_hover_text(ActionId::NotebookFlip.default_shortcut())
             .clicked()
         {
-            state.notes.arrange = Some(Arrange::Tabs);
+            state.panel.arrange = Some(Arrange::Tabs);
         }
-        if !state.notes.windowed && ui.button(ActionId::NotebookWindow.label()).clicked() {
-            state.notes.windowed = true;
+        if !state.panel.windowed && ui.button(ActionId::NotebookWindow.label()).clicked() {
+            state.panel.windowed = true;
         }
         // The document's toolbar, with its Pen button, is out of sight in a tab.
         let held = state.ink.held;
@@ -78,18 +78,18 @@ fn rescaled(offset: f32, old: f32, new: f32) -> f32 {
 
 pub(super) fn pane(ui: &mut Ui, state: &mut State) {
     buttons(ui, state);
-    if state.notes.list.is_none() {
+    if state.doc.notes.list.is_none() {
         ui.label(NO_DATABASE);
         return;
     }
-    state.notes.notebook_pages = state.notes.notebook_pages.max(page_count(state));
+    state.doc.notes.notebook_pages = state.doc.notes.notebook_pages.max(page_count(state));
     ui.horizontal_wrapped(|ui| {
         for paper in Paper::ALL {
-            let chosen = state.notes.paper == paper;
+            let chosen = state.doc.notes.paper == paper;
             let button = ui.selectable_label(chosen, action(paper).label());
-            if button.clicked() && !chosen && !state.opening {
-                state.notes.paper = paper;
-                if let Some(key) = state.doc_key.clone() {
+            if button.clicked() && !chosen && !state.view.opening {
+                state.doc.notes.paper = paper;
+                if let Some(key) = state.doc.key.clone() {
                     state.library.set_paper(key, paper);
                 }
             }
@@ -97,9 +97,8 @@ pub(super) fn pane(ui: &mut Ui, state: &mut State) {
     });
     ui.separator();
     // Each document keeps its own place. Its handle, as the key changes when it is saved.
-    let doc = state.opened.as_ref().and_then(|o| o.doc.as_ref().ok());
     let mut area = egui::ScrollArea::vertical()
-        .id_salt(doc.map(|(handle, ..)| *handle))
+        .id_salt(state.doc.handle())
         .auto_shrink(false);
     // Pages are as wide as the pane, so a resize or a move would lose the place.
     let here = ui.id();
@@ -107,7 +106,7 @@ pub(super) fn pane(ui: &mut Ui, state: &mut State) {
     let width = ui.available_width() - ui.spacing().scroll.allocated_width();
     let scale = width.max(1.0) / PAGE.0;
     let height = PAGE.1 * scale;
-    if let Some((id, old, offset)) = state.notes.notebook_at {
+    if let Some((id, old, offset)) = state.doc.notes.notebook_at {
         if id != here || old != height {
             area = area.vertical_scroll_offset(rescaled(offset, old, height));
         }
@@ -116,7 +115,7 @@ pub(super) fn pane(ui: &mut Ui, state: &mut State) {
         ui.set_width(width);
         let size = egui::vec2(PAGE.0, PAGE.1) * scale;
         ui.spacing_mut().item_spacing.y = PAGE_GAP;
-        for number in 0..state.notes.notebook_pages {
+        for number in 0..state.doc.notes.notebook_pages {
             let page = NOTEBOOK + number;
             let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
             // One scrolled away is left alone, unless a stroke on it has yet to end.
@@ -138,7 +137,7 @@ pub(super) fn pane(ui: &mut Ui, state: &mut State) {
             notebook_clips::interact(ui, state, number, &geom, &background);
         }
     });
-    state.notes.notebook_at = Some((here, height, output.state.offset.y));
+    state.doc.notes.notebook_at = Some((here, height, output.state.offset.y));
     state.brush_area.get_or_insert(output.inner_rect);
 }
 
@@ -152,7 +151,7 @@ fn print(ui: &Ui, state: &State, rect: Rect, scale: f32) {
     painter.rect_filled(rect, 0.0, shown(theme::NOTEBOOK_PAPER));
     let color = shown(theme::NOTEBOOK_RULE);
     let line = Stroke::new(1.0_f32, color);
-    let gap = match state.notes.paper {
+    let gap = match state.doc.notes.paper {
         Paper::Ruled => RULED_GAP,
         Paper::Grid | Paper::Dotted => GRID_GAP,
         Paper::Blank => return,
@@ -160,7 +159,7 @@ fn print(ui: &Ui, state: &State, rect: Rect, scale: f32) {
     let steps = |length: f32| (1..(length / gap).ceil() as u32).map(move |i| i as f32 * gap);
     let across = |x: f32| rect.left() + x * scale;
     let down = |y: f32| rect.top() + y * scale;
-    match state.notes.paper {
+    match state.doc.notes.paper {
         // A first line's room is left clear at the top, as on a writing pad.
         Paper::Ruled => {
             for y in steps(PAGE.1).skip(1) {

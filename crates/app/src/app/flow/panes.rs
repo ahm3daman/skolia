@@ -109,12 +109,12 @@ fn the_notebook_leaves_for_its_window_and_comes_back() {
     // Tests have no second window, so it floats; the pane is gone all the same.
     window.press("Move to window");
     window.rest();
-    assert!(window.app.state.notes.windowed);
+    assert!(window.app.state.panel.windowed);
     assert_eq!(window.app.panes.main_surface().num_tabs(), 1);
     assert!(window.find("Ruled").is_some(), "it still shows");
     window.press("Side by side");
     window.rest();
-    assert!(!window.app.state.notes.windowed);
+    assert!(!window.app.state.panel.windowed);
     assert_eq!(window.app.panes.main_surface().num_tabs(), 2);
 }
 
@@ -131,15 +131,15 @@ fn a_box_is_dragged_into_the_notebook_keeps_its_link_and_stays() {
     let from = pos2(350.0, 250.0);
     window.drag(from, from + vec2(160.0, 50.0));
     window.rest();
-    let (page_number, source) = window.app.state.area.expect("a box");
+    let (page_number, source) = window.app.state.view.area.expect("a box");
 
     let target = page(&window).center_top() + vec2(0.0, 250.0);
     window.drag(from + vec2(80.0, 25.0), target);
-    window.until("the picture", |s| !s.notes.pictures.is_empty());
-    let clip = window.app.state.notes.pictures[0].clip.clone();
+    window.until("the picture", |s| !s.doc.notes.pictures.is_empty());
+    let clip = window.app.state.doc.notes.pictures[0].clip.clone();
     assert_eq!((clip.page, clip.source_page), (0, page_number));
     assert_eq!(clip.source, source);
-    assert!(window.app.state.area.is_none());
+    assert!(window.app.state.view.area.is_none());
 
     // Its link takes no room from the layout: the next page starts below this one.
     let paper = page(&window);
@@ -154,8 +154,8 @@ fn a_box_is_dragged_into_the_notebook_keeps_its_link_and_stays() {
     window.press("Area highlight");
     window.drag(from, from + vec2(100.0, 40.0));
     window.press("Send to notebook");
-    window.until("the second", |s| s.notes.pictures.len() == 2);
-    let second = &window.app.state.notes.pictures[1].clip;
+    window.until("the second", |s| s.doc.notes.pictures.len() == 2);
+    let second = &window.app.state.doc.notes.pictures[1].clip;
     assert!(
         second.at.1 >= clip.at.1 + clip.size.1,
         "{second:?} {clip:?}"
@@ -163,14 +163,17 @@ fn a_box_is_dragged_into_the_notebook_keeps_its_link_and_stays() {
 
     // Its link asks for the place it came from.
     window.rest();
-    window.app.state.history = Default::default();
+    window.app.state.view.history = Default::default();
     window.press("p. 1 \u{2197}");
-    assert_eq!(window.app.state.notes.jump, None, "taken by the viewer");
+    assert_eq!(
+        window.app.state.view.jump_to_note, None,
+        "taken by the viewer"
+    );
 
     drop(window);
     assert_eq!(std::fs::read(&path).expect("read"), original);
     let window = open(&path, &db);
-    assert_eq!(window.app.state.notes.pictures.len(), 2);
-    assert_eq!(window.app.state.notes.pictures[0].clip, clip);
-    assert!(!window.app.state.ink.pages.contains_key(&NOTEBOOK));
+    assert_eq!(window.app.state.doc.notes.pictures.len(), 2);
+    assert_eq!(window.app.state.doc.notes.pictures[0].clip, clip);
+    assert!(!window.app.state.doc.ink.pages.contains_key(&NOTEBOOK));
 }

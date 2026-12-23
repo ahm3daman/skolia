@@ -20,13 +20,13 @@ fn action(kind: Kind) -> ActionId {
 
 /// Takes up `kind` or puts the brush down, dropping whatever else the pointer was about to do.
 pub(super) fn hold(state: &mut State, kind: Option<Kind>) {
-    state.ink.hold(kind);
+    state.ink.hold(&mut state.doc.ink, kind);
     if kind.is_some() {
         state.tool = None;
-        state.area = None;
-        state.drag = None;
-        state.selection = None;
-        state.selecting = None;
+        state.view.area = None;
+        state.view.drag = None;
+        state.view.selection = None;
+        state.view.selecting = None;
     }
 }
 

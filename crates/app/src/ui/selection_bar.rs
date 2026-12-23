@@ -66,11 +66,11 @@ impl Drop for PendingText {
 pub(super) fn show(ui: &mut Ui, state: &mut State, doc: DocHandle, lines: &[Rect], area: Rect) {
     let ctx = &ui.ctx().clone();
     poll(ctx, state, doc);
-    if let Some((selection, site)) = state.web_request.take() {
+    if let Some((selection, site)) = state.view.web_request.take() {
         start(ctx, state, doc, selection, TextUse::Web(site));
     }
 
-    let Some(current) = state.selection else {
+    let Some(current) = state.view.selection else {
         return;
     };
     // Hidden behind the palette, and a focused text field copies its own text.
@@ -87,7 +87,7 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, doc: DocHandle, lines: &[Rect
     }
 
     // Not while the selection is still being dragged.
-    if state.selecting.is_some() {
+    if state.view.selecting.is_some() {
         return;
     }
     let mut visible = lines.iter().filter(|line| area.intersects(**line));
@@ -196,7 +196,7 @@ pub(super) fn position(first: Rect, last: Rect, size: Vec2, area: Rect) -> Pos2 
 
 /// Gives up on whatever is waiting for page text, before another file is opened.
 pub(crate) fn drop_pending(state: &mut State) {
-    let dropped = state.pending_text.take();
+    let dropped = state.view.pending_text.take();
     if matches!(dropped.map(|p| p.wanted), Some(TextUse::Highlight(_))) {
         annotations::say(
             state,
@@ -212,24 +212,24 @@ fn start(ctx: &Context, state: &mut State, doc: DocHandle, selection: Selection,
         return;
     }
     // A waiting highlight is a change to the file: only another highlight replaces it.
-    let waiting = state.pending_text.as_ref().map(|p| p.wanted);
+    let waiting = state.view.pending_text.as_ref().map(|p| p.wanted);
     if matches!(waiting, Some(TextUse::Highlight(_))) && !highlight {
         return;
     }
     // Otherwise a newer request replaces one still waiting.
-    state.pending_text = None;
+    state.view.pending_text = None;
     if matches!(wanted, TextUse::Search) {
         // A search is replacing this one: stop it holding up the engine, and let the next jump
         // go into the history.
-        state.search.close();
+        state.view.search.close();
     }
-    let missing = selection::missing_pages(selection, &state.text);
+    let missing = selection::missing_pages(selection, &state.doc.text);
     if missing.is_empty() {
         finish(ctx, state, doc, selection, wanted);
         return;
     }
     let cancel = Arc::new(AtomicBool::new(false));
-    state.pending_text = Some(PendingText {
+    state.view.pending_text = Some(PendingText {
         rx: state.engine.request_text(doc, missing, cancel.clone()),
         cancel,
         selection,
@@ -239,47 +239,47 @@ fn start(ctx: &Context, state: &mut State, doc: DocHandle, selection: Selection,
 }
 
 fn poll(ctx: &Context, state: &mut State, doc: DocHandle) {
-    let Some(pending) = &state.pending_text else {
+    let Some(pending) = &state.view.pending_text else {
         return;
     };
     match pending.rx.try_recv() {
         Ok(pages) => {
             let (selection, wanted) = (pending.selection, pending.wanted);
-            state.pending_text = None;
+            state.view.pending_text = None;
             for (page, chars) in pages {
-                state.text.entry(page).or_insert(chars);
+                state.doc.text.entry(page).or_insert(chars);
             }
             finish(ctx, state, doc, selection, wanted);
         }
         Err(TryRecvError::Empty) => ctx.request_repaint(),
-        Err(TryRecvError::Disconnected) => state.pending_text = None,
+        Err(TryRecvError::Disconnected) => state.view.pending_text = None,
     }
 }
 
 fn finish(ctx: &Context, state: &mut State, doc: DocHandle, selection: Selection, wanted: TextUse) {
-    let text = selection::selected_text(selection, &state.text);
+    let text = selection::selected_text(selection, &state.doc.text);
     match wanted {
         TextUse::Copy if !text.is_empty() => ctx.copy_text(text),
         TextUse::Copy => {}
         TextUse::Search => {
             let query = selection::search_query(&text);
-            state.search.open = true;
-            state.search.query = query.clone();
-            state.search.start_search(&state.engine, doc, query);
+            state.view.search.open = true;
+            state.view.search.query = query.clone();
+            state.view.search.start_search(&state.engine, doc, query);
             // The find bar is drawn above the pages, so it shows from the next frame.
             ctx.request_repaint();
         }
         TextUse::Web(site) => match site.url(&text) {
             // egui hands it to the default browser; the app itself stays off the network.
             Some(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
-            None => state.place_marks.say(ctx, "No words to search for".into()),
+            None => state.place_keys.say(ctx, "No words to search for".into()),
         },
         TextUse::Highlight(slot) => annotations::highlight(state, doc, selection, slot),
         TextUse::Comment => note_editor::comment_on(ctx, state, selection),
         TextUse::Note => {
             // Tied to where the selection begins; the box covers its lines on that page.
             let page = selection.start().0;
-            let rect = state.text.get(&page).and_then(|chars| {
+            let rect = state.doc.text.get(&page).and_then(|chars| {
                 let selected = &chars[selection.range_on(page, chars.len())];
                 selection::line_rects(selected)
                     .into_iter()
@@ -287,7 +287,7 @@ fn finish(ctx: &Context, state: &mut State, doc: DocHandle, selection: Selection
             });
             notes_panel::start(state, page, rect, selection::search_query(&text));
             // Or the number keys would still highlight it while the note is typed.
-            state.selection = None;
+            state.view.selection = None;
             ctx.request_repaint();
         }
     }

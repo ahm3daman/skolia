@@ -11,7 +11,7 @@ fn held(window: &Driven) -> Option<Kind> {
 
 /// The kind of each stroke on the first page.
 fn strokes(window: &Driven) -> Vec<Kind> {
-    let drawn = window.app.state.ink.pages.get(&0).into_iter().flatten();
+    let drawn = window.app.state.doc.ink.pages.get(&0).into_iter().flatten();
     drawn.map(|d| d.stroke.brush.kind).collect()
 }
 
@@ -54,7 +54,7 @@ pub(super) fn a_line_of_text(window: &mut Driven) -> (Pos2, Pos2) {
         .find(|&(from, to)| {
             window.drag(from, to);
             window.rest();
-            window.app.state.selection.is_some()
+            window.app.state.view.selection.is_some()
         })
         .expect("a line of text")
 }
@@ -66,7 +66,7 @@ fn the_pen_draws_without_a_brush_and_never_selects() {
     let (from, to) = a_line_of_text(&mut window);
     // Right of the words, clear of the selection's bar.
     window.click(pos2(700.0, 500.0));
-    assert_eq!(window.app.state.selection, None);
+    assert_eq!(window.app.state.view.selection, None);
 
     // Hovering draws nothing.
     window.frame(hover(from));
@@ -77,7 +77,7 @@ fn the_pen_draws_without_a_brush_and_never_selects() {
     window.pen_stroke(from, to);
     assert_eq!(strokes(&window), [Kind::Pen]);
     assert_eq!(held(&window), None);
-    assert_eq!(window.app.state.selection, None);
+    assert_eq!(window.app.state.view.selection, None);
 
     // Two taps, which from a mouse would select a word.
     for _ in 0..2 {
@@ -86,17 +86,17 @@ fn the_pen_draws_without_a_brush_and_never_selects() {
         window.frame(pen(from, TouchPhase::End, 0.3));
     }
     window.rest();
-    assert_eq!(window.app.state.selection, None);
+    assert_eq!(window.app.state.view.selection, None);
     assert_eq!(strokes(&window).len(), 3);
 
     // The mouse selects as ever and draws nothing, and the pen leaves the selection be.
     window.drag(from, to);
     window.rest();
-    let selected = window.app.state.selection;
+    let selected = window.app.state.view.selection;
     assert!(selected.is_some());
     assert_eq!(strokes(&window).len(), 3);
     window.pen_stroke(from + vec2(0.0, 80.0), to + vec2(0.0, 80.0));
-    assert_eq!(window.app.state.selection, selected);
+    assert_eq!(window.app.state.view.selection, selected);
     assert_eq!(strokes(&window).len(), 4);
 }
 
@@ -146,17 +146,17 @@ fn the_pen_draws_over_a_text_box_and_does_not_open_it() {
     window.type_text("a box");
     window.key(Key::Enter, Modifiers::CTRL);
     window.until("the save", |s| {
-        s.editor.is_none() && s.saving.is_none() && s.marks.contains_key(&0)
+        s.doc.editor.is_none() && s.doc.saving.is_none() && s.doc.marks.contains_key(&0)
     });
     window.rest();
 
     let inside = pos2(610.0, 425.0);
     window.pen_stroke(inside, inside + vec2(40.0, 30.0));
-    assert!(window.app.state.editor.is_none());
+    assert!(window.app.state.doc.editor.is_none());
     assert_eq!(strokes(&window), [Kind::Pen]);
     // The mouse opens it as before.
     window.click(inside);
-    assert!(window.app.state.editor.is_some());
+    assert!(window.app.state.doc.editor.is_some());
 }
 
 #[test]
@@ -171,7 +171,9 @@ fn a_pen_tap_on_a_link_draws_and_does_not_follow_it() {
     // Or a render still on its way would put the page's own links back over the made-up one.
     let started = std::time::Instant::now();
     window.rest();
-    while !window.app.state.pending.is_empty() || !window.app.state.thumb_pending.is_empty() {
+    while !window.app.state.view.pending.is_empty()
+        || !window.app.state.doc.thumb_pending.is_empty()
+    {
         assert!(
             started.elapsed().as_secs() < 10,
             "the renders never arrived"
@@ -179,14 +181,14 @@ fn a_pen_tap_on_a_link_draws_and_does_not_follow_it() {
         std::thread::sleep(std::time::Duration::from_millis(5));
         window.rest();
     }
-    window.app.state.links.insert(0, vec![everywhere]);
+    window.app.state.doc.links.insert(0, vec![everywhere]);
     let at = pos2(400.0, 300.0);
 
     window.rest();
     window.frame(hover(at));
     window.frame(pen(at, TouchPhase::Start, 0.4));
     window.frame(pen(at, TouchPhase::End, 0.4));
-    assert_eq!(window.app.state.jump_to_page, None);
+    assert_eq!(window.app.state.view.jump_to_page, None);
     assert_eq!(strokes(&window), [Kind::Pen]);
 
     // The mouse follows it.
@@ -194,7 +196,7 @@ fn a_pen_tap_on_a_link_draws_and_does_not_follow_it() {
     window.frame(vec![Event::PointerMoved(at + vec2(20.0, 0.0))]);
     window.button(at, true);
     window.button(at, false);
-    assert_eq!(window.app.state.jump_to_page, Some(0));
+    assert_eq!(window.app.state.view.jump_to_page, Some(0));
 }
 
 #[test]
@@ -228,10 +230,10 @@ fn a_held_brush_draws_over_text_and_selects_nothing() {
     // Taking the pen drops the selection, and the same drag now only draws.
     window.key(Key::P, Modifiers::NONE);
     assert_eq!(held(&window), Some(Kind::Pen));
-    assert_eq!(window.app.state.selection, None);
+    assert_eq!(window.app.state.view.selection, None);
     window.drag(from, to);
     window.rest();
-    assert_eq!(window.app.state.selection, None);
+    assert_eq!(window.app.state.view.selection, None);
     assert_eq!(strokes(&window), [Kind::Pen]);
 
     // No page menu under a brush.
@@ -251,7 +253,7 @@ fn a_held_brush_draws_over_text_and_selects_nothing() {
     window.frame(pen(to + below, TouchPhase::End, 0.8));
     window.rest();
     assert_eq!(strokes(&window), [Kind::Pen, Kind::Marker]);
-    let samples = &window.app.state.ink.pages[&0][1].stroke.samples;
+    let samples = &window.app.state.doc.ink.pages[&0][1].stroke.samples;
     assert_eq!((samples[0].pressure, samples[1].pressure), (0.2, 0.8));
 
     // The eraser swept down through both takes both.
@@ -267,7 +269,7 @@ fn a_held_brush_draws_over_text_and_selects_nothing() {
     assert_eq!(held(&window), None);
     window.drag(from, to);
     window.rest();
-    assert!(window.app.state.selection.is_some());
+    assert!(window.app.state.view.selection.is_some());
     // Right of the words, clear of the selection's bar.
     window.secondary_click(pos2(700.0, 500.0));
     assert!(window.find("Rotate page right").is_some());
@@ -282,9 +284,9 @@ fn a_held_brush_draws_over_text_and_selects_nothing() {
     std::fs::copy(&path, &other).expect("copy");
     window.app.state.open_file(other.clone());
     window.until("the other file", |s| {
-        s.opened.as_ref().is_some_and(|o| o.path == other)
+        s.doc.opened.as_ref().is_some_and(|o| o.path == other)
     });
-    assert!(window.app.state.ink.pages.is_empty());
+    assert!(window.app.state.doc.ink.pages.is_empty());
 }
 
 impl Driven {

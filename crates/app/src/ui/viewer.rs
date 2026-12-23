@@ -26,7 +26,7 @@ use super::{area, ink, link_card, note_boxes, select, selection_bar, toolbar};
 
 /// Paints the viewer pane for the current state.
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
-    let Some(opened) = &state.opened else {
+    let Some(opened) = &state.doc.opened else {
         ui.heading("Skolia");
         ui.label(format!(
             "No file open. {} finds files opened before, or run `app.exe file.pdf`.",
@@ -52,7 +52,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         return;
     }
 
-    state.search.poll();
+    state.view.search.poll();
 
     let area_rect = ui.available_rect_before_wrap();
     let viewport_w = area_rect.width().max(1.0);
@@ -63,17 +63,21 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     let viewport = Vec2::new(viewport_w, viewport_h);
 
     // What is on screen was laid out for last frame's viewport, which differs after a resize.
-    let old_viewport = state.last_viewport.replace(viewport).unwrap_or(viewport);
+    let old_viewport = state
+        .view
+        .last_viewport
+        .replace(viewport)
+        .unwrap_or(viewport);
     let old_layout = compute_layout(
-        state.zoom,
+        state.view.zoom,
         old_viewport.x,
         old_viewport.y,
         &page_sizes,
-        &state.rotations,
+        &state.doc.rotations,
     );
     let resized = old_viewport != viewport;
 
-    let here = anchor_at(&old_layout, state.scroll_offset);
+    let here = anchor_at(&old_layout, state.view.scroll_offset);
 
     let mut new_zoom = ctx.input_mut(|i| {
         if i.consume_key(Modifiers::CTRL, Key::Num0) {
@@ -99,7 +103,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         .input(|i| i.pointer.hover_pos())
         .filter(|p| pages_rect.contains(*p));
     let cursor_rel = pointer.map_or(pages_rect.size() / 2.0, |p| p - pages_rect.min);
-    let anchor = anchor_at(&old_layout, state.scroll_offset + cursor_rel);
+    let anchor = anchor_at(&old_layout, state.view.scroll_offset + cursor_rel);
     // A touchpad pinch, or Ctrl with the scroll wheel.
     let pinch = ctx.input(|i| i.zoom_delta());
     if pointer.is_some() && pinch != 1.0 {
@@ -108,13 +112,13 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
 
     let rotated = state.apply_rotation();
     let layout = if new_zoom.is_some() || resized || rotated {
-        state.zoom = new_zoom.unwrap_or(state.zoom);
+        state.view.zoom = new_zoom.unwrap_or(state.view.zoom);
         compute_layout(
-            state.zoom,
+            state.view.zoom,
             viewport_w,
             viewport_h,
             &page_sizes,
-            &state.rotations,
+            &state.doc.rotations,
         )
     } else {
         old_layout
@@ -134,44 +138,44 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
 
     let mut jump = None;
     let mut from_search = false;
-    if state.search.jump_to_hit {
-        state.search.jump_to_hit = false;
+    if state.view.search.jump_to_hit {
+        state.view.search.jump_to_hit = false;
         jump = jump_to_hit_offset(
             &layout,
-            &state.search,
+            &state.view.search,
             &page_sizes,
-            &state.rotations,
-            state.scroll_offset,
-            Vec2::new(viewport_w, state.view_height),
+            &state.doc.rotations,
+            state.view.scroll_offset,
+            Vec2::new(viewport_w, state.view.height),
         );
         from_search = jump.is_some();
     }
 
     // A click on a side note: to its words, or to the top of its page.
-    if let Some((page, rect)) = state.notes.jump.take() {
+    if let Some((page, rect)) = state.view.jump_to_note.take() {
         let to = match rect {
             Some(rect) => jump_to_rect_offset(
                 &layout,
                 page,
                 rect,
                 &page_sizes,
-                &state.rotations,
-                state.scroll_offset,
-                Vec2::new(viewport_w, state.view_height),
+                &state.doc.rotations,
+                state.view.scroll_offset,
+                Vec2::new(viewport_w, state.view.height),
             ),
             None => layout.offsets_y.get(page as usize).map(|&top| {
                 // Clamped as the scroll area will, so a second click records nothing.
-                let max_y = (layout.total_height - state.view_height).max(0.0);
-                Vec2::new(state.scroll_offset.x, top.min(max_y))
+                let max_y = (layout.total_height - state.view.height).max(0.0);
+                Vec2::new(state.view.scroll_offset.x, top.min(max_y))
             }),
         };
         jump = to.or(jump);
         from_search &= to.is_none();
     }
 
-    let from_link = std::mem::take(&mut state.jump_from_link);
-    let place = state.jump_place.take();
-    if let Some(page) = state.jump_to_page.take() {
+    let from_link = std::mem::take(&mut state.view.jump_from_link);
+    let place = state.view.jump_place.take();
+    if let Some(page) = state.view.jump_to_page.take() {
         // To the point a link names, or to the top of the page.
         let to = place.and_then(|(x, y)| {
             jump_to_rect_offset(
@@ -179,31 +183,33 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
                 page,
                 (x, y, x, y),
                 &page_sizes,
-                &state.rotations,
-                state.scroll_offset,
-                Vec2::new(viewport_w, state.view_height),
+                &state.doc.rotations,
+                state.view.scroll_offset,
+                Vec2::new(viewport_w, state.view.height),
             )
         });
         let to = to.or_else(|| {
             let &top = layout.offsets_y.get(page as usize)?;
             // Clamped as the scroll area will, so re-jumping to where we are records nothing.
-            let max_y = (layout.total_height - state.view_height).max(0.0);
-            Some(Vec2::new(state.scroll_offset.x, top.min(max_y)))
+            let max_y = (layout.total_height - state.view.height).max(0.0);
+            Some(Vec2::new(state.view.scroll_offset.x, top.min(max_y)))
         });
         from_search &= to.is_none();
         jump = to.or(jump);
     }
 
     if let Some(target) = jump {
-        let distance = (target - state.scroll_offset).length();
-        if !(from_search && state.search.jump_recorded) && state.history.record(here, distance) {
-            state.back_to = from_link.then_some(here.page as u32);
-            state.search.jump_recorded |= from_search;
+        let distance = (target - state.view.scroll_offset).length();
+        if !(from_search && state.view.search.jump_recorded)
+            && state.view.history.record(here, distance)
+        {
+            state.view.back_to = from_link.then_some(here.page as u32);
+            state.view.search.jump_recorded |= from_search;
         }
         forced_offset = Some(target);
     }
 
-    if let Some(page) = state.restore_page.take() {
+    if let Some(page) = state.view.restore_page.take() {
         let last = layout.offsets_y.len() - 1;
         let page = (page as usize).min(last);
         forced_offset = Some(Vec2::new(
@@ -219,17 +225,17 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         )
     });
     let to = if back_key {
-        state.history.back(here)
+        state.view.history.back(here)
     } else if forward_key {
-        state.history.forward(here)
+        state.view.history.forward(here)
     } else {
         None
     };
     // Asked for last frame (Back, a drag scrolling on); a zoom or jump made now outranks it.
-    forced_offset = forced_offset.or(state.scroll_to.take());
+    forced_offset = forced_offset.or(state.view.scroll_to.take());
     if let Some(to) = to {
-        state.back_to = None;
-        let visible = Vec2::new(viewport_w, state.view_height);
+        state.view.back_to = None;
+        let visible = Vec2::new(viewport_w, state.view.height);
         forced_offset = Some(anchored_offset(&layout, to, Vec2::ZERO, visible));
     }
 
@@ -264,7 +270,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
             .partition_point(|&o| o < hi)
             .min(layout.heights.len());
 
-        state.current_page = first as u32;
+        state.view.current_page = first as u32;
 
         for page in first..last {
             let rect = egui::Rect::from_min_size(
@@ -289,8 +295,8 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         }
     });
 
-    state.scroll_offset = output.state.offset;
-    state.view_height = output.inner_rect.height();
+    state.view.scroll_offset = output.state.offset;
+    state.view.height = output.inner_rect.height();
     show_back_button(ctx, state, &layout, output.inner_rect);
     let content = Vec2::new(layout.content_width, layout.total_height);
     select::follow_drag(ctx, state, output.inner_rect, content);
@@ -298,9 +304,9 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     area::show(ui, state, area_shown, output.inner_rect);
     link_card::show(ctx, state, doc, &page_sizes);
     state.brush_area = Some(output.inner_rect);
-    state.retain_tiles(|key| visible_keys.contains(&key));
+    state.view.retain_tiles(|key| visible_keys.contains(&key));
 
-    if !state.pending.is_empty() || state.search.is_searching() {
+    if !state.view.pending.is_empty() || state.view.search.is_searching() {
         ctx.request_repaint();
     }
 }
@@ -317,34 +323,34 @@ fn show_page(
     let rect = geom.rect;
     let key = state.tile_key(page, render_width);
 
-    if let Some(pending) = state.pending.get(&key) {
+    if let Some(pending) = state.view.pending.get(&key) {
         match pending.rx.try_recv() {
             Ok(Ok(rendered)) => {
                 state.take_render(ctx, key, rendered);
-                state.pending.remove(&key);
+                state.view.pending.remove(&key);
             }
             Ok(Err(_)) => {
-                state.failed.insert(key);
-                state.pending.remove(&key);
+                state.view.failed.insert(key);
+                state.view.pending.remove(&key);
             }
             Err(TryRecvError::Empty) => {}
             Err(TryRecvError::Disconnected) => {
                 // The engine thread is gone; stop waiting on this tile.
-                state.failed.insert(key);
-                state.pending.remove(&key);
+                state.view.failed.insert(key);
+                state.view.pending.remove(&key);
             }
         }
     }
 
     let fresh = state.cache.is_fresh(key);
-    if !fresh && !state.failed.contains(&key) && !state.pending.contains_key(&key) {
-        let pending = state.request_tile(doc, key, state.ink.unsaved.names.clone());
-        state.pending.insert(key, pending);
+    if !fresh && !state.view.failed.contains(&key) && !state.view.pending.contains_key(&key) {
+        let pending = state.request_tile(doc, key, state.doc.ink.unsaved.names.clone());
+        state.view.pending.insert(key, pending);
     }
 
     if let Some(image) = state.page_image(key) {
         ui.add(image.fit_to_exact_size(rect.size()));
-    } else if state.failed.contains(&key) {
+    } else if state.view.failed.contains(&key) {
         ui.centered_and_justified(|ui| ui.label("Could not render this page."));
     } else {
         ui.centered_and_justified(|ui| ui.spinner());
@@ -360,8 +366,8 @@ fn show_page(
         page_menu(&background, state, page, &geom);
     }
     ink::on_page(ui, state, page, &geom, &background);
-    draw_search_highlights(ui, &state.search, page, &geom);
-    if let Some(words) = state.notes.outlined(page) {
+    draw_search_highlights(ui, &state.view.search, page, &geom);
+    if let Some(words) = state.doc.notes.outlined(page, state.panel.open) {
         let [r, g, b] = theme::NOTE_MARK;
         let around = screen_rect(&geom, words).expand(3.0);
         let line = (2.0, egui::Color32::from_rgb(r, g, b));

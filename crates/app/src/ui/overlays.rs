@@ -70,26 +70,26 @@ pub(super) fn page_menu(
 ) -> Option<egui::Rect> {
     if response.secondary_clicked() {
         let at = response.interact_pointer_pos();
-        state.menu_mark = at.and_then(|pos| {
-            let mark = mark_under(state.marks.get(&page)?, geom, pos)?;
+        state.view.menu_mark = at.and_then(|pos| {
+            let mark = mark_under(state.doc.marks.get(&page)?, geom, pos)?;
             Some((page, mark.clone()))
         });
-        state.menu_selection = at.and_then(|pos| selection_under(state, page, geom, pos));
+        state.view.menu_selection = at.and_then(|pos| selection_under(state, page, geom, pos));
     }
     // Taken from inside: egui only returns the menu on the frame it closes.
     let mut shown = None;
     response.context_menu(|ui| {
-        if let Some(selection) = state.menu_selection {
+        if let Some(selection) = state.view.menu_selection {
             for site in Site::ALL {
                 if ui.button(site.action().label()).clicked() {
-                    state.web_request = Some((selection, site));
+                    state.view.web_request = Some((selection, site));
                     ui.close_menu();
                     ui.ctx().request_repaint();
                 }
             }
             ui.separator();
         }
-        let here = state.menu_mark.as_ref().filter(|(p, _)| *p == page);
+        let here = state.view.menu_mark.as_ref().filter(|(p, _)| *p == page);
         if let Some((_, mark)) = here {
             let action = match mark.kind {
                 MarkKind::Comment => keymap::ActionId::RemoveComment,
@@ -102,7 +102,7 @@ pub(super) fn page_menu(
                 _ => keymap::ActionId::EditNote,
             };
             if ui.button(edit.label()).clicked() {
-                if let Some((page, mark)) = state.menu_mark.take() {
+                if let Some((page, mark)) = state.view.menu_mark.take() {
                     let at = ui.min_rect().min;
                     note_editor::open_existing(state, page, geom.size, mark, at);
                 }
@@ -111,7 +111,7 @@ pub(super) fn page_menu(
             }
             let button = egui::Button::new(action.label());
             if ui.add_enabled(!annotations::busy(state), button).clicked() {
-                if let Some((page, mark)) = state.menu_mark.take() {
+                if let Some((page, mark)) = state.view.menu_mark.take() {
                     annotations::remove(state, page, mark);
                 }
                 ui.close_menu();
@@ -124,7 +124,7 @@ pub(super) fn page_menu(
             (keymap::ActionId::RotateLeft, 3),
         ] {
             if ui.button(action.label()).clicked() {
-                state.rotate_request = Some((page, quarter_turns));
+                state.view.rotate_request = Some((page, quarter_turns));
                 ui.close_menu();
                 ui.ctx().request_repaint();
             }
@@ -141,7 +141,7 @@ pub(super) fn handle_links(ui: &Ui, state: &mut State, page: u32, geom: &PageGeo
         return;
     }
     // Cloned so the menu can change `state`; a page has few links.
-    let Some(links) = state.links.get(&page).cloned() else {
+    let Some(links) = state.doc.links.get(&page).cloned() else {
         return;
     };
     for (i, link) in links.iter().enumerate() {
@@ -152,9 +152,9 @@ pub(super) fn handle_links(ui: &Ui, state: &mut State, page: u32, geom: &PageGeo
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         let menu = page_menu(&response, state, page, geom);
         // An open menu's link keeps the card while the pointer is elsewhere.
-        let taken = state.link_hover.as_ref().is_some_and(|h| h.menu_open);
+        let taken = state.view.link_hover.as_ref().is_some_and(|h| h.menu_open);
         if menu.is_some() || (response.hovered() && !taken) {
-            state.link_hover = Some(LinkHover {
+            state.view.link_hover = Some(LinkHover {
                 page,
                 link: link.clone(),
                 keep_clear: menu.map_or(at, |menu| at.union(menu)),
@@ -162,9 +162,9 @@ pub(super) fn handle_links(ui: &Ui, state: &mut State, page: u32, geom: &PageGeo
             });
         }
         if response.clicked() {
-            state.jump_to_page = Some(link.page_index);
-            state.jump_place = link.place;
-            state.jump_from_link = true;
+            state.view.jump_to_page = Some(link.page_index);
+            state.view.jump_place = link.place;
+            state.view.jump_from_link = true;
             // The jump is applied next frame.
             ui.ctx().request_repaint();
         }
@@ -178,7 +178,9 @@ pub(super) fn show_back_button(
     layout: &Layout,
     area: egui::Rect,
 ) {
-    let Some(page) = state.back_to else { return };
+    let Some(page) = state.view.back_to else {
+        return;
+    };
     let clicked = egui::Area::new(egui::Id::new("back_to_page"))
         .pivot(egui::Align2::LEFT_BOTTOM)
         .fixed_pos(area.left_bottom() + egui::vec2(12.0, -12.0))
@@ -192,11 +194,11 @@ pub(super) fn show_back_button(
         })
         .inner;
     if clicked {
-        let here = anchor_at(layout, state.scroll_offset);
-        if let Some(to) = state.history.back(here) {
-            state.scroll_to = Some(anchored_offset(layout, to, egui::Vec2::ZERO, area.size()));
+        let here = anchor_at(layout, state.view.scroll_offset);
+        if let Some(to) = state.view.history.back(here) {
+            state.view.scroll_to = Some(anchored_offset(layout, to, egui::Vec2::ZERO, area.size()));
         }
-        state.back_to = None;
+        state.view.back_to = None;
         ctx.request_repaint();
     }
 }

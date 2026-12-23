@@ -39,12 +39,20 @@ pub struct Draft {
 /// Where a note points: its page, and the box on it if it is about words.
 pub type Place = (u32, Option<(f32, f32, f32, f32)>);
 
+/// How the panel of notes and the notebook shows, whichever document's they are.
+#[derive(Default)]
+pub struct NotesPanel {
+    pub open: bool,
+    /// It shows the handwriting notebook, not the typed notes.
+    pub handwritten: bool,
+    /// The notebook is in a window of its own.
+    pub windowed: bool,
+    /// Set by a notebook button, for the panes to be laid out so.
+    pub arrange: Option<Arrange>,
+}
+
 #[derive(Default)]
 pub struct NotesState {
-    /// Whether the panel shows.
-    pub open: bool,
-    /// The panel shows the handwriting notebook, not the typed notes.
-    pub handwritten: bool,
     /// What the open document's notebook pages are printed with.
     pub paper: Paper,
     /// The most notebook pages shown for this document. Never fewer again while it is open: pages
@@ -57,14 +65,8 @@ pub struct NotesState {
     pub draft: Option<Draft>,
     /// The note last clicked, whose words are outlined.
     pub shown: Option<String>,
-    /// Set by a click on a note, for the viewer to scroll there on the next frame.
-    pub jump: Option<Place>,
     /// The formulas in this document's notes.
     pub maths: Maths,
-    /// The notebook is in a window of its own.
-    pub windowed: bool,
-    /// Set by a notebook button, for the panes to be laid out so.
-    pub arrange: Option<Arrange>,
     /// The pictures on the open document's notebook pages.
     pub pictures: Vec<Picture>,
     /// Where the notebook was last scrolled: its ui, a page's height then, and the offset.
@@ -72,22 +74,9 @@ pub struct NotesState {
 }
 
 impl NotesState {
-    /// Takes a newly opened document's notes; the panel stays as it was.
-    pub fn load(&mut self, list: Option<Vec<SideNote>>, paper: Paper, filter: NoteFilter) {
-        *self = Self {
-            open: self.open,
-            handwritten: self.handwritten,
-            windowed: self.windowed,
-            paper,
-            list,
-            filter,
-            ..Self::default()
-        };
-    }
-
-    /// The box to outline on `page`.
-    pub fn outlined(&self, page: u32) -> Option<(f32, f32, f32, f32)> {
-        let id = self.shown.as_ref().filter(|_| self.open)?;
+    /// The box to outline on `page`, while the panel is open.
+    pub fn outlined(&self, page: u32, open: bool) -> Option<(f32, f32, f32, f32)> {
+        let id = self.shown.as_ref().filter(|_| open)?;
         let note = self.list.as_ref()?.iter().find(|n| n.id == *id)?;
         note.rect
             .filter(|_| note.page == page && self.filter.matches(note))
@@ -170,6 +159,13 @@ mod tests {
         }
     }
 
+    fn holding(list: Option<Vec<SideNote>>) -> NotesState {
+        NotesState {
+            list,
+            ..NotesState::default()
+        }
+    }
+
     fn typed(state: &mut NotesState, note: SideNote) -> Option<NoteChange> {
         assert_eq!(state.start(note), None);
         state.commit()
@@ -182,8 +178,7 @@ mod tests {
 
     #[test]
     fn notes_are_listed_by_page_edited_in_place_and_deleted() {
-        let mut state = NotesState::default();
-        state.load(Some(Vec::new()), Paper::default(), NoteFilter::default());
+        let mut state = holding(Some(Vec::new()));
         for (id, page) in [("b", 2), ("a", 0), ("c", 2)] {
             let kept = note(id, page, "words  \n");
             let written = NoteChange::Keep(note(id, page, "words"));
@@ -212,28 +207,22 @@ mod tests {
 
     #[test]
     fn a_discarded_note_and_one_with_no_database_go_nowhere() {
-        let mut state = NotesState::default();
-        state.load(Some(Vec::new()), Paper::default(), NoteFilter::default());
+        let mut state = holding(Some(Vec::new()));
         assert_eq!(state.start(note("a", 0, "typed")), None);
         state.discard();
         assert_eq!(state.commit(), None);
 
-        state.load(None, Paper::default(), NoteFilter::default());
+        state = holding(None);
         assert_eq!(state.start(note("a", 0, "typed")), None);
         assert!(state.draft.is_none());
     }
 
     #[test]
     fn only_the_clicked_notes_page_is_outlined_and_only_while_the_panel_shows() {
-        let mut state = NotesState::default();
-        let list = Some(vec![note("a", 3, "words")]);
-        state.load(list, Paper::default(), NoteFilter::default());
+        let mut state = holding(Some(vec![note("a", 3, "words")]));
         state.shown = Some("a".into());
-        assert_eq!(state.outlined(3), None);
-        state.open = true;
-        assert!(state.outlined(3).is_some());
-        assert_eq!(state.outlined(2), None);
-        state.load(None, Paper::default(), NoteFilter::default());
-        assert!(state.open && state.shown.is_none());
+        assert_eq!(state.outlined(3, false), None);
+        assert!(state.outlined(3, true).is_some());
+        assert_eq!(state.outlined(2, true), None);
     }
 }

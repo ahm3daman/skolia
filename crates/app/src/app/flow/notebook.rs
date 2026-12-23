@@ -16,7 +16,15 @@ fn paper(window: &Driven) -> Pos2 {
 }
 
 fn strokes(window: &Driven, page: u32) -> Vec<Stroke> {
-    let drawn = window.app.state.ink.pages.get(&page).into_iter().flatten();
+    let drawn = window
+        .app
+        .state
+        .doc
+        .ink
+        .pages
+        .get(&page)
+        .into_iter()
+        .flatten();
     drawn.map(|d| d.stroke.clone()).collect()
 }
 
@@ -59,7 +67,7 @@ fn handwriting_comes_back_with_every_sample_and_never_reaches_the_pdf() {
 
     let mut window = open_notebook(&path, &db);
     assert_eq!(strokes(&window, NOTEBOOK), written);
-    assert_eq!(window.app.state.notes.paper, Paper::Grid);
+    assert_eq!(window.app.state.doc.notes.paper, Paper::Grid);
 
     // Ink on the page is saved into the file, and the notebook goes with the new file.
     window.key(Key::P, Modifiers::NONE);
@@ -76,13 +84,13 @@ fn handwriting_comes_back_with_every_sample_and_never_reaches_the_pdf() {
     window.key(Key::E, Modifiers::NONE);
     window.rest();
     let middle = paper(&window);
-    let pages = window.app.state.notes.notebook_pages;
+    let pages = window.app.state.doc.notes.notebook_pages;
     assert_eq!(pages, 2, "a clean one after the written one");
     window.drag(middle - vec2(0.0, 80.0), middle + vec2(0.0, 80.0));
     window.rest();
     assert_eq!(strokes(&window, NOTEBOOK), []);
     assert_eq!(
-        window.app.state.notes.notebook_pages, pages,
+        window.app.state.doc.notes.notebook_pages, pages,
         "none goes while it is open"
     );
     drop(window);

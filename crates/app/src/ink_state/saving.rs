@@ -6,7 +6,7 @@ use std::sync::Arc;
 use ink::{Stroke, NOTEBOOK};
 use notes::{Status, StoredStroke};
 
-use super::{Drawn, InkState};
+use super::{Drawn, Sheet};
 
 /// Seconds without a change to the ink before the PDF is written.
 pub const PAUSE: f64 = 2.0;
@@ -65,7 +65,7 @@ pub struct Unsaved {
     loaded: bool,
 }
 
-impl InkState {
+impl Sheet {
     /// Takes up a document's ink as the database kept it.
     // shortcut: smooths and triangulates every stroke at once, on the UI thread; do it a page at
     // a time if a heavily written book opens slowly.
@@ -103,7 +103,7 @@ impl InkState {
     /// Seconds from `now` until the file should be written; `None` if nothing is due.
     pub fn due_in(&self, now: f64) -> Option<f64> {
         let changed = self.unsaved.changed?;
-        let idle = self.unsaved.batches.is_empty() && self.live.is_none() && !self.pen.erasing;
+        let idle = self.unsaved.batches.is_empty();
         (idle && self.waiting()).then(|| (changed + PAUSE - now).max(0.0))
     }
 
@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn what_was_kept_but_not_written_is_due_after_a_pause() {
-        let mut ink = InkState::new();
+        let mut ink = Sheet::default();
         ink.load(vec![
             kept("saved", Status::Saved),
             kept("new", Status::New),
@@ -201,14 +201,14 @@ mod tests {
     }
 
     /// Rubs out everything on page 2.
-    fn rub_out(ink: &mut InkState) {
+    fn rub_out(ink: &mut Sheet) {
         ink.erase(2, (0.0, 1.0), (2.0, 1.0), 5.0);
     }
 
     #[test]
     fn a_kept_stroke_is_taken_out_of_the_file_even_if_it_was_not_recorded_there() {
         // As after a crash between the save and the record of it.
-        let mut ink = InkState::new();
+        let mut ink = Sheet::default();
         ink.load(vec![kept("maybe", Status::New)]);
         rub_out(&mut ink);
 
@@ -224,7 +224,7 @@ mod tests {
     #[test]
     fn a_stroke_erased_while_it_is_being_saved_is_taken_out_next() {
         for written in [true, false] {
-            let mut ink = InkState::new();
+            let mut ink = Sheet::default();
             ink.load(vec![kept("mine", Status::New)]);
             ink.take_batch();
             rub_out(&mut ink);
@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn a_second_save_does_not_take_the_first_ones_reply() {
-        let mut ink = InkState::new();
+        let mut ink = Sheet::default();
         ink.load(vec![kept("first", Status::New)]);
         ink.take_batch();
         ink.load(vec![kept("second", Status::New)]);
@@ -250,7 +250,7 @@ mod tests {
 
     #[test]
     fn notebook_strokes_never_go_to_the_file() {
-        let mut ink = InkState::new();
+        let mut ink = Sheet::default();
         let mut old = kept("old", Status::New);
         old.page = NOTEBOOK;
         ink.load(vec![old]);
@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn a_failed_save_waits_for_the_next_change_and_then_takes_it_all() {
-        let mut ink = InkState::new();
+        let mut ink = Sheet::default();
         ink.load(vec![kept("new", Status::New), kept("old", Status::Erased)]);
         ink.take_notes(0.0);
         ink.take_batch();

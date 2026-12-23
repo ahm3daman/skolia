@@ -1,83 +1,144 @@
-//! The open document's life: replacing it, taking the library's replies and remembering where
-//! the reader is.
+//! The open document: what belongs to the file whichever view shows it, replacing it, taking the
+//! library's replies and remembering where the reader is.
 
-use notes::Position;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 
-use super::{OpenedFile, State, ZoomMode};
+use engine::{DocHandle, EngineError, Mark, OutlineNode, PageLink, TextChar};
+use notes::{PlaceMark, Position};
+
+use super::{PendingRender, State, View, ZoomMode};
 use crate::annotations;
-use crate::cache::TileCache;
-use crate::history::History;
+use crate::cache::{TileCache, TileKey};
+use crate::ink_state::Sheet;
 use crate::library::{Opened, Reply};
-use crate::notes_state::NoteChange;
-use crate::search_state::SearchState;
-use crate::ui::place_marks::PlaceMarks;
+use crate::notes_state::{NoteChange, NotesState};
+use crate::selection::Selection;
+use crate::ui::note_editor::Editor;
+
+/// A successfully opened document: its handle, each page's size in PDF points, and its
+/// bookmark tree (empty if it has none).
+pub type DocContents = (DocHandle, Vec<(f32, f32)>, Vec<OutlineNode>);
+
+pub struct OpenedFile {
+    pub path: PathBuf,
+    pub doc: Result<DocContents, EngineError>,
+}
+
+/// A file and all that is kept or being changed about it.
+#[derive(Default)]
+pub struct Document {
+    /// `None` until a file has been opened.
+    pub opened: Option<OpenedFile>,
+    /// The file's identity in the database.
+    pub key: Option<String>,
+    /// The file's old identity, while the reader is asked whether to bring its notes.
+    pub bring: Option<String>,
+    /// Each rendered page's links, kept after its texture is evicted.
+    pub links: HashMap<u32, Vec<PageLink>>,
+    /// Each rendered page's characters, kept like `links`.
+    // shortcut: never evicted and re-read with every render (about 24 bytes a character); move
+    // to a request of its own if a long book makes that noticeable.
+    pub text: HashMap<u32, Vec<TextChar>>,
+    /// Each rendered page's highlights, comments and text boxes, kept like `links`.
+    pub marks: HashMap<u32, Vec<Mark>>,
+    /// The turned pages, in quarter turns clockwise.
+    pub rotations: HashMap<u32, u8>,
+    /// The sidebar's own in-flight thumbnail renders and failures, kept separate from the
+    /// view's: the viewer prunes those down to only its own currently-visible pages every
+    /// frame, which would otherwise cancel a thumbnail the moment it was requested.
+    pub thumb_pending: HashMap<TileKey, PendingRender>,
+    pub thumb_failed: HashSet<TileKey>,
+    /// The selection of a highlight being written.
+    pub saving: Option<Selection>,
+    /// Whether a change to what is on a page, or an area highlight, is being written.
+    pub changing: bool,
+    /// The open comment or text box editor.
+    pub editor: Option<Editor>,
+    /// The ink drawn on it and in its notebook.
+    pub ink: Sheet,
+    pub notes: NotesState,
+    /// The places the reader has given a letter.
+    pub place_marks: Vec<PlaceMark>,
+    /// The position last sent to be saved.
+    saved: Option<Position>,
+}
+
+impl Document {
+    /// Its handle, if it could be opened.
+    pub fn handle(&self) -> Option<DocHandle> {
+        self.contents().map(|(handle, ..)| *handle)
+    }
+
+    pub fn contents(&self) -> Option<&DocContents> {
+        self.opened.as_ref()?.doc.as_ref().ok()
+    }
+
+    /// Drops the thumbnail renders still under way.
+    pub fn cancel_thumbnails(&mut self) {
+        for (_, pending) in self.thumb_pending.drain() {
+            pending.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn new(opened: Opened) -> Self {
+        let mut ink = Sheet::default();
+        ink.load(opened.ink);
+        Self {
+            opened: Some(OpenedFile {
+                path: opened.path,
+                doc: opened.doc,
+            }),
+            key: opened.key,
+            bring: opened.changed_from,
+            rotations: opened.rotations.into_iter().collect(),
+            ink,
+            notes: NotesState {
+                list: opened.notes,
+                paper: opened.paper,
+                filter: opened.filter,
+                pictures: opened.pictures,
+                ..NotesState::default()
+            },
+            place_marks: opened.marks,
+            ..Self::default()
+        }
+    }
+}
 
 impl State {
     /// Replaces the document on screen, dropping everything that belonged to the old one.
     fn show_document(&mut self, opened: Opened) {
-        // One typed between two quick picks, while `doc_key` is still its document's.
+        // One typed between two quick picks, while `doc.key` is still its document's.
         self.commit_note();
-        if let Some(Ok((old, ..))) = self.opened.as_ref().map(|o| &o.doc) {
-            self.engine.close(*old);
+        if let Some(old) = self.doc.handle() {
+            self.engine.close(old);
         }
-        self.retain_tiles(|_| false);
-        for (_, pending) in self.thumb_pending.drain() {
-            pending
-                .cancel
-                .store(true, std::sync::atomic::Ordering::Relaxed);
-        }
-        self.thumb_failed.clear();
+        self.doc.cancel_thumbnails();
         self.cache = TileCache::new(crate::cache::DEFAULT_CAP_BYTES);
-        self.search.close();
-        self.search = SearchState::new();
-        self.history = History::default();
-        self.links.clear();
-        self.marks.clear();
-        self.menu_mark = None;
-        self.menu_selection = None;
-        self.changing = false;
         self.tool = None;
-        self.ink.clear();
-        self.ink.load(opened.ink);
-        self.notes.load(opened.notes, opened.paper, opened.filter);
-        self.notes.pictures = opened.pictures;
-        self.place_marks = PlaceMarks::new(opened.marks);
-        self.area = None;
-        crate::ui::note_editor::close(self);
-        self.drag = None;
-        self.opening = false;
-        self.text.clear();
-        self.selection = None;
-        self.selecting = None;
+        self.ink.live = None;
+        self.place_keys = Default::default();
         // `save_error` stays: a save that failed must be seen, whatever is opened next.
+        crate::ui::note_editor::close(self);
         crate::ui::selection_bar::drop_pending(self);
-        self.saving = None;
-        self.back_to = None;
-        self.jump_to_page = None;
-        self.jump_from_link = false;
-        self.jump_place = None;
-        self.link_card = None;
-        self.scroll_to = None;
-        self.scroll_offset = eframe::egui::Vec2::ZERO;
-        self.view_height = 0.0;
-        self.last_viewport = None;
-        self.current_page = 0;
-        self.zoom = opened
+
+        // Kept while a file picked earlier is still coming in.
+        let asked = self
+            .view
+            .open_at
+            .take_if(|(path, _)| *path == opened.path)
+            .map(|(_, page)| page);
+        let left = opened.position.map_or(0, |p| p.page);
+        let mut view = View::new();
+        view.open_at = self.view.open_at.take();
+        view.zoom = opened
             .position
             .map_or(ZoomMode::FitWidth, |p| ZoomMode::from_stored(p.zoom));
-        // Kept while a file picked earlier is still coming in.
-        let asked = self.open_at.take_if(|(path, _)| *path == opened.path);
-        let left = opened.position.map_or(0, |p| p.page);
-        self.restore_page = Some(asked.map_or(left, |(_, page)| page));
-        self.saved = None;
-        self.rotations = opened.rotations.into_iter().collect();
-        self.rotate_request = None;
-        self.doc_key = opened.key;
-        self.bring = opened.changed_from;
-        self.opened = Some(OpenedFile {
-            path: opened.path,
-            doc: opened.doc,
-        });
+        view.restore_page = Some(asked.unwrap_or(left));
+        self.view = view;
+        self.doc = Document::new(opened);
     }
 
     /// Takes every reply the library has ready.
@@ -110,9 +171,8 @@ impl State {
                 Reply::Clipped { doc, picture } => match picture {
                     // Kept for its document even if another is on screen by now.
                     Ok(picture) => {
-                        let shown = self.opened.as_ref().and_then(|o| o.doc.as_ref().ok());
-                        if shown.is_some_and(|(handle, ..)| *handle == doc) {
-                            self.notes.pictures.push(*picture);
+                        if self.doc.handle() == Some(doc) {
+                            self.doc.notes.pictures.push(*picture);
                         }
                     }
                     Err(why) => annotations::say(self, why),
@@ -126,7 +186,7 @@ impl State {
         let Some(change) = change else {
             return;
         };
-        match self.doc_key.clone() {
+        match self.doc.key.clone() {
             Some(key) => self.library.side_note(key, change),
             None => {
                 let what = change.name();
@@ -140,27 +200,27 @@ impl State {
 
     /// Saves the side note being typed: the document or the panel is about to go.
     pub fn commit_note(&mut self) {
-        let change = self.notes.commit();
+        let change = self.doc.notes.commit();
         self.write_note(change);
     }
 
     /// Sends the current page and zoom to be saved, if either has changed.
     pub(super) fn save_position(&mut self) {
-        let (Some(key), Some(opened)) = (&self.doc_key, &self.opened) else {
+        let (Some(key), Some(opened)) = (&self.doc.key, &self.doc.opened) else {
             return;
         };
         // Until the viewer has applied the restored page, `current_page` is not yet real.
-        if opened.doc.is_err() || self.restore_page.is_some() {
+        if opened.doc.is_err() || self.view.restore_page.is_some() {
             return;
         }
         let position = Position {
-            page: self.current_page,
-            zoom: self.zoom.to_stored(),
+            page: self.view.current_page,
+            zoom: self.view.zoom.to_stored(),
         };
-        if self.saved != Some(position) {
-            self.saved = Some(position);
+        if self.doc.saved != Some(position) {
             self.library
                 .save(key.clone(), opened.path.clone(), position);
+            self.doc.saved = Some(position);
         }
     }
 }

@@ -161,7 +161,7 @@ impl Editor {
 
 /// Whether something typed would be lost by going elsewhere; says so if it would.
 pub fn hold(state: &mut State) -> bool {
-    let Some(editor) = state.editor.as_ref().filter(|editor| editor.unsaved()) else {
+    let Some(editor) = state.doc.editor.as_ref().filter(|editor| editor.unsaved()) else {
         return false;
     };
     let held = held(editor);
@@ -171,7 +171,7 @@ pub fn hold(state: &mut State) -> bool {
 
 /// Closes the editor and takes down what `hold` said about it.
 pub fn close(state: &mut State) -> Option<Editor> {
-    let editor = state.editor.take()?;
+    let editor = state.doc.editor.take()?;
     annotations::unsay(state, &held(&editor));
     Some(editor)
 }
@@ -184,12 +184,12 @@ fn held(editor: &Editor) -> String {
 /// Opens the editor, unless one is open with something typed in it, or another document is on
 /// its way and would take the editor with it. Says whether it did.
 fn open(state: &mut State, editor: Editor) -> bool {
-    let free = !state.opening && !hold(state);
+    let free = !state.view.opening && !hold(state);
     if free {
         // Opening it was a click elsewhere, for a rectangle waiting for its colour.
-        state.area = None;
+        state.view.area = None;
         close(state);
-        state.editor = Some(editor);
+        state.doc.editor = Some(editor);
     }
     free
 }
@@ -218,7 +218,7 @@ pub(super) fn open_existing(
     screen: Pos2,
 ) {
     // Until the change in hand is written, `mark` may be where it was, not where it is.
-    if state.changing {
+    if state.doc.changing {
         return;
     }
     let kind = mark.kind;
@@ -231,18 +231,18 @@ pub fn show(ctx: &Context, state: &mut State) {
     if ctx.input(|i| i.viewport().close_requested()) && hold(state) {
         ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
     }
-    let changing = state.changing;
-    let Some(editor) = &mut state.editor else {
+    let changing = state.doc.changing;
+    let Some(editor) = &mut state.doc.editor else {
         let escape = |i: &mut egui::InputState| i.consume_key(Modifiers::NONE, Key::Escape);
         let armed = state.tool.is_some()
             || state.ink.held.is_some()
-            || state.drag.is_some()
-            || state.area.is_some();
+            || state.view.drag.is_some()
+            || state.view.area.is_some();
         if armed && ctx.input_mut(escape) {
-            state.ink.hold(None);
+            state.ink.hold(&mut state.doc.ink, None);
             state.tool = None;
-            state.drag = None;
-            state.area = None;
+            state.view.drag = None;
+            state.view.area = None;
         }
         return;
     };
@@ -328,7 +328,7 @@ pub fn show(ctx: &Context, state: &mut State) {
     } else if save && !changing {
         if let Some(edit) = editor.edit() {
             let sent = annotations::save_note(state, edit);
-            if let Some(editor) = &mut state.editor {
+            if let Some(editor) = &mut state.doc.editor {
                 editor.saving = sent;
             }
         }

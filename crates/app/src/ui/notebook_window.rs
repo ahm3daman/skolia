@@ -10,8 +10,8 @@ use crate::app::State;
 
 /// Whether the notebook is in its own window just now.
 pub(super) fn shows(state: &State) -> bool {
-    let open = state.opened.as_ref().is_some_and(|o| o.doc.is_ok());
-    open && state.notes.open && state.notes.handwritten && state.notes.windowed
+    let panel = &state.panel;
+    state.doc.handle().is_some() && panel.open && panel.handwritten && panel.windowed
 }
 
 /// Whether a release, or its absence, in one window says anything about a stroke on `page`: a
@@ -28,7 +28,7 @@ pub fn release(ctx: &Context, state: &mut State, in_notebook_window: bool) {
     let live = state.ink.live.as_ref().map(|live| live.page);
     let windowed = shows(state);
     if live.is_some_and(|page| ends_here(page, windowed, in_notebook_window)) {
-        state.ink.finish();
+        state.finish_stroke();
     }
 }
 
@@ -55,10 +55,7 @@ pub fn show(ctx: &Context, state: &mut State) {
         }
         keep_focus(ctx);
         let typing = ctx.wants_keyboard_input();
-        let menu_open = ctx.is_context_menu_open();
-        let ink = &mut state.ink;
-        ink.pen.window = ctx.viewport_id();
-        ctx.input(|i| ink.sense(&i.events, typing, i.time, menu_open));
+        state.sense_pen(ctx, typing);
         brush_panel::keys(ctx, state);
         state.brush_area = None;
         egui::CentralPanel::default().show(ctx, |ui| {
@@ -71,11 +68,11 @@ pub fn show(ctx: &Context, state: &mut State) {
         }
         release(ctx, state, true);
         // A link was followed: the page it leads to is in the other window.
-        if state.notes.jump.is_some() {
+        if state.view.jump_to_note.is_some() {
             ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
         }
         if ctx.input(|i| i.viewport().close_requested()) {
-            state.notes.windowed = false;
+            state.panel.windowed = false;
         }
     });
 }
