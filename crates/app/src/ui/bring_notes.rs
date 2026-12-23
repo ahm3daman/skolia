@@ -19,7 +19,9 @@ pub fn show(ctx: &egui::Context, state: &mut State) {
         .resizable(false)
         .anchor(Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .show(ctx, |ui| {
-            ui.label("Bring along the notes, drawings and turned pages it had before?");
+            ui.label(
+                "Bring along the notes, drawings, turned pages, folder and tags it had before?",
+            );
             ui.horizontal(|ui| {
                 if ui.button(BRING).clicked() {
                     answer = Some(true);

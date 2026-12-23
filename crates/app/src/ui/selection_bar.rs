@@ -68,7 +68,7 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, doc: DocHandle, lines: &[Rect
         return;
     };
     // Hidden behind the palette, and a focused text field copies its own text.
-    if state.quick_open.is_some() {
+    if state.quick_open.is_some() || state.library_view.is_some() {
         return;
     }
     if !ctx.wants_keyboard_input() {

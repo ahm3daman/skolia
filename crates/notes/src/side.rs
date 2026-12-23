@@ -24,11 +24,13 @@ pub struct SideNote {
 impl SideNote {
     /// The tags one by one.
     pub fn tags(&self) -> impl Iterator<Item = &str> {
-        self.tags
-            .split(',')
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
+        split_tags(&self.tags)
     }
+}
+
+/// The tags in a comma-separated list, as typed.
+pub fn split_tags(tags: &str) -> impl Iterator<Item = &str> {
+    tags.split(',').map(str::trim).filter(|t| !t.is_empty())
 }
 
 /// A colour as stored: `0x00RRGGBB`.

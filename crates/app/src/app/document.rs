@@ -59,7 +59,10 @@ impl State {
         self.zoom = opened
             .position
             .map_or(ZoomMode::FitWidth, |p| ZoomMode::from_stored(p.zoom));
-        self.restore_page = Some(opened.position.map_or(0, |p| p.page));
+        // Kept while a file picked earlier is still coming in.
+        let asked = self.open_at.take_if(|(path, _)| *path == opened.path);
+        let left = opened.position.map_or(0, |p| p.page);
+        self.restore_page = Some(asked.map_or(left, |(_, page)| page));
         self.saved = None;
         self.rotations = opened.rotations.into_iter().collect();
         self.rotate_request = None;
@@ -79,6 +82,11 @@ impl State {
                 Reply::Recent(files) => {
                     if let Some(palette) = &mut self.quick_open {
                         palette.files = Some(files);
+                    }
+                }
+                Reply::Listing(listing) => {
+                    if let Some(view) = &mut self.library_view {
+                        view.listing = Some(listing);
                     }
                 }
                 Reply::Palette(colors) => {

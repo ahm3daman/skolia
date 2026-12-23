@@ -17,6 +17,15 @@ pub enum ActionId {
     Back,
     Forward,
     QuickOpen,
+    /// The library window: every file opened before, with folders, tags and search.
+    Library,
+    LibrarySearch,
+    LibraryAll,
+    LibraryOpen,
+    /// The folder and tags of a document.
+    LibraryFolder,
+    LibraryTags,
+    LibraryRemove,
     PagePaper,
     PageSepia,
     PageDim,
@@ -87,6 +96,12 @@ impl ActionId {
             ActionId::ZoomReset => "Ctrl+0",
             ActionId::FitWidth
             | ActionId::FitPage
+            | ActionId::LibrarySearch
+            | ActionId::LibraryAll
+            | ActionId::LibraryOpen
+            | ActionId::LibraryFolder
+            | ActionId::LibraryTags
+            | ActionId::LibraryRemove
             | ActionId::PagePaper
             | ActionId::PageSepia
             | ActionId::PageDim
@@ -136,6 +151,7 @@ impl ActionId {
             ActionId::Back => "Alt+Left",
             ActionId::Forward => "Alt+Right",
             ActionId::QuickOpen => "Ctrl+P",
+            ActionId::Library => "Ctrl+L",
             ActionId::BrushPen => "P",
             ActionId::BrushPencil => "Shift+P",
             ActionId::BrushMarker => "M",
@@ -160,6 +176,13 @@ impl ActionId {
             ActionId::Back => "Back",
             ActionId::Forward => "Forward",
             ActionId::QuickOpen => "Quick open",
+            ActionId::Library => "Library",
+            ActionId::LibrarySearch => "Search titles, file names and notes",
+            ActionId::LibraryAll => "All documents",
+            ActionId::LibraryOpen => "Open",
+            ActionId::LibraryFolder => "Folder",
+            ActionId::LibraryTags => "Tags, comma separated",
+            ActionId::LibraryRemove => "Remove from library",
             ActionId::PagePaper => "Paper",
             ActionId::PageSepia => "Sepia",
             ActionId::PageDim => "Dim",

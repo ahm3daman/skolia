@@ -65,6 +65,7 @@ pub fn show(ctx: &Context, state: &mut State) {
         state.quick_open = match state.quick_open {
             Some(_) => None,
             None => {
+                state.library_view = None;
                 state.library.request_recent();
                 Some(QuickOpen::default())
             }

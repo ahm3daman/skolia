@@ -18,6 +18,7 @@ use crate::library::Library;
 use crate::notes_state::NotesState;
 use crate::search_state::SearchState;
 use crate::selection::Selection;
+use crate::ui::library::LibraryView;
 use crate::ui::note_boxes::Drag;
 use crate::ui::note_editor::Editor;
 use crate::ui::quick_open::QuickOpen;
@@ -157,6 +158,9 @@ pub struct State {
     /// The position last sent to be saved.
     saved: Option<Position>,
     pub quick_open: Option<QuickOpen>,
+    pub library_view: Option<LibraryView>,
+    /// A file being opened and the page to show it at, instead of where it was left.
+    pub open_at: Option<(PathBuf, u32)>,
     /// Set from picking another file until it is on screen.
     pub opening: bool,
     /// Applies to every document.
@@ -193,6 +197,8 @@ impl SkoliaApp {
                 restore_page: None,
                 saved: None,
                 quick_open: None,
+                library_view: None,
+                open_at: None,
                 opening: false,
                 page_mode: PageMode::default(),
                 rotations: HashMap::new(),
@@ -258,8 +264,10 @@ impl SkoliaApp {
     fn frame(&mut self, ctx: &eframe::egui::Context) {
         self.state.poll_library();
         crate::ui::quick_open::show(ctx, &mut self.state);
+        crate::ui::library::show(ctx, &mut self.state);
         // Before the notebook and the pages, which both take the pen.
-        let (typing, menu_open) = (ctx.wants_keyboard_input(), ctx.is_context_menu_open());
+        let typing = ctx.wants_keyboard_input() || self.state.library_view.is_some();
+        let menu_open = ctx.is_context_menu_open();
         let ink = &mut self.state.ink;
         ctx.input(|i| ink.sense(&i.events, typing, i.time, menu_open));
         // Before the comment popup and the pages, so a note being typed takes Esc and

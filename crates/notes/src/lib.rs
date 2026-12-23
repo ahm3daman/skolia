@@ -9,6 +9,7 @@ use rusqlite::{Connection, TransactionBehavior};
 mod filter;
 mod identity;
 mod ink;
+mod library;
 mod notebook;
 mod palette;
 mod positions;
@@ -17,10 +18,11 @@ mod side;
 pub use crate::filter::NoteFilter;
 pub use crate::identity::{doc_key, Identity};
 pub use crate::ink::{Status, StoredStroke};
+pub use crate::library::{Entry, Hit, Listing, Query};
 pub use crate::notebook::Paper;
 pub use crate::palette::PaletteColor;
 pub use crate::positions::Position;
-pub use crate::side::SideNote;
+pub use crate::side::{split_tags, SideNote};
 
 /// Why the database could not be opened, read or written.
 #[derive(Debug, thiserror::Error)]
@@ -42,6 +44,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0007_note_anchors.sql"),
     include_str!("../migrations/0008_notebook.sql"),
     include_str!("../migrations/0009_note_filters.sql"),
+    include_str!("../migrations/0010_library.sql"),
 ];
 
 /// The open database.

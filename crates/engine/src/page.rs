@@ -9,6 +9,8 @@ pub struct DocInfo {
     pub page_count: u32,
     pub page_sizes: Vec<(f32, f32)>,
     pub outline: Vec<OutlineNode>,
+    /// The title in the document's information, if it has one that is not blank.
+    pub title: Option<String>,
 }
 
 /// One entry in a document's bookmark tree (the PDF's `/Outlines`).

@@ -169,7 +169,9 @@ impl Store {
         Ok(self.conn.query_row(
             "SELECT EXISTS (SELECT 1 FROM ink WHERE doc_hash = ?1 AND status != 2)
                  OR EXISTS (SELECT 1 FROM notes WHERE doc_hash = ?1)
-                 OR EXISTS (SELECT 1 FROM rotations WHERE doc_hash = ?1)",
+                 OR EXISTS (SELECT 1 FROM rotations WHERE doc_hash = ?1)
+                 OR EXISTS (SELECT 1 FROM library
+                            WHERE doc_hash = ?1 AND (folder != '' OR tags != ''))",
             [key],
             |row| row.get(0),
         )?)
@@ -215,6 +217,15 @@ impl Store {
         tx.execute(
             "DELETE FROM note_filters WHERE doc_hash = ?2
                AND EXISTS (SELECT 1 FROM note_filters WHERE doc_hash = ?1)",
+            both,
+        )?;
+        // The folder and tags of `old` win; the title stays the one read from the new content.
+        tx.execute(
+            "INSERT INTO library (doc_hash, title, folder, tags)
+             SELECT ?2, title, folder, tags FROM library WHERE doc_hash = ?1
+             ON CONFLICT (doc_hash) DO UPDATE SET
+               folder = CASE WHEN excluded.folder != '' THEN excluded.folder ELSE folder END,
+               tags = CASE WHEN excluded.tags != '' THEN excluded.tags ELSE tags END",
             both,
         )?;
         if shared {
@@ -278,6 +289,7 @@ impl Store {
             ] {
                 tx.execute(sql, both)?;
             }
+            tx.execute("DELETE FROM library WHERE doc_hash = ?1", [old])?;
         }
         tx.execute(
             "DELETE FROM moves WHERE old_hash = ?1 AND new_hash = ?2",

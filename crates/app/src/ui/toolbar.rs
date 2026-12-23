@@ -67,6 +67,9 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, scale: f32) -> Option<ZoomMod
             state.commit_note();
             state.notes.open = !open;
         }
+        if ui.button(keymap::ActionId::Library.label()).clicked() {
+            super::library::toggle(state);
+        }
         requested
     })
     .inner

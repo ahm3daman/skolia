@@ -144,6 +144,15 @@ impl EngineHandle {
                                         page_count: doc.pages().len() as u32,
                                         page_sizes,
                                         outline,
+                                        title: doc
+                                            .metadata()
+                                            .get(PdfDocumentMetadataTagType::Title)
+                                            .map(|tag| tag.value().trim().to_owned())
+                                            // "untitled" is what many tools write for none.
+                                            .filter(|title| {
+                                                !title.is_empty()
+                                                    && !title.eq_ignore_ascii_case("untitled")
+                                            }),
                                     };
                                     let handle = next_handle;
                                     next_handle += 1;
@@ -393,6 +402,19 @@ mod tests {
             .expect("minimal PDF should open");
         assert_eq!(info.page_count, 1);
         assert_eq!(info.page_sizes, vec![(200.0, 260.0)]);
+    }
+
+    #[test]
+    #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+    fn reads_the_title_and_none_where_there_is_none() {
+        let handle = try_engine().expect("engine thread should start");
+        let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus");
+        let title = |name: &str| handle.open(corpus.join(name)).expect("opens").1.title;
+        assert_eq!(
+            title("equations.pdf").as_deref(),
+            Some("Entanglement Harvesting: A Test Paper")
+        );
+        assert_eq!(title("plain.pdf"), None);
     }
 
     #[test]

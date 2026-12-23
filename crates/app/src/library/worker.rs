@@ -80,9 +80,15 @@ pub(super) fn run(
                     }),
                     _ => Default::default(),
                 };
-                let doc = engine
-                    .open(path.clone())
-                    .map(|(handle, info)| (handle, info.page_sizes, info.outline));
+                let doc = engine.open(path.clone()).map(|(handle, info)| {
+                    if let (Some(store), Some(key)) = (&store, &key) {
+                        let title = info.title.as_deref().unwrap_or_default();
+                        if let Err(e) = store.set_title(key, title) {
+                            eprintln!("could not keep the title: {e}");
+                        }
+                    }
+                    (handle, info.page_sizes, info.outline)
+                });
                 Reply::Opened(Box::new(Opened {
                     path,
                     doc,
@@ -137,6 +143,44 @@ pub(super) fn run(
                     .unwrap_or_default();
                 files.retain(|path| path.is_file());
                 Reply::Recent(files)
+            }
+            Job::List(mut query) => {
+                // Typing queues one for every letter; only the newest of a run matters.
+                while let Some(next) = waiting.pop_front().or_else(|| jobs.try_recv().ok()) {
+                    match next {
+                        Job::List(newer) => query = newer,
+                        other => {
+                            waiting.push_front(other);
+                            break;
+                        }
+                    }
+                }
+                match store.as_ref().map(|s| s.library(&query)) {
+                    Some(Err(e)) => Reply::NoteFailed(format!("Could not read the library: {e}")),
+                    listing => Reply::Listing(listing.and_then(Result::ok).unwrap_or_default()),
+                }
+            }
+            Job::Label(path, folder, tags) => {
+                let Some(store) = &store else {
+                    continue;
+                };
+                // By path: two identical copies share a key until a save changes one.
+                let kept = store.key_at(&path).and_then(|key| match key {
+                    Some(key) => store.set_labels(&key, &folder, &tags),
+                    None => Ok(()),
+                });
+                match kept {
+                    Ok(()) => continue,
+                    Err(e) => Reply::NoteFailed(format!("Folder and tags not saved: {e}")),
+                }
+            }
+            Job::Forget(path) => {
+                if let Some(store) = &store {
+                    if let Err(e) = store.forget(&path) {
+                        eprintln!("could not remove the file from the library: {e}");
+                    }
+                }
+                continue;
             }
             Job::Ink(key, notes) => {
                 let Some(store) = &store else {

@@ -285,7 +285,8 @@
    "group": "notes",
    "phase": 4,
    "done_when": "Folders and tags, recent files, search across titles and notes.",
-   "status": "planned"
+   "status": "done",
+   "note": "Ctrl+L lists opened files with title, one folder label and tags, and searches titles, file names and side notes; a gone file is marked missing. Store and window tests cover it; the owner has yet to try it on real folders."
   },
   {
    "id": "F4.7",

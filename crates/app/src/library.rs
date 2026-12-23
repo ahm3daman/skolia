@@ -8,7 +8,7 @@ use std::thread::{self, JoinHandle};
 
 use eframe::egui::Context;
 use engine::{DocHandle, EngineError, EngineHandle};
-use notes::{NoteFilter, PaletteColor, Paper, Position, SideNote, StoredStroke};
+use notes::{Listing, NoteFilter, PaletteColor, Paper, Position, Query, SideNote, StoredStroke};
 
 use crate::app::DocContents;
 use crate::ink_state::Note;
@@ -47,6 +47,8 @@ pub enum Reply {
     Opened(Box<Opened>),
     /// Files opened before that still exist, most recent first.
     Recent(Vec<PathBuf>),
+    /// The library as last asked for.
+    Listing(Listing),
     /// The highlight colours the reader chose before.
     Palette(Vec<PaletteColor>),
     /// A side note could not be written, and why.
@@ -64,6 +66,10 @@ enum Job {
     Open(PathBuf),
     Save(String, PathBuf, Position),
     Recent,
+    List(Query),
+    /// Path, folder, tags.
+    Label(PathBuf, String, String),
+    Forget(PathBuf),
     Rotate(String, u32, u8),
     Change(Box<Saving>),
     Ink(String, Vec<Note>),
@@ -117,6 +123,21 @@ impl Library {
 
     pub fn request_recent(&self) {
         self.send(Job::Recent);
+    }
+
+    /// Asks for the files matching `query`.
+    pub fn request_listing(&self, query: Query) {
+        self.send(Job::List(query));
+    }
+
+    /// Files the document at `path` under `folder` and gives it `tags`.
+    pub fn label(&self, path: PathBuf, folder: String, tags: String) {
+        self.send(Job::Label(path, folder, tags));
+    }
+
+    /// Takes the file at `path` out of the library.
+    pub fn forget(&self, path: PathBuf) {
+        self.send(Job::Forget(path));
     }
 
     pub fn change(&self, saving: Saving) {

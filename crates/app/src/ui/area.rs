@@ -24,7 +24,7 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, shown: Option<Rect>, view: Re
     if state.selection.is_some() {
         state.area = None;
     }
-    if state.area.is_none() || state.quick_open.is_some() {
+    if state.area.is_none() || state.quick_open.is_some() || state.library_view.is_some() {
         return;
     }
     // Scrolled or jumped away from, the keys do nothing: nothing is written out of sight.

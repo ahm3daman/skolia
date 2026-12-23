@@ -30,6 +30,9 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
             "No file open. {} finds files opened before, or run `app.exe file.pdf`.",
             keymap::ActionId::QuickOpen.default_shortcut()
         ));
+        if ui.button(keymap::ActionId::Library.label()).clicked() {
+            super::library::toggle(state);
+        }
         return;
     };
 

@@ -32,7 +32,7 @@ pub(super) fn hold(state: &mut State, kind: Option<Kind>) {
 
 /// Takes the brush keys, unless something is being typed. A key again puts its brush down.
 pub(super) fn keys(ctx: &Context, state: &mut State) {
-    if ctx.wants_keyboard_input() {
+    if ctx.wants_keyboard_input() || state.library_view.is_some() {
         return;
     }
     // Shift first: an unshifted key also matches with Shift held.

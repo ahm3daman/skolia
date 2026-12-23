@@ -66,6 +66,7 @@ impl State {
         // shortcut: a second pick before the first file is in clears this early; count them if
         // ink is ever lost that way.
         self.opening = true;
+        self.open_at = None;
         self.library.open(path);
     }
 }
