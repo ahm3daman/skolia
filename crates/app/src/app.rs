@@ -119,6 +119,8 @@ pub struct SkoliaApp {
     state: State,
     /// How the document and the notebook are laid out.
     panes: egui_dock::DockState<crate::ui::dock::Pane>,
+    /// Every texture there was when the frame began, held until the next one begins.
+    held: Vec<eframe::egui::TextureId>,
 }
 
 impl SkoliaApp {
@@ -127,6 +129,7 @@ impl SkoliaApp {
         let view = View::new();
         Self {
             panes: crate::ui::dock::only(view.id),
+            held: Vec::new(),
             state: State {
                 engine,
                 library,
@@ -174,8 +177,24 @@ impl eframe::App for SkoliaApp {
 }
 
 impl SkoliaApp {
+    /// Lets no texture go in a frame that may already have painted it: a card dismissed, a page
+    /// drawn anew. The graphics card forgets textures before it draws the frame, not after, and
+    /// painting one that is gone stops the program. One made in the frame itself is not held.
+    fn hold_textures(&mut self, ctx: &eframe::egui::Context) {
+        let textures = ctx.tex_manager();
+        let mut textures = textures.write();
+        for id in self.held.drain(..) {
+            textures.free(id);
+        }
+        self.held.extend(textures.allocated().map(|(&id, _)| id));
+        for &id in &self.held {
+            textures.retain(id);
+        }
+    }
+
     /// One frame of the whole window; apart from `eframe` so that tests can drive it.
     fn frame(&mut self, ctx: &eframe::egui::Context) {
+        self.hold_textures(ctx);
         self.state.poll_library();
         self.state.each_document(crate::searchable::poll);
         crate::ui::dock::keep_focus(ctx);

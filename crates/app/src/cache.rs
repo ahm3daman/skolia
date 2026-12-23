@@ -89,14 +89,17 @@ impl TileCache {
     /// Uploads `image` as the texture for `key`, evicting older entries if needed.
     pub fn insert(&mut self, ctx: &egui::Context, key: TileKey, image: egui::ColorImage) {
         let bytes = image.width() * image.height() * 4;
-        let texture = ctx.load_texture(
-            format!("page-{}-{}-{}-{}", key.0, key.1, key.2, key.3),
-            image,
-            egui::TextureOptions::LINEAR,
-        );
-
-        if let Some(old) = self.entries.insert(key, Entry { texture, bytes }) {
-            self.used_bytes = self.used_bytes.saturating_sub(old.bytes);
+        let options = egui::TextureOptions::LINEAR;
+        if let Some(entry) = self.entries.get_mut(&key) {
+            // Not a new texture: the other view of the document may have painted this one
+            // already in this frame, and it must not go before the frame is drawn.
+            entry.texture.set(image, options);
+            self.used_bytes = self.used_bytes.saturating_sub(entry.bytes);
+            entry.bytes = bytes;
+        } else {
+            let name = format!("page-{}-{}-{}-{}", key.0, key.1, key.2, key.3);
+            let texture = ctx.load_texture(name, image, options);
+            self.entries.insert(key, Entry { texture, bytes });
         }
         self.used_bytes += bytes;
         self.stale.remove(&key);

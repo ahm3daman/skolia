@@ -77,7 +77,7 @@
 *A two-column paper with links and equations*
 1. Links (F5.1): rest the mouse on a citation, an equation number and a figure number. The right thing is in the card, large enough to read, after a comfortable wait (0.3 s). Right-click: card and menu sit side by side. Click: it lands on the exact place, and Back returns. The pen near a link shows no card and draws as before.
 2. Marks (F5.2): `M` and a letter, scroll far away, `'` and the letter: you are back, and Alt+Left returns. The message at the bottom stays long enough (2.5 s). Try it on each keyboard layout you use; `Shift+M` takes up the marker.
-3. Search (F5.3): select words, right-click, try all three sites: your browser opens with the right words. Try accents, `&` and a word split by a hyphen too. (No test opens a real browser.)
+3. Search (F5.3): select words, right-click, try all four sites: your browser opens with the right words. Try accents, `&` and a word split by a hyphen too. (No test opens a real browser.)
 4. Ruler (F5.5): `F7`, then read down with the Down key. Each formula and heading is one band and the page scrolls comfortably. `F7` works without Fn. With the pen: the band follows it, stays while you write, and adds no lag.
 5. Equation (F5.7): press Ctrl+Shift+L, drag a box round an equation, press it again, and paste into your LaTeX editor. Is it right, and is the wait bearable: 2 s the first time, then under 1 s? Try selected text and the "LaTeX" buttons as well.
 6. Long equation (F5.7): box one of several lines. It should now take about 1 s at most, too short to need Cancel. Comparing the picture with the typeset result, do you notice its mistakes?

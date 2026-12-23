@@ -14,7 +14,7 @@ mod note_body;
 pub mod note_boxes;
 pub mod note_editor;
 mod note_filters;
-mod notebook;
+pub mod notebook;
 mod notebook_clips;
 pub(crate) mod notebook_window;
 pub mod notes_panel;

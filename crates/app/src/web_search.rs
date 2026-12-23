@@ -11,16 +11,19 @@ pub enum Site {
     Arxiv,
     Scholar,
     Wikipedia,
+    /// The whole web. Windows has no way to ask a browser for its own search engine.
+    Web,
 }
 
 impl Site {
-    pub const ALL: [Site; 3] = [Site::Arxiv, Site::Scholar, Site::Wikipedia];
+    pub const ALL: [Site; 4] = [Site::Arxiv, Site::Scholar, Site::Wikipedia, Site::Web];
 
     pub fn action(self) -> ActionId {
         match self {
             Site::Arxiv => ActionId::SearchArxiv,
             Site::Scholar => ActionId::SearchScholar,
             Site::Wikipedia => ActionId::SearchWikipedia,
+            Site::Web => ActionId::SearchWeb,
         }
     }
 
@@ -34,6 +37,7 @@ impl Site {
             Site::Arxiv => "https://arxiv.org/search/?searchtype=all&query=",
             Site::Scholar => "https://scholar.google.com/scholar?q=",
             Site::Wikipedia => "https://en.wikipedia.org/w/index.php?search=",
+            Site::Web => "https://www.google.com/search?q=",
         };
         Some(format!("{search}{}", percent_encoded(&query)))
     }
@@ -88,6 +92,7 @@ mod tests {
                 "https://arxiv.org/search/?searchtype=all&query=dark%20matter",
                 "https://scholar.google.com/scholar?q=dark%20matter",
                 "https://en.wikipedia.org/w/index.php?search=dark%20matter",
+                "https://www.google.com/search?q=dark%20matter",
             ]
         );
     }

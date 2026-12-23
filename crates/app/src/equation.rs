@@ -26,6 +26,9 @@ pub struct Equations {
     /// The key for reading one was pressed in this frame, and nothing has answered it yet.
     pub asked: bool,
     pub shown: Option<Equation>,
+    /// The one dismissed in the last frame. Its picture may have come in that very frame, too
+    /// late for `SkoliaApp::hold_textures`, and been painted.
+    pub dismissed: Option<Equation>,
     /// Draws what was read.
     pub maths: Maths,
     /// How the worker gets its model.
@@ -38,6 +41,7 @@ impl Default for Equations {
         Self {
             asked: false,
             shown: None,
+            dismissed: None,
             maths: Maths::default(),
             load: Arc::new(installed),
             worker: None,

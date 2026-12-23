@@ -172,8 +172,18 @@ fn a_box_is_dragged_into_the_notebook_keeps_its_link_and_stays() {
 
     drop(window);
     assert_eq!(std::fs::read(&path).expect("read"), original);
-    let window = open(&path, &db);
+    let mut window = open(&path, &db);
     assert_eq!(window.app.state.doc.notes.pictures.len(), 2);
     assert_eq!(window.app.state.doc.notes.pictures[0].clip, clip);
     assert!(!window.app.state.doc.ink.pages.contains_key(&NOTEBOOK));
+
+    // Removed from its menu, just after the frame has painted it: `Driven::frame` checks that
+    // the picture outlasts that frame.
+    window.rest();
+    let paper = page(&window);
+    let scale = paper.width() / crate::ui::notebook::PAGE.0;
+    let middle = vec2(clip.at.0 + clip.size.0 / 2.0, clip.at.1 + clip.size.1 / 2.0);
+    window.secondary_click(paper.min + middle * scale);
+    window.press("Remove picture");
+    assert_eq!(window.app.state.doc.notes.pictures.len(), 1);
 }

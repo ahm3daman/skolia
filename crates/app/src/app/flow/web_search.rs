@@ -4,7 +4,12 @@
 use super::links::{on_screen, window, EQUATION};
 use super::*;
 
-const SITES: [&str; 3] = ["Search arXiv", "Search Google Scholar", "Search Wikipedia"];
+const SITES: [&str; 4] = [
+    "Search arXiv",
+    "Search Google Scholar",
+    "Search Wikipedia",
+    "Search Google",
+];
 
 /// Drags over "The energy is given by Eq. (1)", whose last words are a link.
 fn select_first_sentence(window: &mut Driven) {
@@ -26,6 +31,7 @@ fn a_click_asks_for_exactly_the_address_of_the_selected_words() {
         "https://arxiv.org/search/?searchtype=all&query=",
         "https://scholar.google.com/scholar?q=",
         "https://en.wikipedia.org/w/index.php?search=",
+        "https://www.google.com/search?q=",
     ];
     for (site, address) in SITES.into_iter().zip(addresses) {
         window.secondary_click(words);

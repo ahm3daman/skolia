@@ -28,6 +28,7 @@ pub fn take_key(ctx: &Context, state: &mut State) {
 
 /// Shows how far the equation asked for has come. Call after the pages.
 pub fn show(ctx: &Context, state: &mut State) {
+    state.equations.dismissed = None;
     equation::poll(ctx, state);
     let equations = &mut state.equations;
     let Some(shown) = &mut equations.shown else {
@@ -97,7 +98,8 @@ pub fn show(ctx: &Context, state: &mut State) {
         }
     });
     if close {
-        equations.shown = None;
+        equations.dismissed = equations.shown.take();
+        ctx.request_repaint();
     }
 }
 

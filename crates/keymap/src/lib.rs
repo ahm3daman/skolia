@@ -44,6 +44,7 @@ pub enum ActionId {
     SearchArxiv,
     SearchScholar,
     SearchWikipedia,
+    SearchWeb,
     /// Comment on the selected or highlighted words.
     Comment,
     AddTextBox,
@@ -152,6 +153,7 @@ impl ActionId {
             | ActionId::SearchArxiv
             | ActionId::SearchScholar
             | ActionId::SearchWikipedia
+            | ActionId::SearchWeb
             | ActionId::Comment
             | ActionId::AddTextBox
             | ActionId::AddAreaHighlight
@@ -260,6 +262,7 @@ impl ActionId {
             ActionId::SearchArxiv => "Search arXiv",
             ActionId::SearchScholar => "Search Google Scholar",
             ActionId::SearchWikipedia => "Search Wikipedia",
+            ActionId::SearchWeb => "Search Google",
             ActionId::Comment => "Comment",
             ActionId::AddTextBox => "Text box",
             ActionId::AddAreaHighlight => "Area highlight",

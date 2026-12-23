@@ -59,7 +59,18 @@ fn painted_at(shape: &Shape, text: &str) -> Option<egui::Rect> {
     }
 }
 
+/// Whether `shape` is painted with `texture`.
+fn paints(shape: &Shape, texture: egui::TextureId) -> bool {
+    match shape {
+        Shape::Vec(shapes) => shapes.iter().any(|s| paints(s, texture)),
+        Shape::Rect(r) => r.fill_texture_id == texture,
+        Shape::Mesh(m) => m.texture_id == texture,
+        _ => false,
+    }
+}
+
 impl Driven {
+    #[track_caller]
     fn frame(&mut self, events: Vec<Event>) {
         self.frames += 1;
         let screen = egui::Rect::from_min_size(Pos2::ZERO, self.size);
@@ -76,6 +87,12 @@ impl Driven {
         };
         let output = self.ctx.run(input, |ctx| self.app.frame(ctx));
         self.painted = output.shapes;
+        // The graphics card is told to forget these before it draws the frame, and wgpu then
+        // stops the program.
+        for &gone in &output.textures_delta.free {
+            let painted = self.painted.iter().any(|c| paints(&c.shape, gone));
+            assert!(!painted, "{gone:?} is painted in the frame that frees it");
+        }
         let url = output.platform_output.open_url.map(|open| open.url);
         self.opened_urls.extend(url);
         let copied = output.platform_output.copied_text;
