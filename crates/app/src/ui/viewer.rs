@@ -22,7 +22,7 @@ use super::overlays::{
 use super::scroll::{
     anchor_at, anchored_offset, centred_x, jump_to_hit_offset, jump_to_rect_offset, resized_offset,
 };
-use super::{area, ink, note_boxes, select, selection_bar, toolbar};
+use super::{area, ink, link_card, note_boxes, select, selection_bar, toolbar};
 
 /// Paints the viewer pane for the current state.
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
@@ -170,13 +170,28 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     }
 
     let from_link = std::mem::take(&mut state.jump_from_link);
+    let place = state.jump_place.take();
     if let Some(page) = state.jump_to_page.take() {
-        if let Some(&top) = layout.offsets_y.get(page as usize) {
+        // To the point a link names, or to the top of the page.
+        let to = place.and_then(|(x, y)| {
+            jump_to_rect_offset(
+                &layout,
+                page,
+                (x, y, x, y),
+                &page_sizes,
+                &state.rotations,
+                state.scroll_offset,
+                Vec2::new(viewport_w, state.view_height),
+            )
+        });
+        let to = to.or_else(|| {
+            let &top = layout.offsets_y.get(page as usize)?;
             // Clamped as the scroll area will, so re-jumping to where we are records nothing.
             let max_y = (layout.total_height - state.view_height).max(0.0);
-            jump = Some(Vec2::new(state.scroll_offset.x, top.min(max_y)));
-            from_search = false;
-        }
+            Some(Vec2::new(state.scroll_offset.x, top.min(max_y)))
+        });
+        from_search &= to.is_none();
+        jump = to.or(jump);
     }
 
     if let Some(target) = jump {
@@ -281,6 +296,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     select::follow_drag(ctx, state, output.inner_rect, content);
     selection_bar::show(ui, state, doc, &selected_lines, output.inner_rect);
     area::show(ui, state, area_shown, output.inner_rect);
+    link_card::show(ctx, state, doc, &page_sizes);
     state.brush_area = Some(output.inner_rect);
     state.retain_tiles(|key| visible_keys.contains(&key));
 

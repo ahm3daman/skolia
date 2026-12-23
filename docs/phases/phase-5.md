@@ -8,7 +8,7 @@
 
 ### F5.1 · Hover previews of references, equations and figures
 - Done when: Hover or right-click a link shows the target in a card without moving.
-- Status: planned
+- Status: done
 
 ### F5.2 · Marks (M + letter, ' + letter)
 - Done when: Set and jump to lettered marks across the document.
@@ -73,6 +73,10 @@
 - Drive the window in tests without a screen, as in Phase 4; what needs a screen goes on the owner's list below.
 
 **Owner's checklist, after F5.7** (each session adds its lines)
+- F5.1: in a paper with links, rest the mouse on a citation, an equation number and a figure number: is the right thing in the card, large enough to read, and is the 0.3 s wait right?
+- F5.1: right-click a link: the card and the menu show side by side. Repeat in Sepia, Dim and Dark.
+- F5.1: bring the pen near a link: no card, and it draws over the link as before.
+- F5.1: click a link: it lands on the exact place, a third of the way down, and Back returns.
 
 Not planned: OCR of handwriting, languages other than English, choosing your own search sites.
 

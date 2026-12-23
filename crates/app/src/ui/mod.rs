@@ -8,6 +8,7 @@ mod ink;
 pub(crate) mod ink_gpu;
 pub(crate) mod layout;
 pub mod library;
+pub mod link_card;
 mod note_body;
 pub mod note_boxes;
 pub mod note_editor;

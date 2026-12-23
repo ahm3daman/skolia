@@ -215,6 +215,9 @@ pub fn finished(
             !old
         });
     }
+    if let Some(card) = &mut state.link_card {
+        card.forget_render(pages);
+    }
     for &page in pages {
         state.cache.mark_stale(page);
         // Out of date until the new render lists them again.

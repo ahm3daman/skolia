@@ -5,10 +5,12 @@ use std::collections::{HashMap, HashSet};
 use pdfium_render::prelude::*;
 
 use crate::dark::{self, Inversion};
+use crate::geometry::Frame;
 use crate::{annots, geometry, marks, text, DocHandle, EngineError, PageLink, RenderedPage};
 
 const MAX_BITMAP_SIDE: f32 = 8192.0;
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_page(
     documents: &HashMap<DocHandle, PdfDocument>,
     doc: DocHandle,
@@ -17,6 +19,7 @@ pub(crate) fn render_page(
     invert: Option<Inversion>,
     quarter_turns: u8,
     hide: &HashSet<String>,
+    frames: &[Option<Frame>],
 ) -> Result<RenderedPage, EngineError> {
     let document = documents.get(&doc).ok_or(EngineError::UnknownDocument)?;
     let mut page = document
@@ -64,17 +67,15 @@ pub(crate) fn render_page(
         width: width as u32,
         height,
         rgba,
-        links: page_links(&page),
+        links: page_links(&page, frames),
         chars: text::page_chars(&page),
         marks: marks::page_marks(&page),
     })
 }
 
 /// The page's links that resolve to a page of this document. Web and other-file links are left
-/// out: the app never goes online.
-///
-/// shortcut: the destination's position within its page is ignored.
-fn page_links(page: &PdfPage) -> Vec<PageLink> {
+/// out: the app never goes online. `frames` are the document's pages'.
+fn page_links(page: &PdfPage, frames: &[Option<Frame>]) -> Vec<PageLink> {
     let mut links = Vec::new();
     for link in page.links().iter() {
         // Any other kind of action is skipped outright: pdfium would report a link to another
@@ -83,23 +84,49 @@ fn page_links(page: &PdfPage) -> Vec<PageLink> {
             Some(action) => action
                 .as_local_destination_action()
                 .and_then(|a| a.destination().ok())
-                .and_then(|dest| dest.page_index().ok()),
-            None => link.destination().and_then(|dest| dest.page_index().ok()),
-        }
-        .and_then(|idx| u32::try_from(idx).ok());
-        let (Some(page_index), Ok(rect)) = (target, link.rect()) else {
+                .and_then(|dest| target(&dest, frames)),
+            None => link.destination().and_then(|dest| target(&dest, frames)),
+        };
+        let (Some((page_index, place)), Ok(rect)) = (target, link.rect()) else {
             continue;
         };
         let Some(rect) = geometry::shown_rect(page, rect) else {
             continue;
         };
-        let link = PageLink { rect, page_index };
+        let link = PageLink {
+            rect,
+            page_index,
+            place,
+        };
         // pdfium-render's iterator repeats a link when other annotations precede it.
         if !links.contains(&link) {
             links.push(link);
         }
     }
     links
+}
+
+/// The page a destination names, and the point on it if it gives at least a height.
+fn target(dest: &PdfDestination, frames: &[Option<Frame>]) -> Option<(u32, Option<(f32, f32)>)> {
+    use PdfDestinationViewSettings as View;
+    let page = u32::try_from(dest.page_index().ok()?).ok()?;
+    let point = match dest.view_settings() {
+        Ok(View::SpecificCoordinatesAndZoom(x, Some(y), _)) => Some((x, y)),
+        // Pdfium gives 0 for a height left out as `null`.
+        Ok(View::FitPageHorizontallyToWindow(Some(y)))
+        | Ok(View::FitBoundsHorizontallyToWindow(Some(y)))
+            if y.value != 0.0 =>
+        {
+            Some((None, y))
+        }
+        Ok(View::FitPageToRectangle(rect)) => Some((Some(rect.left()), rect.top())),
+        _ => None,
+    };
+    let place = point.and_then(|(x, y)| {
+        let frame = frames.get(page as usize)?.as_ref()?;
+        frame.shown(x.map(|x| x.value), y.value)
+    });
+    Some((page, place))
 }
 
 /// A page's width and height in PDF points as it is actually displayed. Pdfium's own
@@ -224,7 +251,7 @@ mod tests {
     fn a_link_on_a_cropped_rotated_page_is_where_it_is_displayed() {
         let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 260] \
                     /CropBox [20 30 180 230] /Rotate 90 /Annots [<< /Type /Annot \
-                    /Subtype /Link /Rect [30 200 70 220] /Dest [3 0 R /Fit] >>] >>";
+                    /Subtype /Link /Rect [30 200 70 220] /Dest [3 0 R /XYZ 30 220 0] >>] >>";
         let handle = engine();
         let file = write_fixture(&crate::test_support::build_pdf(&[page.to_string()]));
         let (doc, _info) = handle.open(file.path().to_owned()).expect("should open");
@@ -236,6 +263,8 @@ mod tests {
         // Cropped, the link is x 10..50, y 170..190 on a 160x200 page; turned clockwise
         // that page is 200x160 and the link runs down its right side.
         assert_eq!(rendered.links[0].rect, (170.0, 110.0, 190.0, 150.0));
+        // It goes to its own top-left corner.
+        assert_eq!(rendered.links[0].place, Some((190.0, 150.0)));
     }
 
     #[test]
@@ -317,8 +346,8 @@ mod tests {
         let first = format!(
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 260] /Annots [\
              << /Type /Annot /Subtype /Text /Rect [0 0 5 5] >> {} {} {} {}] >>",
-            annot("10 200 60 220", "/Dest [4 0 R /Fit]"),
-            annot("10 100 60 120", "/A << /S /GoTo /D [4 0 R /Fit] >>"),
+            annot("10 200 60 220", "/Dest [4 0 R /FitH 90]"),
+            annot("10 100 60 120", "/A << /S /GoTo /D [4 0 R /FitH null] >>"),
             annot("10 50 60 70", "/A << /S /URI /URI (https://example.com) >>"),
             annot(
                 "10 20 60 40",
@@ -336,10 +365,15 @@ mod tests {
             .expect("engine should reply")
             .expect("should render");
 
-        let link = |bottom, top| crate::PageLink {
+        let link = |bottom, top, place| crate::PageLink {
             rect: (10.0, bottom, 60.0, top),
             page_index: 1,
+            place,
         };
-        assert_eq!(rendered.links, vec![link(200.0, 220.0), link(100.0, 120.0)]);
+        let expected = vec![
+            link(200.0, 220.0, Some((0.0, 90.0))),
+            link(100.0, 120.0, None),
+        ];
+        assert_eq!(rendered.links, expected);
     }
 }

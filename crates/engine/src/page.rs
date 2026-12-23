@@ -44,12 +44,14 @@ pub struct TextChar {
     pub rect: Option<(f32, f32, f32, f32)>,
 }
 
-/// An internal link: its clickable area, placed like [`SearchHit::rects`], and the page it goes
-/// to.
+/// An internal link: its clickable area, placed like [`SearchHit::rects`], and where it goes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageLink {
     pub rect: (f32, f32, f32, f32),
     pub page_index: u32,
+    /// The point on that page it names, in points from the bottom-left of the page as
+    /// displayed; `None` if it only names the page.
+    pub place: Option<(f32, f32)>,
 }
 
 /// One match's location: the page it's on, and the rect(s) it covers on the page as displayed

@@ -19,6 +19,7 @@ use crate::notes_state::NotesState;
 use crate::search_state::SearchState;
 use crate::selection::Selection;
 use crate::ui::library::LibraryView;
+use crate::ui::link_card::{LinkCard, LinkHover};
 use crate::ui::note_boxes::Drag;
 use crate::ui::note_editor::Editor;
 use crate::ui::quick_open::QuickOpen;
@@ -101,6 +102,11 @@ pub struct State {
     pub jump_to_page: Option<u32>,
     /// Set with `jump_to_page` when the jump came from clicking a link in a page.
     pub jump_from_link: bool,
+    /// Set with `jump_to_page` when a link names a point on that page.
+    pub jump_place: Option<(f32, f32)>,
+    /// Set by the page list each frame for the card that shows a link's target.
+    pub link_hover: Option<LinkHover>,
+    pub link_card: Option<LinkCard>,
     pub history: History,
     /// The page the last link jump left, shown in the floating "Back to page N" button.
     pub back_to: Option<u32>,
@@ -219,6 +225,9 @@ impl SkoliaApp {
                 current_page: 0,
                 jump_to_page: None,
                 jump_from_link: false,
+                jump_place: None,
+                link_hover: None,
+                link_card: None,
                 history: History::default(),
                 back_to: None,
                 links: HashMap::new(),

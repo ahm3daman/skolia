@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use pdfium_render::prelude::*;
 
+use crate::geometry::Frame;
 use crate::{outline, render, save, search, text};
 use crate::{
     BeforeReplace, Change, DocHandle, DocInfo, EngineError, Inversion, PagesText, RenderedPage,
@@ -71,6 +72,8 @@ pub(crate) fn run(
     let _ = ready.send(Ok(()));
 
     let mut documents: HashMap<DocHandle, PdfDocument> = HashMap::new();
+    // Saving only touches annotations, so these outlive it.
+    let mut frames: HashMap<DocHandle, Vec<Option<Frame>>> = HashMap::new();
     let mut next_handle: DocHandle = 1;
 
     for request in requests {
@@ -81,10 +84,11 @@ pub(crate) fn run(
                     .map_err(|e| EngineError::Open(e.to_string()))
                     .map(|doc| {
                         save::discard_backup(&path);
-                        let info = doc_info(&doc);
+                        let (info, pages) = doc_info(&doc);
                         let handle = next_handle;
                         next_handle += 1;
                         documents.insert(handle, doc);
+                        frames.insert(handle, pages);
                         (handle, info)
                     });
                 let _ = reply.send(result);
@@ -110,6 +114,7 @@ pub(crate) fn run(
                     invert,
                     quarter_turns,
                     &hide,
+                    frames.get(&doc).map_or(&[], Vec::as_slice),
                 );
                 if !cancel.load(Ordering::Relaxed) {
                     let _ = reply.send(result);
@@ -144,19 +149,21 @@ pub(crate) fn run(
             }
             Request::CloseDocument { doc } => {
                 documents.remove(&doc);
+                frames.remove(&doc);
             }
         }
     }
 }
 
-fn doc_info(doc: &PdfDocument) -> DocInfo {
-    let page_sizes = doc
+/// The document's basic facts, and how each page lies as displayed.
+fn doc_info(doc: &PdfDocument) -> (DocInfo, Vec<Option<Frame>>) {
+    let (page_sizes, frames) = doc
         .pages()
         .iter()
-        .map(|page| render::effective_size(&page))
-        .collect();
+        .map(|page| (render::effective_size(&page), Frame::of(&page)))
+        .unzip();
     let outline = outline::build_outline(doc.bookmarks().root());
-    DocInfo {
+    let info = DocInfo {
         page_count: doc.pages().len() as u32,
         page_sizes,
         outline,
@@ -166,5 +173,6 @@ fn doc_info(doc: &PdfDocument) -> DocInfo {
             .map(|tag| tag.value().trim().to_owned())
             // "untitled" is what many tools write for none.
             .filter(|title| !title.is_empty() && !title.eq_ignore_ascii_case("untitled")),
-    }
+    };
+    (info, frames)
 }

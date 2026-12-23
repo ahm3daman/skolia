@@ -19,13 +19,20 @@ fn links_and_scans_open_as_described() {
     assert_eq!(info.page_count, 5);
     assert_eq!(info.page_sizes[1], (612.0, 792.0));
     assert_eq!(info.page_sizes[2], (792.0, 612.0), "shown on its side");
-    let targets = |page| -> Vec<u32> {
+    let targets = |page| -> Vec<(u32, Option<(f32, f32)>)> {
         let rendered = engine.request_render(doc, page, 100, None, 0, Default::default());
         let links = rendered.recv().expect("a reply").expect("renders").links;
-        links.iter().map(|link| link.page_index).collect()
+        links.iter().map(|l| (l.page_index, l.place)).collect()
     };
-    assert_eq!(targets(0), [1, 2, 3, 4]);
-    assert_eq!(targets(2), [1]);
+    // The points `tests/corpus/gen` put them at, the turned page's as it is displayed.
+    let expected = [
+        (1, Some((72.0, 400.0))),
+        (2, Some((200.0, 420.0))),
+        (3, Some((72.0, 372.0))),
+        (4, None),
+    ];
+    assert_eq!(targets(0), expected);
+    assert_eq!(targets(2), [(1, Some((72.0, 400.0)))]);
 
     let (doc, info) = engine.open(corpus.join("scan_book.pdf")).expect("opens");
     assert_eq!(info.page_sizes, [(432.0, 648.0); 5]);

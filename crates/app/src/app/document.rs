@@ -52,6 +52,8 @@ impl State {
         self.back_to = None;
         self.jump_to_page = None;
         self.jump_from_link = false;
+        self.jump_place = None;
+        self.link_card = None;
         self.scroll_to = None;
         self.scroll_offset = eframe::egui::Vec2::ZERO;
         self.view_height = 0.0;

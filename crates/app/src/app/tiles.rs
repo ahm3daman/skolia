@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use eframe::egui::{load::SizedTexture, Color32};
 use engine::{DocHandle, RenderedPage};
 use theme::PageMode;
 
@@ -96,8 +97,14 @@ impl State {
     /// While the right one is still rendering, another width or darkness stands in, so zooming,
     /// resizing or switching mode never blanks the page or flashes it white.
     pub fn page_image(&mut self, key: TileKey) -> Option<eframe::egui::Image<'static>> {
+        let (texture, tint) = self.page_texture(key)?;
+        Some(eframe::egui::Image::new(texture).tint(tint))
+    }
+
+    /// The texture and tint of [`page_image`](Self::page_image).
+    pub fn page_texture(&mut self, key: TileKey) -> Option<(SizedTexture, Color32)> {
         let found = self.cache.stand_in(key)?;
-        let texture = self.cache.get(found)?;
+        let texture = SizedTexture::from_handle(self.cache.get(found)?);
         // A light tile standing in for a dark one is dimmed, to avoid a bright flash.
         let tint = if key.2 && !found.2 {
             PageMode::Dim.tint()
@@ -105,10 +112,7 @@ impl State {
             self.page_mode.tint()
         };
         let [r, g, b] = tint;
-        Some(
-            eframe::egui::Image::new(eframe::egui::load::SizedTexture::from_handle(texture))
-                .tint(eframe::egui::Color32::from_rgb(r, g, b)),
-        )
+        Some((texture, Color32::from_rgb(r, g, b)))
     }
 
     /// Cancels and drops any pending render request for a tile no longer worth rendering, and

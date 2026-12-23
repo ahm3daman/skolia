@@ -166,6 +166,7 @@ fn a_pen_tap_on_a_link_draws_and_does_not_follow_it() {
     let everywhere = engine::PageLink {
         rect: (0.0, 0.0, 10_000.0, 10_000.0),
         page_index: 0,
+        place: None,
     };
     // Or a render still on its way would put the page's own links back over the made-up one.
     let started = std::time::Instant::now();
@@ -297,7 +298,7 @@ impl Driven {
         self.rest();
     }
 
-    fn secondary_click(&mut self, at: Pos2) {
+    pub(super) fn secondary_click(&mut self, at: Pos2) {
         self.rest();
         self.frame(vec![Event::PointerMoved(at)]);
         for pressed in [true, false] {

@@ -16,6 +16,8 @@ pub enum ActionId {
     FindClose,
     Back,
     Forward,
+    /// Shows where a link goes, on hover or right-click, without going there.
+    PreviewLink,
     QuickOpen,
     /// The library window: every file opened before, with folders, tags and search.
     Library,
@@ -107,6 +109,7 @@ impl ActionId {
             ActionId::ZoomReset => "Ctrl+0",
             ActionId::FitWidth
             | ActionId::FitPage
+            | ActionId::PreviewLink
             | ActionId::LibrarySearch
             | ActionId::LibraryAll
             | ActionId::LibraryOpen
@@ -194,6 +197,7 @@ impl ActionId {
             ActionId::FindClose => "Close find",
             ActionId::Back => "Back",
             ActionId::Forward => "Forward",
+            ActionId::PreviewLink => "Link preview",
             ActionId::QuickOpen => "Quick open",
             ActionId::Library => "Library",
             ActionId::LibrarySearch => "Search titles, file names and notes",

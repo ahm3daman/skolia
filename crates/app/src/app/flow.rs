@@ -17,6 +17,7 @@ mod brushes;
 mod faults;
 mod identity;
 mod library;
+mod links;
 mod notebook;
 mod panes;
 /// Ink through to the database and the PDF.

@@ -10,6 +10,7 @@ use crate::app::State;
 use crate::search_state::SearchState;
 
 use super::layout::{screen_rect, Layout, PageGeom};
+use super::link_card::LinkHover;
 use super::note_editor;
 use super::scroll::{anchor_at, anchored_offset};
 
@@ -57,14 +58,22 @@ fn mark_under<'a>(marks: &'a [Mark], geom: &PageGeom, pos: Pos2) -> Option<&'a M
     })
 }
 
-/// The right-click menu of a page: editing or removing what was clicked, and rotating.
-pub(super) fn page_menu(response: &egui::Response, state: &mut State, page: u32, geom: &PageGeom) {
+/// The right-click menu of a page: editing or removing what was clicked, and rotating. Returns
+/// where it is on screen while open.
+pub(super) fn page_menu(
+    response: &egui::Response,
+    state: &mut State,
+    page: u32,
+    geom: &PageGeom,
+) -> Option<egui::Rect> {
     if response.secondary_clicked() {
         state.menu_mark = response.interact_pointer_pos().and_then(|pos| {
             let mark = mark_under(state.marks.get(&page)?, geom, pos)?;
             Some((page, mark.clone()))
         });
     }
+    // Taken from inside: egui only returns the menu on the frame it closes.
+    let mut shown = None;
     response.context_menu(|ui| {
         let here = state.menu_mark.as_ref().filter(|(p, _)| *p == page);
         if let Some((_, mark)) = here {
@@ -106,10 +115,12 @@ pub(super) fn page_menu(response: &egui::Response, state: &mut State, page: u32,
                 ui.ctx().request_repaint();
             }
         }
+        shown = Some(ui.min_rect().expand2(ui.spacing().menu_margin.sum() / 2.0));
     });
+    shown
 }
 
-/// Makes the page's links clickable.
+/// Makes the page's links clickable, and notes the one whose target is to be shown.
 pub(super) fn handle_links(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom) {
     // Shift-click extends the selection, even onto a link, and an armed tool places onto one.
     if ui.input(|i| i.modifiers.shift) || state.tool.is_some() || state.ink.takes_pointer() {
@@ -121,12 +132,24 @@ pub(super) fn handle_links(ui: &Ui, state: &mut State, page: u32, geom: &PageGeo
     };
     for (i, link) in links.iter().enumerate() {
         let id = ui.id().with(("link", page, i));
+        let at = screen_rect(geom, link.rect);
         let response = ui
-            .interact(screen_rect(geom, link.rect), id, egui::Sense::click())
+            .interact(at, id, egui::Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
-        page_menu(&response, state, page, geom);
+        let menu = page_menu(&response, state, page, geom);
+        // An open menu's link keeps the card while the pointer is elsewhere.
+        let taken = state.link_hover.as_ref().is_some_and(|h| h.menu_open);
+        if menu.is_some() || (response.hovered() && !taken) {
+            state.link_hover = Some(LinkHover {
+                page,
+                link: link.clone(),
+                keep_clear: menu.map_or(at, |menu| at.union(menu)),
+                menu_open: menu.is_some(),
+            });
+        }
         if response.clicked() {
             state.jump_to_page = Some(link.page_index);
+            state.jump_place = link.place;
             state.jump_from_link = true;
             // The jump is applied next frame.
             ui.ctx().request_repaint();

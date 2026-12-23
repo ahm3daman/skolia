@@ -303,7 +303,8 @@
    "group": "tools",
    "phase": 5,
    "done_when": "Hover or right-click a link shows the target in a card without moving.",
-   "status": "planned"
+   "status": "done",
+   "note": "Resting on a link, or right-clicking it, shows the exact place it names in a card; a click now lands on that place and Back returns. Engine and window tests on `links.pdf` cover it, a turned page included; the owner has yet to try it by hand."
   },
   {
    "id": "F5.2",

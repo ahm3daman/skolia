@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 5 — Reading tools (plan approved, in `docs/phases/phase-5.md`)
-- Next task: F5.1 (hover previews of references, equations and figures)
+- Next task: F5.2 (marks: M + letter, ' + letter)
 - Blocked on: nothing
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: F5.1 done: resting on or right-clicking a link shows its exact target in a card; a click lands on that place; tested, owner yet to try it.
 - 2026-12-23: Spike S7: go with `pix2text-mfr-1.5` (ADR-0018); corpus equations 0.27 to 0.64 s, all 12 right; about 100 tokens is the 1 s limit, 296 took 4.4 s.
 - 2026-12-23: Spike S6: go with Windows OCR and invisible text (ADR-0017); under 0.5% wrong letters, search boxes on the words; Tesseract unproven, no language data.
 - 2026-12-23: Phase 5 prep done: corpus has `links.pdf`, `scan_book.pdf` and equation images; `ui/layout.rs` and `engine/lib.rs` split (`scroll.rs`, `owner.rs`).
