@@ -128,7 +128,6 @@ pub fn show(ctx: &Context, state: &mut State) {
         state.search.close();
         selection_bar::drop_pending(state);
         state.open_file(path);
-        state.opening = true;
         // Unchanged, or Ctrl+P would not have opened; nothing typed into it now would survive.
         note_editor::close(state);
         state.quick_open = None;

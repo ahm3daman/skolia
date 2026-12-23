@@ -28,8 +28,16 @@ impl State {
 
     fn send_ink_notes(&mut self, now: f64) {
         let notes = self.ink.take_notes(now);
-        if let Some(key) = self.doc_key.clone().filter(|_| !notes.is_empty()) {
-            self.library.note_ink(key, notes);
+        if notes.is_empty() {
+            return;
+        }
+        match self.doc_key.clone() {
+            Some(key) => self.library.note_ink(key, notes),
+            // With no key it can be neither kept nor written, though it stays on screen.
+            None => annotations::say(
+                self,
+                "Drawing not saved: the file could not be read.".into(),
+            ),
         }
     }
 
@@ -53,6 +61,9 @@ impl State {
     /// Opens another file, after writing this one's ink.
     pub fn open_file(&mut self, path: PathBuf) {
         self.flush_ink();
+        // shortcut: a second pick before the first file is in clears this early; count them if
+        // ink is ever lost that way.
+        self.opening = true;
         self.library.open(path);
     }
 }

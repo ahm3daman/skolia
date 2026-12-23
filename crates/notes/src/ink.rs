@@ -39,7 +39,13 @@ fn pack(samples: &[Sample]) -> Vec<u8> {
     bytes
 }
 
-/// What [`pack`] wrote; a sample that is cut short or not a number is left out.
+/// Far beyond any page, even one over PDF's 14400 points a side: a stroke much farther out would
+/// take forever to draw.
+const FARTHEST: f32 = 200_000.0;
+/// Wider than any brush, for the same reason.
+const WIDEST: f32 = 1000.0;
+
+/// What [`pack`] wrote; a sample that is cut short, not a number or off any page is left out.
 fn unpack(bytes: &[u8]) -> Vec<Sample> {
     let (whole, _) = bytes.as_chunks::<SAMPLE_BYTES>();
     whole
@@ -55,7 +61,7 @@ fn unpack(bytes: &[u8]) -> Vec<Sample> {
                 time: f64::from_le_bytes(time),
             }
         })
-        .filter(|s| s.x.is_finite() && s.y.is_finite() && s.pressure.is_finite())
+        .filter(|s| s.x.abs() <= FARTHEST && s.y.abs() <= FARTHEST && s.pressure.is_finite())
         .collect()
 }
 
@@ -124,7 +130,8 @@ impl Store {
         Ok(())
     }
 
-    /// A document's strokes, in the order drawn. One of an unknown kind is left out.
+    /// A document's strokes, in the order drawn. One of an unknown kind or with damaged values is
+    /// left out.
     pub fn strokes(&self, doc: &str) -> Result<Vec<StoredStroke>, NotesError> {
         let mut statement = self.conn.prepare(
             "SELECT id, page, kind, color, width, opacity, curve, samples, status
@@ -140,7 +147,9 @@ impl Store {
                 2 => Status::Erased,
                 _ => Status::New,
             };
-            let Some(&kind) = Kind::ALL.get(kind as usize) else {
+            let width: f32 = row.get(4)?;
+            let kind = Kind::ALL.get(kind as usize);
+            let Some(&kind) = kind.filter(|_| (0.0..=WIDEST).contains(&width)) else {
                 return Ok(None);
             };
             Ok(Some(StoredStroke {
@@ -150,7 +159,7 @@ impl Store {
                     brush: Brush {
                         kind,
                         color: [r, g, b],
-                        width: row.get(4)?,
+                        width,
                         opacity: row.get(5)?,
                         curve: row.get(6)?,
                     },
@@ -161,7 +170,16 @@ impl Store {
         })?;
         let mut strokes = Vec::new();
         for row in rows {
-            strokes.extend(row?);
+            match row {
+                Ok(stroke) => strokes.extend(stroke),
+                // A value of the wrong type or out of range costs its own stroke only.
+                Err(
+                    rusqlite::Error::InvalidColumnType(..)
+                    | rusqlite::Error::IntegralValueOutOfRange(..)
+                    | rusqlite::Error::FromSqlConversionFailure(..),
+                ) => {}
+                Err(e) => return Err(e.into()),
+            }
         }
         Ok(strokes)
     }
@@ -275,6 +293,30 @@ mod tests {
         store.keep_stroke("old", "b", 0, &stroke()).unwrap();
         store.recover_move("new").unwrap();
         assert_eq!(statuses(&store, "old").len(), 1);
+    }
+
+    #[test]
+    fn a_damaged_stroke_or_sample_is_left_out_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("test.db")).unwrap();
+        for id in ["words", "color", "wide", "far"] {
+            store.keep_stroke("doc", id, 0, &stroke()).unwrap();
+        }
+        let mut far = stroke();
+        far.samples[0].x = 1e30;
+        store.keep_stroke("doc", "far", 0, &far).unwrap();
+        let damage = [
+            "UPDATE ink SET width = 'thick' WHERE id = 'words'",
+            "UPDATE ink SET color = -1 WHERE id = 'color'",
+            "UPDATE ink SET width = 1e30 WHERE id = 'wide'",
+        ];
+        for sql in damage {
+            store.conn.execute(sql, []).unwrap();
+        }
+        let kept = store.strokes("doc").unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].id, "far");
+        assert_eq!(kept[0].stroke.samples, stroke().samples[1..]);
     }
 
     #[test]

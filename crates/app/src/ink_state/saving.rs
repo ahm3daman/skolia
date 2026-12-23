@@ -1,6 +1,6 @@
 //! What of the ink is still to be kept in the database and written into the PDF (ADR-0010).
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 
 use ink::Stroke;
@@ -57,8 +57,8 @@ pub struct Unsaved {
     /// The name of every stroke of this document: what a page render is to leave out, as the app
     /// draws them itself.
     pub names: Arc<HashSet<String>>,
-    /// The save under way.
-    batch: Option<Batch>,
+    /// The saves under way, oldest first; closing or opening can start one during another.
+    batches: VecDeque<Batch>,
     /// When the ink last changed; `None` once nothing waits, or after a save that failed.
     changed: Option<f64>,
     /// Ink was loaded that the file does not have yet.
@@ -100,7 +100,7 @@ impl InkState {
     /// Seconds from `now` until the file should be written; `None` if nothing is due.
     pub fn due_in(&self, now: f64) -> Option<f64> {
         let changed = self.unsaved.changed?;
-        let idle = self.unsaved.batch.is_none() && self.live.is_none() && !self.pen.erasing;
+        let idle = self.unsaved.batches.is_empty() && self.live.is_none() && !self.pen.erasing;
         (idle && self.waiting()).then(|| (changed + PAUSE - now).max(0.0))
     }
 
@@ -121,14 +121,14 @@ impl InkState {
             }
         }
         self.unsaved.changed = None;
-        self.unsaved.batch = Some(batch.clone());
+        self.unsaved.batches.push_back(batch.clone());
         Some(batch)
     }
 
-    /// The save has ended, well or not; returns whether it was to take anything out of the file,
+    /// The oldest save has ended, well or not; returns whether it was to take anything out of the file,
     /// which moves the places of the annotations after it. What failed waits for the next change.
     pub fn save_ended(&mut self, written: bool) -> bool {
-        let Some(batch) = self.unsaved.batch.take() else {
+        let Some(batch) = self.unsaved.batches.pop_front() else {
             return false;
         };
         let removing = !batch.remove.is_empty();
@@ -228,6 +228,20 @@ mod tests {
             let batch = ink.take_batch().expect("to take out");
             assert_eq!(names(&batch), (vec![], vec!["mine"]), "{written}");
         }
+    }
+
+    #[test]
+    fn a_second_save_does_not_take_the_first_ones_reply() {
+        let mut ink = InkState::new();
+        ink.load(vec![kept("first", Status::New)]);
+        ink.take_batch();
+        ink.load(vec![kept("second", Status::New)]);
+        ink.take_batch();
+        // The replies come in the order asked.
+        ink.save_ended(false);
+        ink.save_ended(true);
+        let batch = ink.take_batch().expect("the one that failed");
+        assert_eq!(names(&batch), (vec!["first"], vec![]));
     }
 
     #[test]

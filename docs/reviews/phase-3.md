@@ -4,7 +4,8 @@ Reviewed on 2026-12-23 against the gate in `docs/phases/phase-3.md`: "Strokes fo
 visible lag, the barrel button erases, and ink shows in other readers."
 
 **Result: passed.** All three done-when lines are met. Five minor bugs were found by reading, none
-breaking the gate and none fixed yet. The tag `phase-3-done` waits for the owner.
+breaking the gate; four were fixed the same day (see "Fixed after the review"). The tag `phase-3-done`
+waits for the owner.
 
 Scope: `phase-2-done..HEAD` (76 files). Evidence is from this session, except where a line says the
 owner confirmed it by hand: they chose to let their pen checks of 22 and 23 December stand.
@@ -50,6 +51,18 @@ checked the first in the code myself.
    one bad row fails the whole document (`notes/src/ink.rs`).
 5. A second save started during the first replaces its record in memory (`ink_state/saving.rs`). No harm
    found on the paths traced.
+
+### Fixed after the review
+
+At the owner's request. Each has a test that failed before its fix; `scripts/check.ps1` then passed
+with 207 tests. Not run again by hand in the app.
+
+1. No ink is drawn or erased while another file is opening, so none can miss the old PDF.
+2. The app now says the drawing is not saved.
+4. A stroke with damaged values, or a sample off any page, is left out alone.
+5. Saves under way are kept in order, each settled by its own reply.
+
+Not fixed: 3. Telling identical copies apart changes how documents are identified, which F4.1 builds on.
 
 ## Rules and ADRs
 

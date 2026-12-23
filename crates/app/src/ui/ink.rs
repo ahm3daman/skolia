@@ -18,6 +18,11 @@ pub(super) fn on_page(
     geom: &PageGeom,
     background: &egui::Response,
 ) {
+    // Another file is about to take this one's place: ink drawn or rubbed off now would be lost.
+    if state.opening {
+        paint(ui, state, page, geom);
+        return;
+    }
     // An armed tool takes the pen too.
     let may_start =
         state.tool.is_none() && (background.is_pointer_button_down_on() || background.clicked());

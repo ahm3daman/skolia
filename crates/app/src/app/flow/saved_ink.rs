@@ -155,3 +155,36 @@ fn ink_that_cannot_be_written_stays_and_is_said_once() {
     assert_eq!(annotations(&path), 2);
     assert_eq!(kept(&db, &path), [Status::Saved, Status::Saved]);
 }
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn no_ink_is_taken_or_rubbed_off_while_another_file_is_on_its_way() {
+    let (dir, path, db) = copy();
+    let other = dir.path().join("other.pdf");
+    std::fs::copy(&path, &other).expect("copy");
+    let mut window = open_at(&path, Some(db.clone()));
+    draw(&mut window, 200.0);
+    window.app.state.open_file(other.clone());
+    assert!(window.app.state.opening);
+    window.until("the other file", |s| !s.opening && rendered(s));
+
+    draw(&mut window, 200.0);
+    // As between picking a file and seeing it.
+    window.app.state.opening = true;
+    draw(&mut window, 400.0);
+    assert_eq!(on_screen(&window), 1);
+    window.key(Key::E, Modifiers::NONE);
+    window.drag(pos2(400.0, 190.0), pos2(400.0, 240.0));
+    assert_eq!(on_screen(&window), 1);
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn ink_on_a_file_that_could_not_be_identified_is_said_to_be_unsaved() {
+    let (_dir, path, db) = copy();
+    let mut window = open_at(&path, Some(db));
+    window.app.state.doc_key = None;
+    draw(&mut window, 200.0);
+    let said = window.app.state.save_error.clone().expect("said");
+    assert!(said.contains("Drawing not saved"), "{said}");
+}
