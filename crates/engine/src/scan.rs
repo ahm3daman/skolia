@@ -189,6 +189,9 @@ mod tests {
             .scan_box(doc, 9, (10.0, 70.0, 50.0, 90.0), 0)
             .is_err());
         handle.close(doc);
+        // While another test's long save runs, a scan is answered before the close; an open waits
+        // its turn behind it.
+        handle.open(file.path().to_owned()).expect("should open");
         assert!(handle
             .scan_box(doc, 0, (10.0, 70.0, 50.0, 90.0), 0)
             .is_err());

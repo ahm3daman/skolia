@@ -108,7 +108,9 @@ impl Driven {
 
     #[track_caller]
     fn until(&mut self, what: &str, done: impl Fn(&State) -> bool) {
-        for _ in 0..1000 {
+        // A minute at least: every test shares one Pdfium thread, and on a busy laptop five
+        // seconds were too few.
+        for _ in 0..12_000 {
             self.frame(Vec::new());
             if done(&self.app.state) {
                 return;
