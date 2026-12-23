@@ -17,6 +17,14 @@ fn page(window: &Driven) -> egui::Rect {
     found.expect("a notebook page")
 }
 
+/// Where a picture on the notebook's first page is.
+fn picture_at(window: &Driven, clip: &crate::clips::Clip) -> egui::Rect {
+    let paper = page(window);
+    let scale = paper.width() / crate::ui::notebook::PAGE.0;
+    let corner = paper.min + vec2(clip.at.0, clip.at.1) * scale;
+    egui::Rect::from_min_size(corner, vec2(clip.size.0, clip.size.1) * scale)
+}
+
 fn open(path: &std::path::Path, db: &std::path::Path) -> Driven {
     let mut window = open_at(path, Some(db.to_owned()));
     window.size = vec2(1200.0, 700.0);
@@ -164,7 +172,16 @@ fn a_box_is_dragged_into_the_notebook_keeps_its_link_and_stays() {
     // Its link asks for the place it came from.
     window.rest();
     window.app.state.view.history = Default::default();
-    window.press("p. 1 \u{2197}");
+    let link = "p. 1 \u{2197}";
+    window.frame(vec![Event::PointerMoved(pos2(5.0, 5.0))]);
+    window.rest();
+    assert_eq!(window.find(link), None, "only with the pointer on it");
+    let first = picture_at(&window, &clip);
+    window.frame(vec![Event::PointerMoved(first.center())]);
+    window.rest();
+    let at = window.find(link).expect("the link");
+    assert!(!first.contains(at), "{at:?} covers {first:?}");
+    window.press(link);
     assert_eq!(
         window.app.state.view.jump_to_note, None,
         "taken by the viewer"
@@ -180,10 +197,7 @@ fn a_box_is_dragged_into_the_notebook_keeps_its_link_and_stays() {
     // Removed from its menu, just after the frame has painted it: `Driven::frame` checks that
     // the picture outlasts that frame.
     window.rest();
-    let paper = page(&window);
-    let scale = paper.width() / crate::ui::notebook::PAGE.0;
-    let middle = vec2(clip.at.0 + clip.size.0 / 2.0, clip.at.1 + clip.size.1 / 2.0);
-    window.secondary_click(paper.min + middle * scale);
+    window.secondary_click(picture_at(&window, &clip).center());
     window.press("Remove picture");
     assert_eq!(window.app.state.doc.notes.pictures.len(), 1);
 }

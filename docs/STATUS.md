@@ -1,13 +1,14 @@
 # Status
 
 - Current phase: 5 — Reading tools (plan approved, in `docs/phases/phase-5.md`)
-- Next task: the owner's checklist in `docs/phases/phase-5.md`, then `/phase-review 5`
+- Next task: `/phase-review 5` (the owner's checklist has passed)
 - Blocked on: nothing
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: A notebook picture's page link shows only with the pointer on it, beside the picture instead of over it (owner's request).
 - 2026-12-23: Fixed a crash on dismissing an equation, possible in split view too: a picture freed in the frame that paints it. Added Google to the right-click searches.
-- 2026-12-23: Owner's checks: 3, 4, 6 to 13 pass (580-page scan made searchable in under a minute, fine in Acrobat); 1, 2 and 5 to be tried again.
+- 2026-12-23: Owner's checklist for phase 5 passed, all 13 steps (580-page scan made searchable in under a minute, fine in Acrobat); AMD's Ctrl+Shift+L shortcut changed.
 - 2026-12-23: F5.6 finished: OCR words in an empty font keep every letter (`ő`, Greek); Tesseract read its first pages, as well as Windows but at 0.46 s a page, not 0.06 (ADR-0017).
 - 2026-12-23: F5.7 faster: the decoder keeps a cache (ADR-0018), same tokens on 21 pictures; 100 take 0.3 s (was 1.2), 296 0.7 s (was 5.5), 502 1.1 s (was 14.7).
 - 2026-12-23: F5.7 done: Ctrl+Shift+L copies a boxed equation's LaTeX (ADR-0018); 18 of 18 corpus boxes right in 0.35 to 0.8 s, first use 2 s, long ones 1 to 3 s; owner yet to try it.
@@ -66,7 +67,6 @@
 - 2026-12-19: F1.2 rendering and cache, F1.1 workspace; phase 0 done (ADR-0002 pen, ADR-0003 Pdfium annotations).
 
 ## Open before Phase 4
-- Owner to decide: AMD's Adrenalin software takes Ctrl+Shift+L for performance logging on this laptop; change it there, or give the equation reader another key.
 - Before a release is shared: collect the licences of the libraries in Tesseract's 30 DLLs, some of them LGPL. The owner decided that Tesseract ships (ADR-0017).
 - F5.6 leaves out a page with any real text on it, even a stamped line; words of a page scanned upside down select in the wrong order, and Poppler mixes up the lines of a leaning page.
 - F5.6: a page that cannot be drawn or read stops the whole job, named in the message, and nothing is written.
