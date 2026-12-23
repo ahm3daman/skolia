@@ -328,4 +328,13 @@ fn of_two_views_only_the_one_in_use_has_it_and_each_keeps_its_place() {
     window.f6();
     window.rest();
     assert_eq!(dimmed(&window), right);
+
+    // Put away and taken up on one side, it starts afresh on both.
+    window.f6();
+    window.tap(Key::F7);
+    window.tap(Key::F7);
+    window.f6();
+    window.rest();
+    let now = window.band().map(|_| window.read());
+    assert_ne!(now, Some(right));
 }

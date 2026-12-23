@@ -147,6 +147,8 @@ fn words_lie_where_they_were_read_on_every_kind_of_page_and_nothing_looks_differ
         "/Rotate 270",
         "/CropBox [40 60 260 380]",
         "/Rotate 90 /CropBox [40 60 260 380]",
+        "/Rotate 180 /CropBox [40 60 260 380]",
+        "/Rotate 270 /CropBox [40 60 260 380]",
         // In place of the box before it.
         "/MediaBox [0 1000 300 1400]",
         "",
@@ -157,6 +159,12 @@ fn words_lie_where_they_were_read_on_every_kind_of_page_and_nothing_looks_differ
     let last = pages.len() as u32 - 1;
     let before: Vec<_> = (0..=last).map(|i| read(&handle, doc, i)).collect();
     assert_eq!(text(&before[last as usize].1), "real");
+    for (i, size) in (0..last).zip(&info.page_sizes) {
+        // The picture that is read is of the page as displayed.
+        let scan = handle.scan(doc, i, 10_000).expect("page").expect("no text");
+        let (wide, high) = (scan.width as f32 / size.0, scan.height as f32 / size.1);
+        assert!(scan.size == *size && (wide - high).abs() < 0.01, "page {i}");
+    }
 
     let (first, second) = ((20.0, 150.0, 80.0, 162.0), (90.0, 150.0, 130.0, 162.0));
     let words = || vec![level("Erdős", first), level("“Łódź.”", second)];

@@ -1,6 +1,6 @@
 //! The OCR that is part of Windows.
 
-use engine::Scan;
+use engine::{Progress, Scan};
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
 use windows::Media::Ocr::OcrEngine;
 use windows::Storage::Streams::DataWriter;
@@ -68,7 +68,7 @@ impl Reader for WindowsOcr {
         self.largest_side
     }
 
-    fn read(&self, picture: &Scan) -> Result<Reading, String> {
+    fn read(&self, picture: &Scan, _: &Progress) -> Result<Reading, String> {
         self.recognise(picture).map_err(|e| e.message())
     }
 }

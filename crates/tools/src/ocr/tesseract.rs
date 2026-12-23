@@ -1,35 +1,38 @@
 //! Tesseract, run as a program of its own, for a Windows without English OCR (ADR-0017).
 
-use std::io::Write;
+use std::io::{ErrorKind, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
 
-use engine::Scan;
+use engine::{Progress, Scan};
 
 use super::{ReadWord, Reader, Reading};
 
 /// `CREATE_NO_WINDOW`: no console flashes up for every page.
 const NO_WINDOW: u32 = 0x0800_0000;
+/// For one picture. A page takes about half a second; one at the largest size took 8.
+const LONGEST: Duration = Duration::from_secs(120);
+const PROGRAM: &str = "tesseract.exe";
+const DATA: &str = "tessdata";
 
 /// The program and its language data, both in one folder.
 pub(super) struct Tesseract {
-    program: PathBuf,
-    data: PathBuf,
+    folder: PathBuf,
 }
 
 impl Tesseract {
     /// Or which part of it is missing from `folder`.
     pub(super) fn new(folder: &Path) -> Result<Self, String> {
-        let program = folder.join("tesseract.exe");
-        let data = folder.join("tessdata");
-        if !program.is_file() {
-            return Err("tesseract.exe is not installed with Skolia".into());
+        if !folder.join(PROGRAM).is_file() {
+            return Err(format!("{PROGRAM} is not installed with Skolia"));
         }
-        if !data.join("eng.traineddata").is_file() {
+        if !folder.join(DATA).join("eng.traineddata").is_file() {
             return Err("its English data, eng.traineddata, is missing".into());
         }
-        Ok(Self { program, data })
+        let folder = folder.to_owned();
+        Ok(Self { folder })
     }
 }
 
@@ -39,38 +42,95 @@ impl Reader for Tesseract {
         10_000
     }
 
-    fn read(&self, picture: &Scan) -> Result<Reading, String> {
-        let failed = |e: std::io::Error| format!("Tesseract could not be run: {e}");
-        let mut child = Command::new(&self.program)
+    fn read(&self, picture: &Scan, progress: &Progress) -> Result<Reading, String> {
+        let mut command = Command::new(self.folder.join(PROGRAM));
+        command
             .args(["stdin", "stdout", "-l", "eng", "--dpi", "200"])
-            .arg("--tessdata-dir")
-            .arg(&self.data)
-            // Its remarks go nowhere: nobody reads them while the picture is sent, and a full pipe
-            // would hold it up for ever.
-            .args(["-c", "tessedit_create_tsv=1", "-c", "debug_file=NUL"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .creation_flags(NO_WINDOW)
-            .spawn()
-            .map_err(failed)?;
-        // It reads the whole picture before it writes a word. If it gives up sooner, what it says
-        // is worth more than the broken pipe.
-        let sent = child.stdin.take().map(|mut stdin| {
-            write!(stdin, "P5\n{} {}\n255\n", picture.width, picture.height)
-                .and_then(|()| stdin.write_all(&picture.grey))
-        });
-        let output = child.wait_with_output().map_err(failed)?;
-        if !output.status.success() {
-            let said = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("Tesseract failed: {}", said.trim()));
-        }
-        sent.transpose().map_err(failed)?;
+            // It stops in a folder with letters outside the system's code page, as that of the PDF
+            // may be.
+            .current_dir(&self.folder)
+            .args(["--tessdata-dir", DATA])
+            .args(["-c", "tessedit_create_tsv=1", "-c", "debug_file=NUL"]);
+        let table = run(&mut command, picture, progress, LONGEST).map_err(|why| {
+            if self.folder.as_os_str().is_ascii() || progress.cancelled() {
+                return why;
+            }
+            let folder = self.folder.display();
+            format!("{why}. It may not run in {folder}: move Skolia to a folder with a plain name")
+        })?;
         let middle = (picture.width as f32 / 2.0, picture.height as f32 / 2.0);
-        let mut lines = lines(&String::from_utf8_lossy(&output.stdout));
+        let mut lines = lines(&String::from_utf8_lossy(&table));
         lines.retain(|line| !runs_down(line));
         Ok(straightened(lines, middle))
     }
+}
+
+fn failed(e: std::io::Error) -> String {
+    format!("Tesseract could not be run: {e}")
+}
+
+/// Gives `picture` to the program and returns what it writes. Ends it when `progress` is
+/// cancelled, or once it has taken `longest`.
+fn run(
+    command: &mut Command,
+    picture: &Scan,
+    progress: &Progress,
+    longest: Duration,
+) -> Result<Vec<u8>, String> {
+    let piped = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = piped.creation_flags(NO_WINDOW).spawn().map_err(failed)?;
+    let (stdin, stdout, stderr) = (child.stdin.take(), child.stdout.take(), child.stderr.take());
+    // Each pipe on a thread of its own, as a full or an empty one would hold us up for ever.
+    std::thread::scope(|scope| {
+        let sent = scope.spawn(|| {
+            let mut stdin = stdin.ok_or(ErrorKind::BrokenPipe)?;
+            write!(stdin, "P5\n{} {}\n255\n", picture.width, picture.height)?;
+            stdin.write_all(&picture.grey)
+        });
+        let written = scope.spawn(|| all_of(stdout));
+        let said = scope.spawn(|| all_of(stderr));
+        let status = wait(&mut child, progress, longest)?;
+        let ended = |_| "Tesseract could not be listened to".to_owned();
+        let said = said.join().map_err(ended)?.map_err(failed)?;
+        // If it gives up early, what it says is worth more than the broken pipe.
+        if !status.success() {
+            let said = String::from_utf8_lossy(&said);
+            return Err(format!("Tesseract failed: {}", said.trim()));
+        }
+        sent.join().map_err(ended)?.map_err(failed)?;
+        written.join().map_err(ended)?.map_err(failed)
+    })
+}
+
+/// Everything that comes out of `pipe`.
+fn all_of(pipe: Option<impl Read>) -> std::io::Result<Vec<u8>> {
+    let mut all = Vec::new();
+    if let Some(mut pipe) = pipe {
+        pipe.read_to_end(&mut all)?;
+    }
+    Ok(all)
+}
+
+/// Waits for `child` to end by itself; if it is not to go on, ends it and says why.
+fn wait(child: &mut Child, progress: &Progress, longest: Duration) -> Result<ExitStatus, String> {
+    let start = Instant::now();
+    let why = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) if progress.cancelled() => break "cancelled".into(),
+            Ok(None) if start.elapsed() > longest => {
+                break format!("Tesseract took more than {} seconds", longest.as_secs());
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(5)),
+            Err(e) => break failed(e),
+        }
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    Err(why)
 }
 
 /// Whether `line` is printed along the side. Tesseract reads one way of these too, but its words'
@@ -172,6 +232,8 @@ fn lines(table: &str) -> Vec<Vec<ReadWord>> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering;
+
     use super::*;
 
     /// Written by hand, for what the corpus does not bring up.
@@ -250,12 +312,40 @@ mod tests {
 
         // Not a program at all: an error, no panic.
         let broken = Tesseract::new(folder.path()).expect("all there");
-        let picture = Scan {
-            width: 1,
-            height: 1,
-            grey: vec![255],
+        assert!(broken.read(&blank(1), &Progress::default()).is_err());
+    }
+
+    fn blank(side: usize) -> Scan {
+        Scan {
+            width: side,
+            height: side,
+            grey: vec![255; side * side],
             size: (1.0, 1.0),
+        }
+    }
+
+    #[test]
+    fn a_program_that_hangs_is_ended() {
+        // Takes a minute, and never the picture, which is more than a pipe holds.
+        let hang = |progress: &Progress, longest| {
+            let start = Instant::now();
+            let mut command = Command::new("ping");
+            command.args(["-n", "60", "127.0.0.1"]);
+            let read = run(&mut command, &blank(1000), progress, longest);
+            assert!(start.elapsed() < Duration::from_secs(20));
+            read.expect_err("no table")
         };
-        assert!(broken.read(&picture).is_err());
+        let second = Duration::from_secs(1);
+        let late = hang(&Progress::default(), second);
+        assert_eq!(late, "Tesseract took more than 1 seconds");
+
+        let progress = Progress::default();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(second);
+                progress.cancel.store(true, Ordering::Relaxed);
+            });
+            assert_eq!(hang(&progress, LONGEST), "cancelled");
+        });
     }
 }

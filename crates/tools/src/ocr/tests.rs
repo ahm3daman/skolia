@@ -226,7 +226,7 @@ impl Reader for Stops<'_> {
         500
     }
 
-    fn read(&self, _: &Scan) -> Result<Reading, String> {
+    fn read(&self, _: &Scan, _: &Progress) -> Result<Reading, String> {
         self.0.set(self.0.get() + 1);
         match self.1 {
             Some(progress) => progress.cancel.store(true, Ordering::Relaxed),
@@ -275,6 +275,36 @@ fn tesseract_reads_pages_of_any_size() {
     reads_blanks_of_any_size(&tesseract.expect("all of Tesseract"));
 }
 
+#[test]
+#[ignore = "needs vendor/tesseract/tessdata/eng.traineddata and the program beside it"]
+fn tesseract_in_a_folder_it_cannot_run_in_says_what_to_do() {
+    let from = root().join("vendor/tesseract");
+    // Beside the original, as a file cannot be linked to from another drive.
+    let dir = tempfile::tempdir_in(root().join("target")).expect("temp dir");
+    let folder = dir.path().join("Őrült Ωμέγα книги");
+    std::fs::create_dir_all(folder.join("tessdata")).expect("folder");
+    for part in ["", "tessdata"] {
+        for file in std::fs::read_dir(from.join(part)).expect("a folder") {
+            let file = file.expect("a file");
+            if file.path().is_file() {
+                let to = folder.join(part).join(file.file_name());
+                std::fs::hard_link(file.path(), to).expect("links");
+            }
+        }
+    }
+    let tesseract = tesseract::Tesseract::new(&folder).expect("all of Tesseract");
+    let blank = Scan {
+        width: 30,
+        height: 30,
+        grey: vec![255; 900],
+        size: (30.0, 30.0),
+    };
+    // A Windows set to UTF-8 can.
+    if let Err(why) = tesseract.read(&blank, &Progress::default()) {
+        assert!(why.contains("move Skolia to a folder"), "{why}");
+    }
+}
+
 fn reads_blanks_of_any_size(reader: &dyn Reader) {
     let limit = reader.largest_side() as usize;
     for (width, height) in [(1, 1), (30, 30), (3, 500), (limit, 40), (0, 0)] {
@@ -284,7 +314,8 @@ fn reads_blanks_of_any_size(reader: &dyn Reader) {
             grey: vec![255; width * height],
             size: (width as f32, height as f32),
         };
-        let read = reader.read(&scan).map(|r| r.lines.len());
+        let read = reader.read(&scan, &Progress::default());
+        let read = read.map(|r| r.lines.len());
         println!("{width} x {height}: {read:?}");
         assert!(read == Ok(0) || width == 0, "{width} x {height}: {read:?}");
     }

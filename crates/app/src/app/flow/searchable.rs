@@ -211,3 +211,46 @@ fn cancelled_closed_or_changed_on_disk_the_file_stays_as_it_was() {
     let closed = "scan_book.pdf was closed before it was made searchable.";
     assert_eq!(said.as_deref(), Some(closed));
 }
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn picked_again_while_it_is_read_the_file_is_not_written() {
+    let (_dir, path, db) = scan();
+    let original = std::fs::read(&path).expect("read");
+    let mut window = open_at(&path, Some(db));
+    searchable::start(&mut window.app.state);
+    window.app.state.open_file(path.clone());
+    let work = window.app.state.doc.searchable.as_ref();
+    let (_, progress, _) = work.and_then(Searchable::work).expect("still ending");
+    assert!(progress.cancelled());
+    window.until("it read again", |s| !s.view.opening && rendered(s));
+    let said = window.app.state.save_error.as_deref();
+    let closed = "scan_book.pdf was closed before it was made searchable.";
+    assert_eq!(said, Some(closed));
+    assert_eq!(std::fs::read(&path).expect("read"), original);
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn the_hit_in_hand_is_still_in_hand_once_there_are_more() {
+    let (_dir, path, db) = scan();
+    let mut window = open_at(&path, Some(db));
+    window.key(Key::F, Modifiers::CTRL);
+    window.rest();
+    window.type_text("the");
+    window.until("the search", |s| !s.view.search.is_searching());
+    // Page 4 is the one with text.
+    window.app.state.view.search.go_next();
+    let in_hand = |window: &Driven| {
+        let search = &window.app.state.view.search;
+        let hit = &search.hits[search.current.expect("a hit in hand")];
+        (hit.page_index, hit.rects.clone())
+    };
+    let before = in_hand(&window);
+    assert_eq!(before.0, 3);
+    window.press(ASK);
+    window.ends_with(DONE);
+    window.until("the search", |s| !s.view.search.is_searching());
+    assert!(window.app.state.view.search.current > Some(1));
+    assert_eq!(in_hand(&window), before);
+}

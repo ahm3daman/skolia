@@ -126,6 +126,16 @@ fn close_again(state: &State, opened: &Opened) {
     }
 }
 
+/// Makes `view` ready for its document read again, at the same place.
+fn start_over(view: &mut View) {
+    let mut fresh = view.at_same_place();
+    fresh.id = view.id;
+    // It may have picked another file itself, which is still to come.
+    fresh.opening = view.opening && !view.rereading;
+    fresh.open_at = view.open_at.take();
+    *view = fresh;
+}
+
 impl State {
     /// Shows an opened file in the view that asked for it, whichever is in use by now.
     pub(super) fn show_opened(&mut self, opened: Opened) {
@@ -178,11 +188,25 @@ impl State {
         let current = self.doc.handle();
         let beside = self.other.as_ref().and_then(|other| other.doc.as_ref());
         if is_twin(beside.and_then(Document::handle)) {
-            close_again(self, &opened);
             self.close_document();
             if let Some(doc) = self.other.as_mut().and_then(|other| other.doc.take()) {
                 self.doc = doc;
             }
+            // Another program has written it since: both show it as it is now, unless that would
+            // lose words being typed, which `hold` then says.
+            let changed = opened.key.is_some() && opened.key != self.doc.key;
+            if !changed || note_editor::hold(self) {
+                close_again(self, &opened);
+                return;
+            }
+            // Kept for the question whether to bring it along.
+            self.send_ink_notes(0.0);
+            self.with_other(crate::ui::selection_bar::drop_pending);
+            if let Some(other) = &mut self.other {
+                start_over(&mut other.view);
+            }
+            self.close_document();
+            self.doc = Document::new(opened);
             return;
         }
         if shared && is_twin(current) {
@@ -192,12 +216,7 @@ impl State {
                 close_again(self, &opened);
                 return;
             };
-            let mut view = other.view.at_same_place();
-            view.id = other.view.id;
-            // It may have picked another file itself, which is still to come.
-            view.opening = !other.view.rereading;
-            view.open_at = other.view.open_at.take();
-            other.view = view;
+            start_over(&mut other.view);
             self.close_document();
         } else if shared {
             // The old one stays with the other view.

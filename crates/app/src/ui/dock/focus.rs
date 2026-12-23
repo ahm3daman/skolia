@@ -5,6 +5,7 @@ use egui_dock::DockState;
 
 use super::{in_front, show_tab, Pane};
 use crate::app::{SideAsk, State};
+use crate::ui::note_editor;
 
 /// Stops egui also moving the keyboard focus on Ctrl+Tab, which would leave the brush keys dead.
 /// Call before anything that can take focus.
@@ -79,6 +80,13 @@ pub fn choose_side(ctx: &Context, dock: &mut DockState<Pane>, state: &mut State)
     state.answer_side_ask();
     if state.view.id != was {
         show_tab(dock, Pane::View(state.view.id));
+        // Or what is typed next would still go into the find box of the side left.
+        ctx.memory_mut(|memory| {
+            if let Some(id) = memory.focused() {
+                memory.surrender_focus(id);
+            }
+        });
+        note_editor::take_keyboard(state);
     }
     let front = in_front(dock, &Pane::View(state.view.id));
     let hidden = matches!(front, Some(Pane::View(id)) if id != state.view.id);

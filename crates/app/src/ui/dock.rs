@@ -175,10 +175,9 @@ pub fn show(ctx: &Context, dock: &mut DockState<Pane>, state: &mut State) {
         }
         // One toolbar for both sides, over them.
         if split {
-            if open {
-                let zoom = toolbar::show(ui, state, state.view.scale);
-                state.view.zoom_request = zoom;
-            }
+            // Also over a file that did not open: the split can only be ended with the mouse here.
+            let zoom = toolbar::show(ui, state, state.view.scale);
+            state.view.zoom_request = zoom.filter(|_| open);
             show_save_error(ui, state);
             searchable::show(ui, state);
         }

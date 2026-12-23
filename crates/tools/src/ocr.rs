@@ -43,7 +43,8 @@ struct Reading {
 trait Reader {
     /// The longest side of a picture it takes, in pixels.
     fn largest_side(&self) -> u32;
-    fn read(&self, picture: &Scan) -> Result<Reading, String>;
+    /// May give up, with an error, once `progress` is cancelled.
+    fn read(&self, picture: &Scan, progress: &Progress) -> Result<Reading, String>;
 }
 
 /// What was read in a document.
@@ -106,7 +107,13 @@ fn read_with(
         match scan {
             None => found.had_text += 1,
             Some(scan) => {
-                let words = page::read(reader, scan, progress).map_err(failed)?;
+                let words = page::read(reader, scan, progress).map_err(|why| {
+                    if progress.cancelled() {
+                        OcrError::Cancelled
+                    } else {
+                        failed(why)
+                    }
+                })?;
                 if words.is_empty() {
                     found.empty += 1;
                 } else {

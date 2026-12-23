@@ -18,7 +18,7 @@ pub(super) fn read(
     scan: Scan,
     progress: &Progress,
 ) -> Result<Vec<Word>, String> {
-    let mut best = (0, reader.read(&scan)?);
+    let mut best = (0, reader.read(&scan, progress)?);
     if doubtful(&best.1) {
         let mut turned = scan.clone();
         for turns in 1..4 {
@@ -26,7 +26,7 @@ pub(super) fn read(
                 break;
             }
             turned = quarter_turn(&turned);
-            let reading = reader.read(&turned)?;
+            let reading = reader.read(&turned, progress)?;
             if long_words(&reading) > long_words(&best.1) {
                 best = (turns, reading);
             }
@@ -191,7 +191,7 @@ mod tests {
             100
         }
 
-        fn read(&self, picture: &Scan) -> Result<Reading, String> {
+        fn read(&self, picture: &Scan, _: &Progress) -> Result<Reading, String> {
             let text = if picture.grey[0] == 0 { self.0 } else { self.1 };
             let words = text.split_whitespace();
             Ok(Reading {

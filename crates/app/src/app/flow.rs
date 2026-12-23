@@ -30,6 +30,7 @@ mod side_notes;
 mod sidebar;
 /// Two places in one PDF, or two PDFs, side by side.
 mod split;
+mod split_faults;
 /// Each change in a split window ends up in its own file.
 mod split_files;
 mod web_search;

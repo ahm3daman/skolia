@@ -15,8 +15,9 @@ pub struct SearchState {
     cancel: Arc<AtomicBool>,
     /// Set for one frame after `current` changes, so the viewer scrolls it into view.
     pub jump_to_hit: bool,
-    /// Whether the first hit of this search leaves the view where it is.
-    stay: bool,
+    /// Where the hit in hand was before searching again: its page, and how many are before it
+    /// there. That one, or the next after it, is then taken in hand and the view left alone.
+    stay: Option<(u32, usize)>,
     /// Set once a search jump is in the history, so the jumps made while the query is still
     /// being typed add no more. Cleared by next/previous and by closing the bar.
     pub jump_recorded: bool,
@@ -33,7 +34,7 @@ impl SearchState {
             rx: None,
             cancel: Arc::new(AtomicBool::new(false)),
             jump_to_hit: false,
-            stay: false,
+            stay: None,
             jump_recorded: false,
             request_focus: false,
         }
@@ -56,7 +57,7 @@ impl SearchState {
             .store(true, std::sync::atomic::Ordering::Relaxed);
         self.hits.clear();
         self.current = None;
-        self.stay = false;
+        self.stay = None;
         if query.is_empty() {
             self.rx = None;
             return;
@@ -67,32 +68,51 @@ impl SearchState {
 
     /// Searches again, as the document's words have changed, without taking the reader anywhere.
     pub fn refresh(&mut self, engine: &EngineHandle, doc: DocHandle) {
+        let in_hand = self.current.and_then(|i| Some((i, self.hits.get(i)?)));
+        let in_hand = in_hand.map(|(i, hit)| {
+            let page = hit.page_index;
+            let before = self.hits[..i].iter().rev();
+            (page, before.take_while(|h| h.page_index == page).count())
+        });
+        let stay = in_hand.or(self.stay).unwrap_or_default();
         self.start_search(engine, doc, self.query.clone());
-        self.stay = true;
+        self.stay = Some(stay);
+    }
+
+    /// Adds a hit; they come in the order of the pages.
+    fn add(&mut self, hit: SearchHit) {
+        let page = hit.page_index;
+        self.hits.push(hit);
+        if self.current.is_some() {
+            return;
+        }
+        let last = self.hits.len() - 1;
+        let reached = self.stay.is_none_or(|(stay, before)| {
+            let here = self.hits.iter().rev();
+            let here = here.take_while(|h| h.page_index == page).count();
+            page > stay || (page == stay && here > before)
+        });
+        if reached {
+            self.current = Some(last);
+            self.jump_to_hit = self.stay.is_none();
+        }
+    }
+
+    /// No more hits are to come.
+    fn ended(&mut self) {
+        self.rx = None;
+        if self.current.is_none() && !self.hits.is_empty() {
+            self.current = Some(0);
+        }
     }
 
     /// Drains whatever search results have arrived since the last frame.
     pub fn poll(&mut self) {
-        let Some(rx) = &self.rx else { return };
-        loop {
+        while let Some(rx) = &self.rx {
             match rx.try_recv() {
-                Ok(SearchUpdate::Hit(hit)) => {
-                    let is_first = self.hits.is_empty();
-                    self.hits.push(hit);
-                    if is_first {
-                        self.current = Some(0);
-                        self.jump_to_hit = !self.stay;
-                    }
-                }
-                Ok(SearchUpdate::Done) => {
-                    self.rx = None;
-                    break;
-                }
+                Ok(SearchUpdate::Hit(hit)) => self.add(hit),
                 Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    self.rx = None;
-                    break;
-                }
+                Ok(SearchUpdate::Done) | Err(TryRecvError::Disconnected) => self.ended(),
             }
         }
     }
@@ -152,6 +172,28 @@ mod tests {
         search.current = Some(0);
         search.go_previous();
         assert_eq!(search.current, Some(2));
+    }
+
+    #[test]
+    fn searched_again_the_hit_in_hand_or_the_next_after_it_is_kept() {
+        let found = |stay, pages: &[u32]| {
+            let mut search = SearchState::new();
+            search.stay = stay;
+            for &page_index in pages {
+                search.add(SearchHit {
+                    page_index,
+                    rects: Vec::new(),
+                });
+            }
+            search.ended();
+            (search.current, search.jump_to_hit)
+        };
+        assert_eq!(found(None, &[2, 2]), (Some(0), true));
+        assert_eq!(found(Some((2, 1)), &[0, 1, 2, 2, 2]), (Some(3), false));
+        // Fewer on its page than there were, or none after it at all.
+        assert_eq!(found(Some((2, 1)), &[0, 2, 4]), (Some(2), false));
+        assert_eq!(found(Some((2, 1)), &[0, 1]), (Some(0), false));
+        assert_eq!(found(Some((2, 1)), &[]), (None, false));
     }
 
     #[test]

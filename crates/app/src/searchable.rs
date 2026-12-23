@@ -4,6 +4,7 @@
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
+use std::time::Duration;
 
 use engine::{Change, Progress, TextLayer};
 use tools::ocr::{self, Found};
@@ -149,6 +150,15 @@ pub fn closing(state: &mut State) {
         cancel(state);
         let said = format!("{} was closed before it was made searchable.", name(state));
         annotations::say(state, said);
+    }
+}
+
+/// The program is about to end: stops the reading, and waits a moment for it to end Tesseract,
+/// which would go on without us.
+pub fn leave(state: &State) {
+    if let Some(Searchable::Reading { rx, .. }) = &state.doc.searchable {
+        cancel(state);
+        let _ = rx.recv_timeout(Duration::from_secs(1));
     }
 }
 

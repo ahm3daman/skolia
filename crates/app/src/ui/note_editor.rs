@@ -179,6 +179,14 @@ pub fn close(state: &mut State) -> Option<Editor> {
     Some(editor)
 }
 
+/// Gives the keyboard to the editor opened in the view in use, if there is one.
+pub(super) fn take_keyboard(state: &mut State) {
+    let view = state.view.id;
+    if let Some(editor) = state.doc.editor.as_mut().filter(|e| e.view == view) {
+        editor.focus = true;
+    }
+}
+
 /// What `hold` says, so that cancelling can take it back.
 fn held(editor: &Editor) -> String {
     format!("Save or cancel the {} first.", editor.noun())

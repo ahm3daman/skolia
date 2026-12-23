@@ -6,7 +6,7 @@ use std::time::Duration;
 use eframe::egui::Context;
 
 use super::State;
-use crate::annotations;
+use crate::{annotations, searchable};
 
 impl State {
     /// Reads which pointer is in use in the window `ctx` is painting, before anything there that
@@ -43,7 +43,7 @@ impl State {
         self.save_ink();
     }
 
-    fn send_ink_notes(&mut self, now: f64) {
+    pub(super) fn send_ink_notes(&mut self, now: f64) {
         let notes = self.doc.ink.take_notes(now);
         if notes.is_empty() {
             return;
@@ -86,6 +86,10 @@ impl State {
         self.view.open_at = None;
         // Read again, it is replaced in both views.
         let again = matches!(&self.doc.opened, Some(opened) if opened.path == path);
+        if again {
+            // Read to the end meanwhile, its words would be written behind the back of the new one.
+            searchable::closing(self);
+        }
         if let Some(other) = self.other.as_mut().filter(|o| again && o.doc.is_none()) {
             other.view.rereading |= !other.view.opening;
             other.view.opening = true;

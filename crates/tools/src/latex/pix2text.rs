@@ -181,6 +181,10 @@ impl Writer<'_> {
                 past.push((name.replacen("present", "past", 1), value));
             }
         }
+        if scores.is_empty() {
+            // Or a wrong model file would pass for a picture without an equation.
+            return Err(ort::Error::new("the decoder gave no scores"));
+        }
         self.past = past;
         Ok(scores)
     }

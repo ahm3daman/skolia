@@ -107,9 +107,8 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, doc: DocHandle, lines: &[Rect
 
     let place = |size| position(first, last, size, area);
     let colors = &mut state.palette;
-    let (wanted, changed) = float(ui, Id::new("selection_bar"), place, |ui| {
-        buttons(ui, colors)
-    });
+    let id = Id::new("selection_bar");
+    let (wanted, changed) = float(ui, id, area.width(), place, |ui| buttons(ui, colors));
     if changed {
         state.library.save_palette(state.palette.clone());
     }
@@ -128,11 +127,12 @@ pub(super) fn number_key(ctx: &Context) -> Option<usize> {
 }
 
 /// Draws a row of `contents` in a popup frame, in `ui`'s own layer: a layer of its own would
-/// swallow the wheel whenever the page scrolled it under the pointer. `place` turns the popup's
-/// size into its top-left corner.
+/// swallow the wheel whenever the page scrolled it under the pointer. Wider than `widest`, the row
+/// goes on in the next. `place` turns the popup's size into its top-left corner.
 pub(super) fn float<R>(
     ui: &mut Ui,
     id: Id,
+    widest: f32,
     place: impl FnOnce(Vec2) -> Pos2,
     contents: impl FnOnce(&mut Ui) -> R,
 ) -> R {
@@ -142,15 +142,16 @@ pub(super) fn float<R>(
     let at = place(size);
     // Keeps a click between the buttons from reaching the page underneath.
     ui.interact(Rect::from_min_size(at, size), id, Sense::click_and_drag());
-    let room = Rect::from_min_size(at, ui.ctx().screen_rect().size());
+    let room = Vec2::new(widest, ui.ctx().screen_rect().height());
+    let room = Rect::from_min_size(at, room);
     let mut builder = UiBuilder::new().max_rect(room);
     if measured.is_none() {
         builder = builder.invisible();
         ui.ctx().request_repaint();
     }
     let mut child = ui.new_child(builder);
-    let shown =
-        egui::Frame::popup(child.style()).show(&mut child, |ui| ui.horizontal(contents).inner);
+    let shown = egui::Frame::popup(child.style())
+        .show(&mut child, |ui| ui.horizontal_wrapped(contents).inner);
     ui.data_mut(|d| d.insert_temp(id, shown.response.rect.size()));
     shown.inner
 }
@@ -380,10 +381,36 @@ mod tests {
                     let page = |ui: &mut Ui| ui.allocate_space(Vec2::new(100.0, 2000.0));
                     offset = egui::ScrollArea::vertical().show(ui, page).state.offset.y;
                     let place = |_| Pos2::new(20.0, 40.0);
-                    float(ui, Id::new("bar"), place, |ui| ui.button("Copy"));
+                    float(ui, Id::new("bar"), 400.0, place, |ui| ui.button("Copy"));
                 });
             });
         }
         assert!(offset > 0.0);
+    }
+
+    #[test]
+    fn in_a_narrow_side_the_bar_takes_more_rows() {
+        let ctx = Context::default();
+        let id = Id::new("bar");
+        let size = |widest: f32| {
+            for _ in 0..3 {
+                let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let mut colors = palette::default_palette();
+                        float(
+                            ui,
+                            id,
+                            widest,
+                            |_| Pos2::ZERO,
+                            |ui| buttons(ui, &mut colors),
+                        );
+                    });
+                });
+            }
+            ctx.data(|d| d.get_temp::<Vec2>(id)).expect("measured")
+        };
+        let (wide, narrow) = (size(1000.0), size(150.0));
+        assert!((200.0..1000.0).contains(&wide.x), "{wide:?}");
+        assert!(narrow.x <= 150.0 && narrow.y > wide.y * 2.0, "{narrow:?}");
     }
 }

@@ -68,8 +68,11 @@ impl Ruler {
 /// Shows the ruler or puts it away.
 pub(super) fn toggle(state: &mut State) {
     state.ruler = !state.ruler;
-    // It starts where the reader is now.
+    // It starts where the reader is now, on either side.
     state.view.ruler = Ruler::default();
+    if let Some(other) = &mut state.other {
+        other.view.ruler = Ruler::default();
+    }
 }
 
 /// Where a page lies in the scrolled content.

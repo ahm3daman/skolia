@@ -172,6 +172,7 @@ impl eframe::App for SkoliaApp {
         self.state.each_document(|state| {
             state.flush_ink();
             state.commit_note();
+            crate::searchable::leave(state);
         });
     }
 }

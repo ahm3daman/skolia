@@ -60,7 +60,7 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, shown: Option<Rect>, view: Re
     };
     let place = |size| position(at, at, size, view);
     let colors = &mut state.palette;
-    let (swatches, send, latex) = float(ui, Id::new("area_bar"), place, |ui| {
+    let (swatches, send, latex) = float(ui, Id::new("area_bar"), view.width(), place, |ui| {
         let swatches = palette::swatches(ui, colors);
         let send = ui.button(ActionId::SendToNotebook.label()).clicked();
         let latex = ActionId::EquationToLatex;

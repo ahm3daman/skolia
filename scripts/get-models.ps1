@@ -51,6 +51,14 @@ Get-Checked "https://github.com/tesseract-ocr/tessdata_fast/raw/65727574dfcd264a
     (Join-Path $tessdata "eng.traineddata") "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
 Write-Host "ONNX Runtime, the equation model and Tesseract's English data are in $vendor"
 # The program reads a converted decoder, not decoder_model.onnx itself.
-if (-not (Test-Path (Join-Path $model "decoder_cross.onnx")) -or -not (Test-Path (Join-Path $model "decoder_step.onnx"))) {
-    Write-Warning "Now make decoder_cross.onnx and decoder_step.onnx with scripts/add-decoder-cache.py (docs/adr/0018-equation-model-and-runtime.md)"
+$converted = @{
+    "decoder_cross.onnx" = "345ed6e18ce63b7e398fae64216bb7f2682471ff99baac30bbeb4043047f192e"
+    "decoder_step.onnx"  = "ecbf181d856dd9c439cab4ac367617267a88ad5b2c54fe14e25605922024bd6b"
+}
+$wrong = $converted.Keys | Where-Object {
+    $file = Join-Path $model $_
+    -not (Test-Path $file) -or (Get-FileHash $file -Algorithm SHA256).Hash -ne $converted[$_]
+}
+if ($wrong) {
+    Write-Warning "Missing or not as recorded: $($wrong -join ', '). Make decoder_cross.onnx and decoder_step.onnx with scripts/add-decoder-cache.py (docs/adr/0018-equation-model-and-runtime.md)"
 }
