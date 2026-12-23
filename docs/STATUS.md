@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 5 — Reading tools (plan approved, in `docs/phases/phase-5.md`)
-- Next task: `/phase-review 5` (the owner's checklist has passed)
-- Blocked on: nothing
+- Next task: finish `/phase-review 5` (`docs/reviews/phase-5.md`) on a real scanned book and a real paper, then the tag
+- Blocked on: the owner, for those two files and which of the review's findings to fix
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: Phase 5 review: no blockers, 375 tests pass, two unreliable tests fixed, nine minor findings open; not signed off until a real scan and paper are read.
 - 2026-12-23: A notebook picture's page link shows only with the pointer on it, beside the picture instead of over it (owner's request).
 - 2026-12-23: Fixed a crash on dismissing an equation, possible in split view too: a picture freed in the frame that paints it. Added Google to the right-click searches.
 - 2026-12-23: Owner's checklist for phase 5 passed, all 13 steps (580-page scan made searchable in under a minute, fine in Acrobat); AMD's Ctrl+Shift+L shortcut changed.

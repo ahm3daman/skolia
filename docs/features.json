@@ -304,7 +304,7 @@
    "phase": 5,
    "done_when": "Hover or right-click a link shows the target in a card without moving.",
    "status": "done",
-   "note": "Resting on a link, or right-clicking it, shows the exact place it names in a card; a click now lands on that place and Back returns. Engine and window tests on `links.pdf` cover it, a turned page included; the owner has yet to try it by hand."
+   "note": "Resting on a link, or right-clicking it, shows the exact place it names in a card; a click now lands on that place and Back returns. Engine and window tests on `links.pdf` cover it, a turned page included; the owner confirmed it by hand."
   },
   {
    "id": "F5.2",
@@ -313,7 +313,7 @@
    "phase": 5,
    "done_when": "Set and jump to lettered marks across the document.",
    "status": "done",
-   "note": "26 marks per document, capital or small letter alike, kept in SQLite with the exact place and carried along like notes (ADR-0012); the marker brush is now on Shift+M. Storage, key and window tests cover zoomed and turned pages, saving, renaming and reopening; the owner has yet to try it by hand."
+   "note": "26 marks per document, capital or small letter alike, kept in SQLite with the exact place and carried along like notes (ADR-0012); the marker brush is now on Shift+M. Storage, key and window tests cover zoomed and turned pages, saving, renaming and reopening; the owner confirmed it by hand."
   },
   {
    "id": "F5.3",
@@ -331,7 +331,7 @@
    "phase": 5,
    "done_when": "Two places in one PDF (or two PDFs) side by side, each with its own position.",
    "status": "done",
-   "note": "Ctrl+\\ splits the window and closes the side not in use, F6 or a press uses the other side, and what is opened goes into the side in use (ADR-0019). Window tests change two PDFs in turn while saves are under way and read each file back; the owner has yet to try it by hand."
+   "note": "Ctrl+\\ splits the window and closes the side not in use, F6 or a press uses the other side, and what is opened goes into the side in use (ADR-0019). Window tests change two PDFs in turn while saves are under way and read each file back; the owner confirmed it by hand, with two PDFs and the pen."
   },
   {
    "id": "F5.5",
@@ -340,7 +340,7 @@
    "phase": 5,
    "done_when": "A band follows the current line and dims the rest; keyboard and pen friendly.",
    "status": "done",
-   "note": "F7 or the toolbar's Ruler shows it; Down and Up step it by the line across columns and pages, and it follows the mouse or a hovering pen without taking anything from them. Unit tests on the corpus files find the lines, and window tests check which words the band leaves clear; pages without text get a plain band until F5.6, and the owner has yet to try it by hand."
+   "note": "F7 or the toolbar's Ruler shows it; Down and Up step it by the line across columns and pages, and it follows the mouse or a hovering pen without taking anything from them. Unit tests on the corpus files find the lines, and window tests check which words the band leaves clear; pages without text get a plain band until they are made searchable, and the owner confirmed it by hand."
   },
   {
    "id": "F5.6",
@@ -349,7 +349,7 @@
    "phase": 5,
    "done_when": "Invisible text layer added via Windows OCR (Tesseract fallback); scans become selectable and searchable.",
    "status": "done",
-   "note": "\"Make searchable\" reads the pages without text with Windows OCR and saves their words, unseen, into the PDF, with progress and cancel (ADR-0017). On the corpus scan under 0.5% of letters are wrong and the boxes lie on the print, turned and leaning pages included; Poppler reads it too, in any letters. Tesseract stands in where Windows has no English OCR and reads the same scan as well, but takes seven times as long; a real scanned book and Acrobat are the owner's to try."
+   "note": "\"Make searchable\" reads the pages without text with Windows OCR and saves their words, unseen, into the PDF, with progress and cancel (ADR-0017). On the corpus scan under 0.5% of letters are wrong and the boxes lie on the print, turned and leaning pages included; Poppler reads it too, in any letters. Tesseract stands in where Windows has no English OCR and reads the same scan as well, but takes seven times as long; the owner made a 580-page scan searchable in under a minute and opened it in Acrobat."
   },
   {
    "id": "F5.7",
@@ -358,7 +358,7 @@
    "phase": 5,
    "done_when": "Box an equation, Ctrl Shift L, LaTeX on the clipboard from a local ONNX model; works on scans.",
    "status": "done",
-   "note": "A box or selected text plus Ctrl+Shift+L (or the LaTeX button) copies the LaTeX and shows it typeset beside its picture, with progress and cancel (ADR-0018). All 18 corpus boxes, scans and a turned page included, came out right in 0.24 to 0.35 s from key to clipboard; the first one after a start takes 2 s, and long equations 0.3 to 1.2 s, very wide ones with mistakes. Real papers and scans are the owner's to try."
+   "note": "A box or selected text plus Ctrl+Shift+L (or the LaTeX button) copies the LaTeX and shows it typeset beside its picture, with progress and cancel (ADR-0018). All 18 corpus boxes, scans and a turned page included, came out right in 0.24 to 0.35 s from key to clipboard; the first one after a start takes 2 s, and long equations 0.3 to 1.2 s, very wide ones with mistakes. The owner confirmed it by hand."
   },
   {
    "id": "F6.1",

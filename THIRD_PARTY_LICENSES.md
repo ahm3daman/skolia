@@ -3,7 +3,9 @@
 **Incomplete.** This lists only RaTeX and the fonts it carries, ONNX Runtime, the equation model and
 Tesseract's empty font.
 The notices for every other dependency (the rest of the Rust crates, `ort` among them, and Pdfium)
-still have to be generated with `cargo-about` and added before a release is shared.
+still have to be generated with `cargo-about` and added before a release is shared. So do those of
+what it cannot find: the Tesseract program, its 30 DLLs and `eng.traineddata`, and the Visual C++
+runtime (ADR-0017, ADR-0018).
 
 ## RaTeX 0.1.16 (`ratex-*` crates)
 
