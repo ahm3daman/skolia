@@ -40,5 +40,41 @@
 - Equation-to-LaTeX: start with an existing small ONNX model (e.g. TeXlet or similar); keep it swappable behind a trait; ship the model in vendor/models (not committed).
 - Right-click search only opens the system browser; the app itself makes no network calls.
 
+## Plan (approved 2026-12-23)
+
+**Owner's decisions**
+- Every Phase 5 session runs on Opus 5.6 at medium effort (instead of Sonnet, this phase only).
+- Keys: `M` is for marks; the marker brush moves to `Shift+M`.
+- OCR: a "Make searchable" command writes the invisible text into the PDF itself, never unasked; the `.bak` is kept.
+- Tesseract runs only where Windows OCR is unavailable.
+- The owner's hand checks all wait until F5.7 is done, before the phase review.
+
+**Before the features**
+1. Prep: corpus `links.pdf` (internal links to exact places: equation, figure, reference; one turned page), `scan_book.pdf` (scanned pages of known text, some skewed or turned, one that has text already), equation images with their LaTeX. Split `ui/layout.rs` and `engine/lib.rs`; `ui/note_boxes.rs` only if F5.4 touches it.
+2. Spike S6: Windows OCR on scans, and invisible text written by Pdfium, found by Poppler. Spike S7: speed and accuracy of `pix2text-mfr-1.5` on this CPU, `pix2text-mfr` if it does poorly. If neither is under 1 s, report it; the gate stays.
+
+**Tasks** (one session each, in order, on local `main`)
+- F5.1 (engine, app): the card shows the link's target, the page stays put. Risk: links keep only the page, not the place on it.
+- F5.2 (notes, keymap, app): marks survive reopening, renaming and saving. Risk: key clash.
+- F5.3 (keymap, app): exact URLs, odd characters included. Risk: the selected words go to that website.
+- F5.4 (app, engine, notes): two places or two PDFs, each with its own position. Risk: the app's state assumes one document; the largest change.
+- F5.5 (app, theme, keymap): the band follows lines, also on turned pages. Risk: scans have no lines before F5.6.
+- F5.6 (new `tools`, engine, app): a scan is searchable after reopening; cancel works. Risk: alignment, save time on big books.
+- F5.7 (tools, app): known equations match, timed on this CPU. Risk: the 1 s limit.
+
+**Approved downloads** (into uncommitted `vendor/`; nothing else without asking)
+- `breezedeus/pix2text-mfr-1.5` and, if needed, `breezedeus/pix2text-mfr` from Hugging Face (MIT, about 120 MB each).
+- ONNX Runtime win-x64 CPU zip from `microsoft/onnxruntime` releases: 1.32.0, or the older one `ort` needs.
+- `tesseract-ocr-w64-setup-5.5.6.20261219.exe` from `tesseract-ocr/tesseract` releases, unpacked, not installed; if that needs admin rights, leave it to the owner.
+- Crates `ort` and `windows` with their dependencies.
+
+**Running unattended**
+- The permission rules in `.claude/settings.json` ask before `powershell`, `pip`, `git merge`, `git tag`, `git push` and others: do not use those, in any spelling. Run the steps of `check.ps1` as cargo commands. Skip and report anything blocked.
+- Drive the window in tests without a screen, as in Phase 4; what needs a screen goes on the owner's list below.
+
+**Owner's checklist, after F5.7** (each session adds its lines)
+
+Not planned: OCR of handwriting, languages other than English, choosing your own search sites.
+
 ## End of phase
 - Run the `phase-review` skill: demo checklist, review, ADRs, feature map, Notion sync.

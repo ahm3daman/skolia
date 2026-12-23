@@ -1,11 +1,12 @@
 # Status
 
-- Current phase: 4 — Notes and library (plan approved, in `docs/phases/phase-4.md`)
-- Next task: Phase 5 kickoff (`phase-kickoff` skill); Phase 4 is tagged `phase-4-done`
+- Current phase: 5 — Reading tools (plan approved, in `docs/phases/phase-5.md`)
+- Next task: Phase 5 prep (corpus files, file splits), then spikes S6 and S7, then F5.1
 - Blocked on: nothing
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: Phase 5 kicked off: plan approved; `M` for marks, OCR text goes into the PDF on request, owner's checks wait for the end.
 - 2026-12-23: Phase 4 review: gate met on a real 529-page book; four bugs found and fixed, second monitor untried. Owner confirmed F4.5 to F4.7 by hand.
 - 2026-12-23: F4.7 done: notebook as pane, tab or second window; boxes dragged in keep a page link (ADR-0015, 0016); tested; the owner's checklist passed.
 - 2026-12-23: F4.6 done: library (Ctrl+L) with folders, tags, recent files, search of titles and notes; tested, owner yet to try it.
