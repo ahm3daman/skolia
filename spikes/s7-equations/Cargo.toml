@@ -1,0 +1,17 @@
+[package]
+name = "s7-equations"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# No default features: they would download a runtime while building.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-31"] }
+png = "0.17"
+serde_json = "1"
+ratex-parser = "=0.1.16"
+ratex-layout = "=0.1.16"
+ratex-types = "=0.1.16"
+ratex-render = { version = "=0.1.16", features = ["embed-fonts"] }
+
+[workspace]

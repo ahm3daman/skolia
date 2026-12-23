@@ -2,6 +2,8 @@
 spikes/*/target/
 /vendor/pdfium/
 /vendor/models/
+/vendor/onnxruntime/
+/vendor/tesseract/
 CLAUDE.local.md
 .claude/settings.local.json
 graphify-out/
