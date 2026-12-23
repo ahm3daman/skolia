@@ -64,11 +64,11 @@
 - 2026-12-19: F1.2 rendering and cache, F1.1 workspace; phase 0 done (ADR-0002 pen, ADR-0003 Pdfium annotations).
 
 ## Open before Phase 4
-- Owner to decide: does Tesseract go into the release zip (about 11 MB zipped, licences to collect, links `libcurl`)? It is needed only where Windows has no English OCR (ADR-0017).
+- Before a release is shared: collect the licences of the libraries in Tesseract's 30 DLLs, some of them LGPL. The owner decided that Tesseract ships (ADR-0017).
 - F5.6 leaves out a page with any real text on it, even a stamped line; words of a page scanned upside down select in the wrong order, and Poppler mixes up the lines of a leaning page.
 - F5.6: a page that cannot be drawn or read stops the whole job, named in the message, and nothing is written.
 - F5.7: `scripts/get-models.ps1` does not make the converted decoder; that takes Python and `onnx` (ADR-0018).
-- No script makes the release zip yet; what it has to hold, the model and the Visual C++ runtime included, is listed in ADR-0018.
+- No script makes the release zip yet; what it has to hold, the model and the Visual C++ runtime included, is listed in ADR-0018, and Tesseract's files in ADR-0017.
 - F5.7: LaTeX that is ready replaces whatever another program put on the clipboard while it was being read.
 - F4.7 minor: a box cannot be dragged into the notebook's own window (send it); quick double sends stack; dark mode inverts photos in pictures.
 - A notebook stroke the database refuses is reported but not retried, so it is lost on closing.

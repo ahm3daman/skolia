@@ -78,5 +78,5 @@ F5.7: a boxed equation gives LaTeX from a local model, on the CPU, offline. The 
   | The Visual C++ runtime: `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`, `msvcp140_1.dll`, or its installer | Microsoft's redistributable, not in `vendor/` |
   | `LICENSE`, `THIRD_PARTY_LICENSES.md`, ONNX Runtime's `LICENSE` and `ThirdPartyNotices.txt`, Pdfium's `LICENSE` and `licenses/` | the repository and `vendor/` |
 
-  Tesseract, if it is shipped, is ADR-0017's.
+  Tesseract is shipped too; its files are listed in ADR-0017.
 - `ort` has no stable 2.0 yet: a newer one is taken on purpose, with the runtime it asks for.

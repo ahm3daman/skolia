@@ -1,7 +1,7 @@
 # ADR-0017: OCR text goes into the PDF as invisible words
 
 Status: accepted (2026-12-23, the approved Phase 5 plan and spike S6; the owner accepted the empty
-font and the download of Tesseract's data the same day). One question is open, at the end.
+font, the download of Tesseract's data, and shipping Tesseract the same day)
 
 ## Context
 F5.6: scans become selectable and searchable. The plan already decides that a "Make searchable"
@@ -76,15 +76,15 @@ where Windows OCR is unavailable. Measurements: `docs/spikes/s6-ocr.md`.
 - Lost spaces ("ofa") stay lost for search. A letter outside the 16-bit range is lost in Poppler.
 - Pdfium drops unused fonts from the pages it writes, which makes Poppler print a warning.
 
-## Open: does Tesseract go into the release zip?
-Not decided; the owner's. Without it nothing changes where Windows has English OCR, and elsewhere the
-message says what to do. With it, the zip has to hold, in `tesseract/` next to `app.exe`:
+## Tesseract goes into the release zip
+Decided by the owner (2026-12-23). It is used only where Windows has no English OCR. On top of what
+ADR-0018 lists, the zip has to hold, in `tesseract/` next to `app.exe`:
 
 | File | From |
 |---|---|
 | `tesseract.exe` and its 30 DLLs (21.5 MB, 9.2 MB zipped) | `vendor/tesseract/` |
 | `tessdata/eng.traineddata` (4.1 MB, 2.0 MB zipped) | `vendor/tesseract/tessdata/` |
-| Tesseract's `LICENSE`, and the licences of the libraries in those DLLs | `vendor/tesseract/`; the libraries' are still to be collected |
+| Tesseract's `LICENSE`, and the licences of the libraries in those DLLs | `vendor/tesseract/`; the libraries' **must be collected before a release is shared** (some, such as `libiconv` and `libintl`, are LGPL, which asks for more than a notice) |
 
 This build links `libcurl`, which can fetch a picture from a web address. Skolia only ever hands it
 a picture through a pipe, so it has no address to fetch, but an offline app would do better with a build
