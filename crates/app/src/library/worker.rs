@@ -1,7 +1,7 @@
 //! The worker's loop: one job at a time, in the order asked.
 
-use std::collections::{HashMap, VecDeque};
-use std::path::{Path, PathBuf};
+use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
 
 use eframe::egui::Context;
@@ -9,7 +9,8 @@ use engine::EngineHandle;
 use notes::Store;
 
 use super::change::{write_change, Written};
-use super::{clips, ink, Job, Opened, Reply};
+use super::open_docs::OpenDocs;
+use super::{clips, ink, opening, Job, Reply};
 use crate::notes_state::NoteChange;
 
 pub(super) fn run(
@@ -25,148 +26,68 @@ pub(super) fn run(
             .ok()
     });
 
-    // Keys that saves have replaced, for requests sent before the UI heard of it.
-    let mut renamed: HashMap<String, String> = HashMap::new();
+    let mut docs = OpenDocs::default();
     // The text boxes' font, read when first needed.
     let mut font = None;
     // Jobs taken off the channel during a save, to be done after it.
     let mut waiting = VecDeque::new();
     while let Some(job) = waiting.pop_front().or_else(|| jobs.recv().ok()) {
+        let known = |doc| store.as_ref().zip(docs.key(doc));
         let reply = match job {
             Job::Open(path) => {
-                // Before anything is looked up by the key: this finishes a save cut short.
-                let (key, changed_from) = identify(store.as_ref(), &path);
-                // This file is what is on disk now, whatever it was called before. The other old
-                // keys stay: ink drawn while this one opens still carries one.
-                if let Some(key) = &key {
-                    renamed.remove(key);
-                }
-                let ink = match (&store, &key) {
-                    (Some(store), Some(key)) => ink::load(store, key),
-                    _ => Vec::new(),
-                };
-                let position = match (&store, &key) {
-                    (Some(store), Some(key)) => store.position(key).unwrap_or_else(|e| {
-                        eprintln!("could not read the reading position: {e}");
-                        None
-                    }),
-                    _ => None,
-                };
-                let rotations = match (&store, &key) {
-                    (Some(store), Some(key)) => store.rotations(key).unwrap_or_else(|e| {
-                        eprintln!("could not read the page rotations: {e}");
-                        Vec::new()
-                    }),
-                    _ => Vec::new(),
-                };
-                let notes = match (&store, &key) {
-                    (Some(store), Some(key)) => store
-                        .notes(key)
-                        .map_err(|e| eprintln!("could not read the side notes: {e}"))
-                        .ok(),
-                    _ => None,
-                };
-                let paper = match (&store, &key) {
-                    (Some(store), Some(key)) => store.paper(key).unwrap_or_else(|e| {
-                        eprintln!("could not read the paper style: {e}");
-                        Default::default()
-                    }),
-                    _ => Default::default(),
-                };
-                let filter = match (&store, &key) {
-                    (Some(store), Some(key)) => store.note_filter(key).unwrap_or_else(|e| {
-                        eprintln!("could not read the note filter: {e}");
-                        Default::default()
-                    }),
-                    _ => Default::default(),
-                };
-                let pictures = match (&store, &key) {
-                    (Some(store), Some(key)) => clips::load(store, key),
-                    _ => Vec::new(),
-                };
-                let marks = match (&store, &key) {
-                    (Some(store), Some(key)) => store.marks(key).unwrap_or_else(|e| {
-                        eprintln!("could not read the marks: {e}");
-                        Vec::new()
-                    }),
-                    _ => Vec::new(),
-                };
-                let doc = engine.open(path.clone()).map(|(handle, info)| {
-                    if let (Some(store), Some(key)) = (&store, &key) {
-                        let title = info.title.as_deref().unwrap_or_default();
-                        if let Err(e) = store.set_title(key, title) {
-                            eprintln!("could not keep the title: {e}");
-                        }
-                    }
-                    (handle, info.page_sizes, info.outline)
-                });
-                Reply::Opened(Box::new(Opened {
-                    path,
-                    doc,
-                    key,
-                    position,
-                    rotations,
-                    ink,
-                    changed_from,
-                    notes,
-                    paper,
-                    filter,
-                    pictures,
-                    marks,
-                }))
+                let opened = opening::open(&engine, store.as_ref(), &mut docs, path);
+                Reply::Opened(Box::new(opened))
+            }
+            Job::Close(doc) => {
+                engine.close(doc);
+                docs.remove(doc);
+                continue;
             }
             Job::Cut(job) => {
-                let key = current(&renamed, &job.key).to_owned();
                 let doc = job.doc;
-                let picture = clips::cut(&engine, store.as_ref(), *job, &key).map(Box::new);
+                let picture = clips::cut(&engine, known(doc), *job).map(Box::new);
                 Reply::Clipped { doc, picture }
             }
-            Job::MoveClip(key, id, page, at) => {
-                let Some(store) = &store else {
+            Job::MoveClip(doc, id, page, at) => {
+                let Some((store, key)) = known(doc) else {
                     continue;
                 };
-                match store.move_clip(current(&renamed, &key), &id, page, at) {
+                match store.move_clip(key, &id, page, at) {
                     Ok(()) => continue,
                     Err(e) => Reply::NoteFailed(format!("Picture not moved: {e}")),
                 }
             }
-            Job::DeleteClip(key, id) => {
-                let Some(store) = &store else {
+            Job::DeleteClip(doc, id) => {
+                let Some((store, key)) = known(doc) else {
                     continue;
                 };
-                match store.delete_clip(current(&renamed, &key), &id) {
+                match store.delete_clip(key, &id) {
                     Ok(()) => continue,
                     Err(e) => Reply::NoteFailed(format!("Picture not removed: {e}")),
                 }
             }
-            Job::SideNote(key, change) => {
-                let key = current(&renamed, &key);
-                match write_note(store.as_ref(), key, change) {
-                    Ok(()) => continue,
-                    Err(e) => Reply::NoteFailed(e),
-                }
-            }
-            Job::Bring(key, path, from) => {
-                if let Some(store) = &store {
-                    let key = current(&renamed, &key);
+            Job::SideNote(doc, change) => match write_note(known(doc), change) {
+                Ok(()) => continue,
+                Err(e) => Reply::NoteFailed(e),
+            },
+            Job::Bring(doc, path, from) => {
+                if let Some((store, key)) = known(doc) {
                     if let Err(e) = store.answer(key, &path, from.as_deref()) {
                         eprintln!("could not bring the notes along: {e}");
                     }
                 }
                 continue;
             }
-            Job::Save(key, path, position) => {
-                if let Some(store) = &store {
-                    let key = current(&renamed, &key);
+            Job::Save(doc, path, position) => {
+                if let Some((store, key)) = known(doc) {
                     if let Err(e) = store.save(key, &path, position) {
                         eprintln!("could not save the reading position: {e}");
                     }
                 }
                 continue;
             }
-            Job::Rotate(key, page, quarter_turns) => {
-                if let Some(store) = &store {
-                    let key = current(&renamed, &key);
+            Job::Rotate(doc, page, quarter_turns) => {
+                if let Some((store, key)) = known(doc) {
                     if let Err(e) = store.set_rotation(key, page, quarter_turns) {
                         eprintln!("could not save the page rotation: {e}");
                     }
@@ -219,40 +140,43 @@ pub(super) fn run(
                 }
                 continue;
             }
-            Job::Ink(key, notes) => {
-                let Some(store) = &store else {
+            Job::Ink(doc, notes) => {
+                docs.claim(doc, &notes);
+                let Some((store, key)) = store.as_ref().zip(docs.key(doc)) else {
                     continue;
                 };
-                match ink::keep(store, current(&renamed, &key), notes) {
+                match ink::keep(store, key, notes) {
                     Ok(()) => continue,
                     Err(e) => Reply::NoteFailed(e),
                 }
             }
-            Job::SetPaper(key, paper) => {
-                if let Some(store) = &store {
-                    if let Err(e) = store.set_paper(current(&renamed, &key), paper) {
+            Job::SetPaper(doc, paper) => {
+                if let Some((store, key)) = known(doc) {
+                    if let Err(e) = store.set_paper(key, paper) {
                         eprintln!("could not save the paper style: {e}");
                     }
                 }
                 continue;
             }
             Job::Change(job) => {
-                let old = current(&renamed, &job.key).to_owned();
                 let pages = job.edit.pages();
                 let (doc, origin) = (job.doc, job.origin);
                 let saved = ink::names(&job.edit);
                 let path = job.path.clone();
+                // Empty is no file's key, so the change is refused.
+                let old = docs.key(doc).unwrap_or_default().to_owned();
                 let db = store.as_ref().and(db.as_deref());
                 let meanwhile =
-                    || keep_meanwhile(&jobs, &mut waiting, &replies, store.as_ref(), &renamed);
+                    || keep_meanwhile(&jobs, &mut waiting, &replies, store.as_ref(), &mut docs);
                 let written = write_change(&engine, &old, *job, &mut font, db, meanwhile);
                 if let Ok(Written { key: new, .. }) = &written {
                     // A file that was written but cannot be read back keeps its old key.
                     let new = new.clone().unwrap_or_else(|| old.clone());
                     if let Some(store) = &store {
-                        ink::follow(store, &old, &new, &path, saved.as_ref());
+                        let theirs = docs.others(&old, &path);
+                        ink::follow(store, &old, &new, &path, saved.as_ref(), &theirs);
                     }
-                    rename(&mut renamed, old, new);
+                    docs.set_key(doc, new);
                 }
                 Reply::Saved {
                     doc,
@@ -285,20 +209,9 @@ pub(super) fn run(
     }
 }
 
-/// The file's key, and the old key to ask about if another program changed it.
-fn identify(store: Option<&Store>, path: &Path) -> (Option<String>, Option<String>) {
-    if let Some(store) = store {
-        match store.open_document(path) {
-            Ok(found) => return (Some(found.key), found.changed_from),
-            Err(e) => eprintln!("could not look the file up: {e}"),
-        }
-    }
-    (notes::doc_key(path).ok(), None)
-}
-
-fn write_note(store: Option<&Store>, key: &str, change: NoteChange) -> Result<(), String> {
+fn write_note(known: Option<(&Store, &str)>, change: NoteChange) -> Result<(), String> {
     let what = change.name();
-    let store = store.ok_or_else(|| format!("{what} not saved: there is no database."))?;
+    let (store, key) = known.ok_or_else(|| format!("{what} not saved: there is no database."))?;
     match change {
         NoteChange::Keep(note) => store.keep_note(key, &note),
         NoteChange::Delete(id) => store.delete_note(key, &id),
@@ -315,40 +228,26 @@ fn keep_meanwhile(
     waiting: &mut VecDeque<Job>,
     replies: &Sender<Reply>,
     store: Option<&Store>,
-    renamed: &HashMap<String, String>,
+    docs: &mut OpenDocs,
 ) {
     while let Ok(job) = jobs.try_recv() {
+        // The save's own reply, sent next, wakes the window.
         match job {
-            Job::Ink(key, notes) => {
-                if let Some(store) = store {
-                    if let Err(e) = ink::keep(store, current(renamed, &key), notes) {
+            Job::Ink(doc, notes) => {
+                docs.claim(doc, &notes);
+                if let Some((store, key)) = store.zip(docs.key(doc)) {
+                    if let Err(e) = ink::keep(store, key, notes) {
                         let _ = replies.send(Reply::NoteFailed(e));
                     }
                 }
             }
-            Job::SideNote(key, change) => {
-                if let Err(e) = write_note(store, current(renamed, &key), change) {
-                    // The save's own reply, sent next, wakes the window.
+            Job::SideNote(doc, change) => {
+                if let Err(e) = write_note(store.zip(docs.key(doc)), change) {
                     let _ = replies.send(Reply::NoteFailed(e));
                 }
             }
             other => waiting.push_back(other),
         }
-    }
-}
-
-/// The key a document has now, given one it may have had before a save.
-fn current<'a>(renamed: &'a HashMap<String, String>, key: &'a str) -> &'a str {
-    renamed.get(key).map_or(key, String::as_str)
-}
-
-fn rename(renamed: &mut HashMap<String, String>, old: String, new: String) {
-    for key in renamed.values_mut().filter(|key| **key == old) {
-        key.clone_from(&new);
-    }
-    renamed.remove(&new);
-    if old != new {
-        renamed.insert(old, new);
     }
 }
 
@@ -360,18 +259,7 @@ mod tests {
     use crate::ink_state::Note;
 
     #[test]
-    fn a_key_from_before_any_number_of_saves_leads_to_the_newest() {
-        let mut renamed = HashMap::new();
-        rename(&mut renamed, "a".into(), "b".into());
-        rename(&mut renamed, "b".into(), "c".into());
-        for key in ["a", "b", "c"] {
-            assert_eq!(current(&renamed, key), "c");
-        }
-        assert_eq!(current(&renamed, "other"), "other");
-    }
-
-    #[test]
-    fn during_a_save_ink_is_kept_and_other_jobs_wait() {
+    fn during_a_save_ink_is_kept_for_its_own_document_and_other_jobs_wait() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("test.db")).unwrap();
         let sample = ::ink::Sample {
@@ -390,16 +278,26 @@ mod tests {
             stroke: stroke.clone(),
         };
         let (tx, jobs) = mpsc::channel();
-        tx.send(Job::Ink("old".into(), vec![drew("a")])).unwrap();
+        tx.send(Job::Ink(1, vec![drew("a")])).unwrap();
         tx.send(Job::Recent).unwrap();
-        tx.send(Job::Ink("old".into(), vec![drew("b")])).unwrap();
-        let renamed = HashMap::from([("old".to_owned(), "new".to_owned())]);
+        tx.send(Job::Ink(2, vec![drew("b")])).unwrap();
+        tx.send(Job::Ink(1, vec![drew("c")])).unwrap();
+        let mut docs = OpenDocs::default();
+        docs.insert(1, &dir.path().join("1.pdf"), "one".into(), &[]);
+        docs.insert(2, &dir.path().join("2.pdf"), "two".into(), &[]);
         let mut waiting = VecDeque::new();
 
         let (replies, _) = mpsc::channel();
-        keep_meanwhile(&jobs, &mut waiting, &replies, Some(&store), &renamed);
+        keep_meanwhile(&jobs, &mut waiting, &replies, Some(&store), &mut docs);
 
-        assert_eq!(store.strokes("new").unwrap().len(), 2);
+        let ids = |key| {
+            let strokes = store.strokes(key).unwrap().into_iter();
+            strokes.map(|s| s.id).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            (ids("one"), ids("two")),
+            (vec!["a".into(), "c".into()], vec!["b".to_owned()])
+        );
         assert!(matches!(waiting.make_contiguous(), [Job::Recent]));
     }
 }

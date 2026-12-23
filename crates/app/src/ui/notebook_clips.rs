@@ -40,13 +40,13 @@ pub(super) fn send(
     let (Some(&size), doc) = (sizes.get(page as usize), *doc) else {
         return;
     };
-    let Some(key) = state.doc.key.clone() else {
+    if state.doc.kept().is_none() {
         crate::annotations::say(
             state,
             "Picture not kept: the file could not be read.".into(),
         );
         return;
-    };
+    }
     let turns = state.turns(page);
     let shown = turn_rect(rect, size, turns);
     let size_there = fitted((shown.2 - shown.0, shown.3 - shown.1), PAGE);
@@ -56,7 +56,6 @@ pub(super) fn send(
     };
     state.library.cut(Cut {
         doc,
-        key,
         page_size: turned(size, turns),
         shown,
         turns,
@@ -200,8 +199,8 @@ pub(super) fn interact(
     }
     if let Some(id) = removed {
         state.doc.notes.pictures.retain(|p| p.clip.id != id);
-        if let Some(key) = state.doc.key.clone() {
-            state.library.delete_clip(key, id);
+        if let Some(doc) = state.doc.kept() {
+            state.library.delete_clip(doc, id);
         }
     }
 
@@ -227,9 +226,9 @@ pub(super) fn interact(
             };
             picture.clip.page = number;
             picture.clip.at = held(at_page(at) - *grab, picture.clip.size);
-            if let Some(key) = state.doc.key.clone() {
-                let at = picture.clip.at;
-                state.library.move_clip(key, id.clone(), number, at);
+            let at = picture.clip.at;
+            if let Some(doc) = state.doc.kept() {
+                state.library.move_clip(doc, id.clone(), number, at);
             }
         }
     }

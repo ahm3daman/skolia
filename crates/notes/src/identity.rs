@@ -200,12 +200,42 @@ impl Store {
         path: &Path,
         added: &[&str],
     ) -> Result<(), NotesError> {
+        self.carry_beside_a_twin(old, new, path, added, &[])
+    }
+
+    /// [`Self::carry`] while an identical file is open too: `theirs` are the page strokes drawn
+    /// on that one or erased from it. What waits to be written of them is for its file alone, so
+    /// it stays under `old`.
+    pub fn carry_beside_a_twin(
+        &self,
+        old: &str,
+        new: &str,
+        path: &Path,
+        added: &[&str],
+        theirs: &[&str],
+    ) -> Result<(), NotesError> {
         if old == new {
             return self.see(new, path);
         }
         let shared = self.still_held(old, new)?;
         let tx = self.conn.unchecked_transaction()?;
         let both = [old, new];
+        // Out of the way of all that follows with a status below zero, until the end.
+        for id in theirs {
+            tx.execute(
+                "UPDATE ink SET status = -1 - status
+                 WHERE doc_hash = ?1 AND id = ?2 AND status != 1 AND page < ?3",
+                params![old, id, ::ink::NOTEBOOK],
+            )?;
+        }
+        // One erased from the twin is still in this file.
+        tx.execute(
+            "INSERT OR REPLACE INTO ink
+               (id, doc_hash, page, kind, color, width, opacity, curve, samples, status)
+             SELECT id, ?2, page, kind, color, width, opacity, curve, samples, 1
+             FROM ink WHERE doc_hash = ?1 AND status = -3 ORDER BY rowid",
+            both,
+        )?;
         // What `old` has wins; a page turned only under `new`, before an answer, stays.
         tx.execute(
             "DELETE FROM positions WHERE doc_hash = ?2
@@ -283,7 +313,7 @@ impl Store {
                 "INSERT OR REPLACE INTO ink
                    (id, doc_hash, page, kind, color, width, opacity, curve, samples, status)
                  SELECT id, ?2, page, kind, color, width, opacity, curve, samples, status
-                 FROM ink WHERE doc_hash = ?1 ORDER BY rowid",
+                 FROM ink WHERE doc_hash = ?1 AND status >= 0 ORDER BY rowid",
                 both,
             )?;
             // What the unchanged copies are left with is what their file holds, and their
@@ -296,7 +326,7 @@ impl Store {
                 tx.execute("DELETE FROM ink WHERE doc_hash = ?1 AND id = ?2", [old, id])?;
             }
             tx.execute(
-                "UPDATE ink SET status = 1 WHERE doc_hash = ?1 AND page < ?2",
+                "UPDATE ink SET status = 1 WHERE doc_hash = ?1 AND page < ?2 AND status >= 0",
                 params![old, ::ink::NOTEBOOK],
             )?;
         } else {
@@ -304,7 +334,7 @@ impl Store {
                 "UPDATE positions SET doc_hash = ?2 WHERE doc_hash = ?1",
                 "UPDATE rotations SET doc_hash = ?2 WHERE doc_hash = ?1",
                 // Added to whatever the new key has: nothing is thrown away for a key's sake.
-                "UPDATE OR REPLACE ink SET doc_hash = ?2 WHERE doc_hash = ?1",
+                "UPDATE OR REPLACE ink SET doc_hash = ?2 WHERE doc_hash = ?1 AND status >= 0",
                 "UPDATE OR REPLACE notes SET doc_hash = ?2 WHERE doc_hash = ?1",
                 "UPDATE notebook SET doc_hash = ?2 WHERE doc_hash = ?1",
                 "UPDATE OR REPLACE clips SET doc_hash = ?2 WHERE doc_hash = ?1",
@@ -315,6 +345,10 @@ impl Store {
             }
             tx.execute("DELETE FROM library WHERE doc_hash = ?1", [old])?;
         }
+        tx.execute(
+            "UPDATE ink SET status = -1 - status WHERE doc_hash = ?1 AND status < 0",
+            [old],
+        )?;
         tx.execute(
             "DELETE FROM moves WHERE old_hash = ?1 AND new_hash = ?2",
             both,

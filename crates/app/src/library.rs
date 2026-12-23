@@ -20,6 +20,8 @@ use crate::notes_state::NoteChange;
 mod change;
 mod clips;
 mod ink;
+mod open_docs;
+mod opening;
 mod worker;
 
 pub use change::{Edit, Origin, Saving, Written};
@@ -76,27 +78,30 @@ pub enum Reply {
     },
 }
 
+/// Jobs on an open document name it by its handle, never by its key: a save changes the key, and
+/// two identical files have the same one.
 enum Job {
     Open(PathBuf),
-    Save(String, PathBuf, Position),
+    Close(DocHandle),
+    Save(DocHandle, PathBuf, Position),
     Recent,
     List(Query),
     /// Path, folder, tags.
     Label(PathBuf, String, String),
     Forget(PathBuf),
-    Rotate(String, u32, u8),
+    Rotate(DocHandle, u32, u8),
     Change(Box<Saving>),
-    Ink(String, Vec<Note>),
-    SideNote(String, NoteChange),
-    SetPaper(String, Paper),
+    Ink(DocHandle, Vec<Note>),
+    SideNote(DocHandle, NoteChange),
+    SetPaper(DocHandle, Paper),
     Cut(Box<Cut>),
-    /// Key, the picture's id, and its new page and corner.
-    MoveClip(String, String, u32, (f32, f32)),
-    DeleteClip(String, String),
+    /// The picture's id, and its new page and corner.
+    MoveClip(DocHandle, String, u32, (f32, f32)),
+    DeleteClip(DocHandle, String),
     Palette,
     SetPalette(Vec<PaletteColor>),
     /// The answer to whether a changed file gets the notes of its old content.
-    Bring(String, PathBuf, Option<String>),
+    Bring(DocHandle, PathBuf, Option<String>),
 }
 
 /// Handle to the worker. Dropping it waits for pending saves to be written.
@@ -131,12 +136,17 @@ impl Library {
         self.send(Job::Open(path));
     }
 
-    pub fn save(&self, key: String, path: PathBuf, position: Position) {
-        self.send(Job::Save(key, path, position));
+    /// Closes the document, once everything asked for it before has been done.
+    pub fn close(&self, doc: DocHandle) {
+        self.send(Job::Close(doc));
     }
 
-    pub fn save_rotation(&self, key: String, page: u32, quarter_turns: u8) {
-        self.send(Job::Rotate(key, page, quarter_turns));
+    pub fn save(&self, doc: DocHandle, path: PathBuf, position: Position) {
+        self.send(Job::Save(doc, path, position));
+    }
+
+    pub fn save_rotation(&self, doc: DocHandle, page: u32, quarter_turns: u8) {
+        self.send(Job::Rotate(doc, page, quarter_turns));
     }
 
     pub fn request_recent(&self) {
@@ -162,19 +172,19 @@ impl Library {
         self.send(Job::Change(Box::new(saving)));
     }
 
-    /// Keeps what happened to the ink of the document with this key.
-    pub fn note_ink(&self, key: String, notes: Vec<Note>) {
-        self.send(Job::Ink(key, notes));
+    /// Keeps what happened to the document's ink.
+    pub fn note_ink(&self, doc: DocHandle, notes: Vec<Note>) {
+        self.send(Job::Ink(doc, notes));
     }
 
-    /// Writes a change to the side notes or marks of the document with this key.
-    pub fn side_note(&self, key: String, change: NoteChange) {
-        self.send(Job::SideNote(key, change));
+    /// Writes a change to the document's side notes or marks.
+    pub fn side_note(&self, doc: DocHandle, change: NoteChange) {
+        self.send(Job::SideNote(doc, change));
     }
 
-    /// Keeps the paper chosen for the notebook of the document with this key.
-    pub fn set_paper(&self, key: String, paper: Paper) {
-        self.send(Job::SetPaper(key, paper));
+    /// Keeps the paper chosen for the document's notebook.
+    pub fn set_paper(&self, doc: DocHandle, paper: Paper) {
+        self.send(Job::SetPaper(doc, paper));
     }
 
     /// Makes a picture for the notebook and keeps it; a [`Reply::Clipped`] follows.
@@ -182,18 +192,18 @@ impl Library {
         self.send(Job::Cut(Box::new(cut)));
     }
 
-    pub fn move_clip(&self, key: String, id: String, page: u32, at: (f32, f32)) {
-        self.send(Job::MoveClip(key, id, page, at));
+    pub fn move_clip(&self, doc: DocHandle, id: String, page: u32, at: (f32, f32)) {
+        self.send(Job::MoveClip(doc, id, page, at));
     }
 
-    pub fn delete_clip(&self, key: String, id: String) {
-        self.send(Job::DeleteClip(key, id));
+    pub fn delete_clip(&self, doc: DocHandle, id: String) {
+        self.send(Job::DeleteClip(doc, id));
     }
 
     /// Answers for the changed file at `path`: with `from`, it takes that key's notes; without,
     /// it starts with none.
-    pub fn bring(&self, key: String, path: PathBuf, from: Option<String>) {
-        self.send(Job::Bring(key, path, from));
+    pub fn bring(&self, doc: DocHandle, path: PathBuf, from: Option<String>) {
+        self.send(Job::Bring(doc, path, from));
     }
 
     pub fn request_palette(&self) {
@@ -239,16 +249,24 @@ pub(crate) mod tests {
     #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
     fn a_save_queued_just_before_exit_is_written() {
         let engine = engine();
-        let dir = std::env::temp_dir().join(format!("skolia-test-{}", std::process::id()));
-        let db = dir.join("test.db");
+        let dir = tempfile::tempdir().unwrap();
+        let (path, db) = (dir.path().join("a.pdf"), dir.path().join("test.db"));
+        let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/plain.pdf");
+        std::fs::copy(corpus, &path).unwrap();
         let position = Position { page: 4, zoom: 0.0 };
 
         let library = Library::spawn(engine, Some(db.clone()), Context::default()).unwrap();
-        library.save("key".into(), PathBuf::from("a.pdf"), position);
+        library.open(path.clone());
+        let Ok(Reply::Opened(opened)) = library.replies.recv() else {
+            panic!("not opened");
+        };
+        let (doc, ..) = opened.doc.unwrap();
+        library.save(doc, path.clone(), position);
+        library.close(doc);
         drop(library);
 
-        let saved = Store::open(&db).unwrap().position("key").unwrap();
-        std::fs::remove_dir_all(dir).unwrap();
+        let key = notes::doc_key(&path).unwrap();
+        let saved = Store::open(&db).unwrap().position(&key).unwrap();
         assert_eq!(saved, Some(position));
     }
 }

@@ -59,8 +59,6 @@ pub enum Origin {
 pub struct Saving {
     pub doc: DocHandle,
     pub path: PathBuf,
-    /// The file's identity when this was asked for.
-    pub key: String,
     pub edit: Edit,
     /// Handed back with the reply.
     pub origin: Origin,
@@ -175,7 +173,7 @@ fn ready(edit: Edit, font: &mut Option<Vec<u8>>) -> Result<Change, String> {
     }
 }
 
-/// Makes the change if the file is still the one it was asked for on. Once it is written,
+/// Makes the change if the file is still the one opened, whose key is `key`. Once it is written,
 /// nothing that follows may call it unsaved. `meanwhile` is called while the engine writes.
 pub(super) fn write_change(
     engine: &EngineHandle,
@@ -311,7 +309,6 @@ mod tests {
         let job = Saving {
             doc,
             path: path.clone(),
-            key: String::new(),
             edit: Edit::Ready(Change::Add(Vec::new())),
             origin: Origin::Page,
         };
@@ -337,7 +334,6 @@ mod tests {
         let job = Saving {
             doc,
             path: path.clone(),
-            key: key.clone(),
             edit: Edit::Letter {
                 page_index: 0,
                 at: (300.0, 200.0),

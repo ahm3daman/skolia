@@ -39,8 +39,8 @@ impl State {
         } else {
             self.doc.rotations.insert(page, turns);
         }
-        if let Some(key) = &self.doc.key {
-            self.library.save_rotation(key.clone(), page, turns);
+        if let Some(doc) = self.doc.kept() {
+            self.library.save_rotation(doc, page, turns);
         }
         true
     }

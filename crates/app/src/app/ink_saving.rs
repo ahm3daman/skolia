@@ -46,9 +46,9 @@ impl State {
         if notes.is_empty() {
             return;
         }
-        match self.doc.key.clone() {
-            Some(key) => self.library.note_ink(key, notes),
-            // With no key it can be neither kept nor written, though it stays on screen.
+        match self.doc.kept() {
+            Some(doc) => self.library.note_ink(doc, notes),
+            // Unidentified, it can be neither kept nor written, though it stays on screen.
             None => annotations::say(
                 self,
                 "Drawing not saved: the file could not be read.".into(),
@@ -57,7 +57,7 @@ impl State {
     }
 
     fn save_ink(&mut self) {
-        let Some(doc) = self.doc.handle().filter(|_| self.doc.key.is_some()) else {
+        let Some(doc) = self.doc.kept() else {
             return;
         };
         if let Some(batch) = self.doc.ink.take_batch() {

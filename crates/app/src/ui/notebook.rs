@@ -89,8 +89,8 @@ pub(super) fn pane(ui: &mut Ui, state: &mut State) {
             let button = ui.selectable_label(chosen, action(paper).label());
             if button.clicked() && !chosen && !state.view.opening {
                 state.doc.notes.paper = paper;
-                if let Some(key) = state.doc.key.clone() {
-                    state.library.set_paper(key, paper);
+                if let Some(doc) = state.doc.kept() {
+                    state.library.set_paper(doc, paper);
                 }
             }
         }

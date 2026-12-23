@@ -134,14 +134,13 @@ pub fn save_ink(state: &mut State, doc: DocHandle, batch: Batch) {
 
 /// Hands `edit` to the worker; false, with the reason shown, if the file cannot be identified.
 fn send(state: &mut State, doc: DocHandle, edit: Edit, origin: Origin) -> bool {
-    let (Some(key), Some(opened)) = (&state.doc.key, &state.doc.opened) else {
+    let (Some(_), Some(opened)) = (state.doc.kept(), &state.doc.opened) else {
         say(state, "Not saved: the file could not be read.".into());
         return false;
     };
     state.library.change(Saving {
         doc,
         path: opened.path.clone(),
-        key: key.clone(),
         edit,
         origin,
     });

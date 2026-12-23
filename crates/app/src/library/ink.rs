@@ -43,11 +43,19 @@ pub fn names(edit: &Edit) -> Option<Batch> {
 }
 
 /// After a save has turned the file at `path` from `old` into `new`: brings the database along,
-/// and records that `batch`, if the save was ink's, is in the file.
-pub fn follow(store: &Store, old: &str, new: &str, path: &Path, batch: Option<&Batch>) {
+/// and records that `batch`, if the save was ink's, is in the file. `theirs` are the strokes of
+/// identical files that are open too.
+pub fn follow(
+    store: &Store,
+    old: &str,
+    new: &str,
+    path: &Path,
+    batch: Option<&Batch>,
+    theirs: &[&str],
+) {
     let add = batch.into_iter().flat_map(|b| &b.add);
     let added: Vec<&str> = add.map(|(_, id, _)| id.as_str()).collect();
-    if let Err(e) = store.carry(old, new, path, &added) {
+    if let Err(e) = store.carry_beside_a_twin(old, new, path, &added, theirs) {
         eprintln!("could not move what is kept for the file: {e}");
         return;
     }
@@ -127,7 +135,6 @@ mod tests {
         let job = Saving {
             doc,
             path: path.clone(),
-            key: key.clone(),
             edit: Edit::Ink(batch),
             origin: Origin::Ink,
         };

@@ -71,6 +71,11 @@ impl Document {
         self.contents().map(|(handle, ..)| *handle)
     }
 
+    /// Its handle, if the library can keep things for it: the file could be opened and identified.
+    pub fn kept(&self) -> Option<DocHandle> {
+        self.handle().filter(|_| self.key.is_some())
+    }
+
     pub fn contents(&self) -> Option<&DocContents> {
         self.opened.as_ref()?.doc.as_ref().ok()
     }
@@ -86,12 +91,13 @@ impl Document {
         let mut ink = Sheet::default();
         ink.load(opened.ink);
         Self {
+            // Nothing is asked about a file that cannot be shown.
+            bring: opened.changed_from.filter(|_| opened.doc.is_ok()),
             opened: Some(OpenedFile {
                 path: opened.path,
                 doc: opened.doc,
             }),
             key: opened.key,
-            bring: opened.changed_from,
             rotations: opened.rotations.into_iter().collect(),
             ink,
             notes: NotesState {
@@ -113,7 +119,7 @@ impl State {
         // One typed between two quick picks, while `doc.key` is still its document's.
         self.commit_note();
         if let Some(old) = self.doc.handle() {
-            self.engine.close(old);
+            self.library.close(old);
         }
         self.doc.cancel_thumbnails();
         self.cache = TileCache::new(crate::cache::DEFAULT_CAP_BYTES);
@@ -186,8 +192,8 @@ impl State {
         let Some(change) = change else {
             return;
         };
-        match self.doc.key.clone() {
-            Some(key) => self.library.side_note(key, change),
+        match self.doc.kept() {
+            Some(doc) => self.library.side_note(doc, change),
             None => {
                 let what = change.name();
                 annotations::say(
@@ -206,11 +212,11 @@ impl State {
 
     /// Sends the current page and zoom to be saved, if either has changed.
     pub(super) fn save_position(&mut self) {
-        let (Some(key), Some(opened)) = (&self.doc.key, &self.doc.opened) else {
+        let (Some(doc), Some(opened)) = (self.doc.kept(), &self.doc.opened) else {
             return;
         };
         // Until the viewer has applied the restored page, `current_page` is not yet real.
-        if opened.doc.is_err() || self.view.restore_page.is_some() {
+        if self.view.restore_page.is_some() {
             return;
         }
         let position = Position {
@@ -218,8 +224,7 @@ impl State {
             zoom: self.view.zoom.to_stored(),
         };
         if self.doc.saved != Some(position) {
-            self.library
-                .save(key.clone(), opened.path.clone(), position);
+            self.library.save(doc, opened.path.clone(), position);
             self.doc.saved = Some(position);
         }
     }

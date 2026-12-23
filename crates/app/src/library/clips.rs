@@ -16,7 +16,6 @@ const WIDEST: f32 = 4096.0;
 /// A box on a page to be made into a picture.
 pub struct Cut {
     pub doc: DocHandle,
-    pub key: String,
     /// The page's size in points and the box on it, both as the reader sees them, turned by
     /// `turns` quarters.
     pub page_size: (f32, f32),
@@ -28,11 +27,10 @@ pub struct Cut {
 
 pub(super) fn cut(
     engine: &EngineHandle,
-    store: Option<&Store>,
+    known: Option<(&Store, &str)>,
     cut: Cut,
-    key: &str,
 ) -> Result<Picture, String> {
-    let store = store.ok_or("Picture not kept: there is no database.")?;
+    let (store, key) = known.ok_or("Picture not kept: there is no database.")?;
     let width = (cut.page_size.0 * SHARPNESS).clamp(1.0, WIDEST) as u32;
     let page = engine
         .request_render_without(

@@ -156,6 +156,34 @@ fn identical_copies_share_until_one_is_changed_then_each_keeps_its_own() {
 }
 
 #[test]
+fn a_save_leaves_what_waits_to_be_written_into_an_open_twin() {
+    let folder = Folder::new();
+    let a = folder.write("a.pdf", b"one");
+    folder.write("b.pdf", b"one");
+    let shared = folder.open(&a).key;
+    folder.open(&folder.dir.path().join("b.pdf"));
+    folder.draw(&shared, "old");
+    folder.store.ink_saved(&shared, ["old"], []).unwrap();
+    // Drawn on `a`; drawn on and erased from `b`.
+    folder.draw(&shared, "in a");
+    folder.draw(&shared, "in b");
+    folder.store.erase_stroke(&shared, "old", true).unwrap();
+
+    std::fs::write(&a, b"one+a").unwrap();
+    let new = doc_key(&a).unwrap();
+    let theirs = ["in b", "old"];
+    folder
+        .store
+        .carry_beside_a_twin(&shared, &new, &a, &["in a"], &theirs)
+        .unwrap();
+    folder.store.ink_saved(&new, ["in a"], []).unwrap();
+
+    assert_eq!(folder.ink(&new), [saved("old"), saved("in a")]);
+    let waiting = [("old".into(), Status::Erased), ("in b".into(), Status::New)];
+    assert_eq!(folder.ink(&shared), waiting);
+}
+
+#[test]
 fn a_copy_on_a_drive_that_is_not_there_keeps_its_data() {
     let folder = Folder::new();
     let a = folder.write("a.pdf", b"one");

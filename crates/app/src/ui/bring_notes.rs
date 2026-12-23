@@ -39,12 +39,12 @@ pub fn show(ctx: &egui::Context, state: &mut State) {
     if bring && note_editor::hold(state) {
         return;
     }
-    let (Some(key), Some(opened)) = (state.doc.key.clone(), &state.doc.opened) else {
+    let (Some(doc), Some(opened)) = (state.doc.kept(), &state.doc.opened) else {
         return;
     };
     let path = opened.path.clone();
     let from = state.doc.bring.take().filter(|_| bring);
-    state.library.bring(key, path.clone(), from);
+    state.library.bring(doc, path.clone(), from);
     // Read again, now that the database has them under this file.
     if bring {
         state.open_file(path);
