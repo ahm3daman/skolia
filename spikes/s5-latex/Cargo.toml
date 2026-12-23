@@ -1,0 +1,14 @@
+[workspace]
+
+[package]
+name = "s5-latex"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license-file = "../../LICENSE"
+
+[dependencies]
+ratex-parser = "=0.1.16"
+ratex-layout = "=0.1.16"
+ratex-types = "=0.1.16"
+ratex-render = { version = "=0.1.16", features = ["embed-fonts"] }

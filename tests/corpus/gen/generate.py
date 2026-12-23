@@ -204,7 +204,28 @@ def ink_from_another_program() -> None:
     src.unlink()
 
 
+def numbered_equations() -> None:
+    """Displayed equations with numbers, and a document title unlike the file's name."""
+    path = OUT / "equations.pdf"
+    c = canvas.Canvas(str(path), pagesize=letter, invariant=1)
+    c.setTitle("Entanglement Harvesting: A Test Paper")
+    for page, equations in enumerate(
+        [("E = m c^2", "F = G m M / r^2"), ("S = k log W", "p = h / lambda")]
+    ):
+        c.setFont("Times-Roman", 12)
+        c.drawString(72, 720, f"Section {page + 1}. Two equations follow.")
+        for i, equation in enumerate(equations):
+            y = 640 - 100 * i
+            c.setFont("Times-Italic", 14)
+            c.drawCentredString(letter[0] / 2, y, equation)
+            c.setFont("Times-Roman", 12)
+            c.drawRightString(letter[0] - 72, y, f"({2 * page + i + 1})")
+        c.showPage()
+    c.save()
+
+
 if __name__ == "__main__":
+    numbered_equations()
     ink_from_another_program()
     plain_text_paper()
     two_column_paper()

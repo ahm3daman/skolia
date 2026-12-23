@@ -14,6 +14,7 @@ None are copyrighted or from the owner's own papers.
 | `encrypted_empty_password.pdf` | Encrypted with an empty user password: checks the app opens it without prompting and fails gracefully if it can't. |
 | `broken_xref.pdf` | Corrupted xref table: checks a broken file fails with a message, never a panic. |
 | `foreign_ink.pdf` | An Ink annotation as another program writes it (`/T (Another program)`, its own see-through appearance with a different width on every segment). Skolia must never change it. |
+| `equations.pdf` | Two pages of numbered equations and a document title unlike the file name: equations dragged into the notebook (F4.7) and search by title (F4.6). |
 
 Not yet in the corpus:
 - **Many pages** (500+): generated on demand by a script, per `.claude/rules/testing.md`; not committed.

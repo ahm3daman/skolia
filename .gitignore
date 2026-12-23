@@ -1,4 +1,5 @@
 /target
+spikes/*/target/
 /vendor/pdfium/
 /vendor/models/
 CLAUDE.local.md
