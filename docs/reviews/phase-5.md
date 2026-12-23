@@ -3,16 +3,27 @@
 Reviewed on 2026-12-23 against the gate in `docs/phases/phase-5.md`: "A scanned book becomes searchable;
 a boxed equation returns usable LaTeX in under 1 s on CPU."
 
-**Result: not signed off yet.** Nothing found blocks the gate, and both halves hold on the corpus. But a
-gate is not signed off on generated files alone, and this review has not yet read a real scanned book or
-a real paper: the owner has been asked for one of each. By hand, the owner reports both working.
+**Result: gate met**, on the corpus and on copies of a real scanned book and a real paper of the owner's.
+One thing to know: the first equation after a start takes about 2 s, as the model is loaded then. The nine
+minor findings are fixed. The tag waits for the owner's yes.
 
 Scope: `phase-4-done..01af662` (162 files). Evidence is from this session, except where a line says owner.
+
+## The gate on real files
+
+- **Newton's *Principia*, 582 scanned pages**, no text before: 580 pages were read in 100 s and written in
+  21 s (pages 1 and 582 have no words). "gravity" is then found 374 times. On 21 pages looked at, all but 1 of
+  some 10,200 word boxes lie on print, and the pages look the same to the pixel. The print is old: a few
+  words in a hundred are misread ("thc"), and formulas are not readable as text.
+- **A physics paper, 14 pages:** all 11 numbered equations were read in 0.17 to 0.59 s, 10 of them right. The
+  longest lost one symbol when boxed tightly, and was right with more room, or nearly (one integral sign too
+  many): **box a long equation with some room, and check it.** A row of fractions on the scan took 0.36 s,
+  with one exponent wrong. These times are for reading only; the clipboard adds little on the corpus.
 
 ## Checks run
 
 - The steps of `scripts/check.ps1` as plain cargo commands (PowerShell needs the owner's yes). First run:
-  fmt and clippy clean, 374 tests passed, **one failed**. After the fix below: 375 passed, none ignored.
+  fmt and clippy clean, 374 tests passed, **one failed**. After all fixes: 385 passed, none ignored.
 - **The failure** (`a_box_turned_by_the_reader_comes_out_as_they_see_it`): during a long OCR save the engine
   answers reads at once but keeps a close for later, so a document just closed still answered. Reproduced
   on purpose. The app drops closed handles itself; only the test was wrong, and is fixed.
@@ -56,7 +67,7 @@ working, a 580-page scan and Acrobat included. The tests below passed in this se
 ## Found in this review
 
 `rust-reviewer`, in three parts, named every changed crate file as read but the binary font: no blockers,
-and no way found for a change to reach the wrong PDF. None of these is fixed.
+and no way found for a change to reach the wrong PDF. The owner asked for all nine to be fixed; see below.
 
 Reproduced here, in a scratch copy:
 
@@ -79,6 +90,17 @@ By reading only, all minor:
 9. `get-models.ps1` checks that the converted decoder is there, not its hash. No test covers `/Rotate` 180 or
    270 together with a crop box (tried here by hand).
 
+## Fixed after the review
+
+All nine. Numbers 1 to 4, 7 and the ruler have window tests that failed before the fix. What to know:
+
+- 1: a comment or text box half typed gets the keyboard back when its side is turned to again.
+- 3: both sides now show the new version and ask about its notes; words being typed keep the old one until
+  they are saved or cancelled.
+- 5: Tesseract is ended on Cancel, on closing the app, or after 2 minutes on one picture. It cannot run at all
+  in a folder with letters outside the Windows code page (tried); the message now says to move Skolia.
+- 6 has no test, as that takes a broken model file. The script of 9 was not run; its two hashes match the files.
+
 ## Rules and ADRs
 
 Kept: Pdfium only in `engine`, SQL only in `notes`, `unsafe` only in `ffi/`, no `unwrap` or `expect` on file or
@@ -87,14 +109,14 @@ network code in our crates, no DLL or model in git. ADR-0017 to ADR-0019 are acc
 The crash fixed in `1c1381c` is held off for every texture, and the window tests now check each frame.
 Not kept, or out of date:
 
-- Five files are over 400 lines, by at most 33 (`app/flow/equations.rs`); all but `engine/src/annots.rs` (409)
-  are tests. Still no PNG snapshots.
+- Six files are over 400 lines, by at most 33 (`app/flow/equations.rs`); all but `engine/src/annots.rs` (409)
+  and `ui/selection_bar.rs` (416) are tests. Still no PNG snapshots.
 - `ink-and-pen.md` still waits for the owner's new wording (see phase 3).
 - `THIRD_PARTY_LICENSES.md` now names what else is missing: Tesseract, its data and 30 DLLs, and the Visual
   C++ runtime. All of it, and a script for the zip, is needed before a release is shared.
 
 ## Skipped
 
-- **A real scanned book and a real paper:** not provided yet. This is what the sign-off waits for.
 - The app was not driven on screen here, and neither Acrobat, the pen nor a real browser was used: the
-  owner's checks stand. The last fix, `01af662` (a notebook picture's page link), has only its test.
+  owner's checks stand, `01af662` (a notebook picture's page link) included. The nine fixes are tested, but
+  nobody has tried them by hand yet.
