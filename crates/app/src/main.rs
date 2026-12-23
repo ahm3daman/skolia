@@ -3,6 +3,7 @@
 mod annotations;
 mod app;
 mod cache;
+mod clips;
 mod history;
 mod ink_state;
 mod library;

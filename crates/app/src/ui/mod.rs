@@ -2,7 +2,8 @@
 
 mod area;
 pub mod bring_notes;
-mod brush_panel;
+pub(crate) mod brush_panel;
+pub(crate) mod dock;
 mod ink;
 pub(crate) mod ink_gpu;
 pub(crate) mod layout;
@@ -12,6 +13,8 @@ pub mod note_boxes;
 pub mod note_editor;
 mod note_filters;
 mod notebook;
+mod notebook_clips;
+pub(crate) mod notebook_window;
 pub mod notes_panel;
 mod overlays;
 pub mod palette;

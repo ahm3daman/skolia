@@ -32,7 +32,7 @@
 
 ### F4.7 · Big notebook: resizable panel, own tab, side by side
 - Done when: Panel drags from slim to >50% width; opens as a tab; splits 50/50 or to a 2nd monitor; equations dragged in keep a link to their page.
-- Status: planned
+- Status: done
 
 ## Notes for Claude
 

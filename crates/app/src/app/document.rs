@@ -38,6 +38,7 @@ impl State {
         self.ink.clear();
         self.ink.load(opened.ink);
         self.notes.load(opened.notes, opened.paper, opened.filter);
+        self.notes.pictures = opened.pictures;
         self.area = None;
         crate::ui::note_editor::close(self);
         self.drag = None;
@@ -101,6 +102,16 @@ impl State {
                     written,
                 } => annotations::finished(self, doc, origin, &pages, written),
                 Reply::NoteFailed(why) => annotations::say(self, why),
+                Reply::Clipped { doc, picture } => match picture {
+                    // Kept for its document even if another is on screen by now.
+                    Ok(picture) => {
+                        let shown = self.opened.as_ref().and_then(|o| o.doc.as_ref().ok());
+                        if shown.is_some_and(|(handle, ..)| *handle == doc) {
+                            self.notes.pictures.push(*picture);
+                        }
+                    }
+                    Err(why) => annotations::say(self, why),
+                },
             }
         }
     }

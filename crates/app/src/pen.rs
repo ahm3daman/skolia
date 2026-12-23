@@ -1,6 +1,6 @@
 //! Which pointer is in use, the pen or the mouse, and whether the pen's button is held to erase.
 
-use eframe::egui::{Event, Key, Pos2, TouchPhase};
+use eframe::egui::{Event, Key, Pos2, TouchPhase, ViewportId};
 
 /// The key a pen button is set to send, in the tablet's software; held, it erases. The keymap's
 /// `PenErase` shows it.
@@ -20,8 +20,10 @@ pub struct Pen {
     pub swept: Vec<(Pos2, Pos2)>,
     /// The tip is on the tablet.
     touching: bool,
-    /// Where the pointer last was, and when.
-    at: Option<(Pos2, f64)>,
+    /// The window whose events are being read; each counts its points from its own corner.
+    pub window: ViewportId,
+    /// Where the pointer last was, when, and in which window.
+    at: Option<(Pos2, f64, ViewportId)>,
 }
 
 impl Pen {
@@ -50,7 +52,7 @@ impl Pen {
                     if self.erasing {
                         self.swept.push((self.recent(now).unwrap_or(pos), pos));
                     }
-                    self.at = Some((pos, now));
+                    self.at = Some((pos, now, self.window));
                 }
                 Event::PointerButton { .. } => self.near &= touched || self.touching,
                 Event::PointerGone => self.at = None,
@@ -81,8 +83,8 @@ impl Pen {
     }
 
     fn recent(&self, now: f64) -> Option<Pos2> {
-        let at = self.at.filter(|&(_, then)| now - then < RECENT);
-        at.map(|(pos, _)| pos)
+        let here = |&(_, then, window): &_| now - then < RECENT && window == self.window;
+        self.at.filter(here).map(|(pos, _, _)| pos)
     }
 }
 
@@ -171,6 +173,18 @@ mod tests {
         // Nor does a button pressed then take what was under the pen long ago.
         pen.sense(&[key(false)], false, 1.0);
         assert!(pen.sense(&[key(true)], false, 2.0));
+        assert!(pen.swept.is_empty());
+    }
+
+    #[test]
+    fn the_button_takes_nothing_at_another_windows_place() {
+        let mut pen = Pen {
+            window: ViewportId::from_hash_of("notebook"),
+            ..Pen::default()
+        };
+        pen.sense(&[moved(1.0)], false, 0.0);
+        pen.window = ViewportId::ROOT;
+        assert!(pen.sense(&[key(true)], false, 0.0));
         assert!(pen.swept.is_empty());
     }
 

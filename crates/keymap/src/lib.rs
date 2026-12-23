@@ -51,6 +51,17 @@ pub enum ActionId {
     PaperGrid,
     PaperDotted,
     PaperBlank,
+    /// The notebook's pane, and how it is laid out beside the document.
+    NotebookPane,
+    NotebookSide,
+    NotebookTab,
+    NotebookWindow,
+    /// Turns from one tab to the other.
+    NotebookFlip,
+    /// A picture of a box on a page: put in the notebook, gone back from, taken out.
+    SendToNotebook,
+    GoToSource,
+    RemovePicture,
     /// A typed side note on the page or the selection.
     AddSideNote,
     SaveNote,
@@ -120,6 +131,13 @@ impl ActionId {
             | ActionId::PaperGrid
             | ActionId::PaperDotted
             | ActionId::PaperBlank
+            | ActionId::NotebookPane
+            | ActionId::NotebookSide
+            | ActionId::NotebookTab
+            | ActionId::NotebookWindow
+            | ActionId::SendToNotebook
+            | ActionId::GoToSource
+            | ActionId::RemovePicture
             | ActionId::AddSideNote
             | ActionId::EditNote
             | ActionId::DeleteNote
@@ -142,6 +160,7 @@ impl ActionId {
                 .copied()
                 .unwrap_or(""),
             ActionId::Copy => "Ctrl+C",
+            ActionId::NotebookFlip => "Ctrl+Tab",
             ActionId::SaveNote => "Ctrl+Enter",
             ActionId::CancelNote => "Esc",
             ActionId::Find => "Ctrl+F",
@@ -202,6 +221,14 @@ impl ActionId {
             ActionId::PaperGrid => "Grid",
             ActionId::PaperDotted => "Dotted",
             ActionId::PaperBlank => "Blank",
+            ActionId::NotebookPane => "Notebook",
+            ActionId::NotebookSide => "Side by side",
+            ActionId::NotebookTab => "As tab",
+            ActionId::NotebookWindow => "Move to window",
+            ActionId::NotebookFlip => "Other tab",
+            ActionId::SendToNotebook => "Send to notebook",
+            ActionId::GoToSource => "Go to its place",
+            ActionId::RemovePicture => "Remove picture",
             ActionId::AddSideNote => "Note",
             ActionId::SaveNote => "Save",
             ActionId::CancelNote => "Cancel",

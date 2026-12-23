@@ -1,9 +1,12 @@
 //! The open document's side notes and the one being typed. Changes are returned for the caller to
 //! send to the database; nothing here touches it.
 
+use eframe::egui::Id;
 use notes::{NoteFilter, Paper, SideNote};
 
+use crate::clips::Picture;
 use crate::maths::Maths;
+use crate::ui::dock::Arrange;
 
 /// A change to write to the database.
 #[derive(Debug, Clone, PartialEq)]
@@ -47,6 +50,14 @@ pub struct NotesState {
     pub jump: Option<Place>,
     /// The formulas in this document's notes.
     pub maths: Maths,
+    /// The notebook is in a window of its own.
+    pub windowed: bool,
+    /// Set by a notebook button, for the panes to be laid out so.
+    pub arrange: Option<Arrange>,
+    /// The pictures on the open document's notebook pages.
+    pub pictures: Vec<Picture>,
+    /// Where the notebook was last scrolled: its ui, a page's height then, and the offset.
+    pub notebook_at: Option<(Id, f32, f32)>,
 }
 
 impl NotesState {
@@ -55,6 +66,7 @@ impl NotesState {
         *self = Self {
             open: self.open,
             handwritten: self.handwritten,
+            windowed: self.windowed,
             paper,
             list,
             filter,

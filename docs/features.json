@@ -294,7 +294,8 @@
    "group": "notes",
    "phase": 4,
    "done_when": "Panel drags from slim to >50% width; opens as a tab; splits 50/50 or to a 2nd monitor; equations dragged in keep a link to their page.",
-   "status": "planned"
+   "status": "done",
+   "note": "The notebook is a pane or tab, or its own window; boxed areas are dragged or sent into it as pictures that link back. Window tests cover it, and the owner's checklist passed by hand."
   },
   {
    "id": "F5.1",

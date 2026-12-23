@@ -170,6 +170,7 @@ impl Store {
             "SELECT EXISTS (SELECT 1 FROM ink WHERE doc_hash = ?1 AND status != 2)
                  OR EXISTS (SELECT 1 FROM notes WHERE doc_hash = ?1)
                  OR EXISTS (SELECT 1 FROM rotations WHERE doc_hash = ?1)
+                 OR EXISTS (SELECT 1 FROM clips WHERE doc_hash = ?1)
                  OR EXISTS (SELECT 1 FROM library
                             WHERE doc_hash = ?1 AND (folder != '' OR tags != ''))",
             [key],
@@ -256,6 +257,15 @@ impl Store {
                  FROM notes WHERE doc_hash = ?1 ORDER BY rowid"#,
                 both,
             )?;
+            tx.execute(
+                r#"INSERT OR REPLACE INTO clips
+                   (doc_hash, id, page, x, y, width, height, source_page,
+                    "left", bottom, "right", top, png)
+                 SELECT ?2, id, page, x, y, width, height, source_page,
+                    "left", bottom, "right", top, png
+                 FROM clips WHERE doc_hash = ?1 ORDER BY rowid"#,
+                both,
+            )?;
             // In the order drawn, which is the order they are read back in.
             tx.execute(
                 "INSERT OR REPLACE INTO ink
@@ -285,6 +295,7 @@ impl Store {
                 "UPDATE OR REPLACE ink SET doc_hash = ?2 WHERE doc_hash = ?1",
                 "UPDATE OR REPLACE notes SET doc_hash = ?2 WHERE doc_hash = ?1",
                 "UPDATE notebook SET doc_hash = ?2 WHERE doc_hash = ?1",
+                "UPDATE OR REPLACE clips SET doc_hash = ?2 WHERE doc_hash = ?1",
                 "UPDATE note_filters SET doc_hash = ?2 WHERE doc_hash = ?1",
             ] {
                 tx.execute(sql, both)?;

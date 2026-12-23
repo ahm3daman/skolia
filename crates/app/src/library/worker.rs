@@ -9,7 +9,7 @@ use engine::EngineHandle;
 use notes::Store;
 
 use super::change::{write_change, Written};
-use super::{ink, Job, Opened, Reply};
+use super::{clips, ink, Job, Opened, Reply};
 use crate::notes_state::NoteChange;
 
 pub(super) fn run(
@@ -80,6 +80,10 @@ pub(super) fn run(
                     }),
                     _ => Default::default(),
                 };
+                let pictures = match (&store, &key) {
+                    (Some(store), Some(key)) => clips::load(store, key),
+                    _ => Vec::new(),
+                };
                 let doc = engine.open(path.clone()).map(|(handle, info)| {
                     if let (Some(store), Some(key)) = (&store, &key) {
                         let title = info.title.as_deref().unwrap_or_default();
@@ -100,7 +104,32 @@ pub(super) fn run(
                     notes,
                     paper,
                     filter,
+                    pictures,
                 }))
+            }
+            Job::Cut(job) => {
+                let key = current(&renamed, &job.key).to_owned();
+                let doc = job.doc;
+                let picture = clips::cut(&engine, store.as_ref(), *job, &key).map(Box::new);
+                Reply::Clipped { doc, picture }
+            }
+            Job::MoveClip(key, id, page, at) => {
+                let Some(store) = &store else {
+                    continue;
+                };
+                match store.move_clip(current(&renamed, &key), &id, page, at) {
+                    Ok(()) => continue,
+                    Err(e) => Reply::NoteFailed(format!("Picture not moved: {e}")),
+                }
+            }
+            Job::DeleteClip(key, id) => {
+                let Some(store) = &store else {
+                    continue;
+                };
+                match store.delete_clip(current(&renamed, &key), &id) {
+                    Ok(()) => continue,
+                    Err(e) => Reply::NoteFailed(format!("Picture not removed: {e}")),
+                }
             }
             Job::SideNote(key, change) => {
                 let key = current(&renamed, &key);

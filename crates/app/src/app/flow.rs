@@ -18,6 +18,7 @@ mod faults;
 mod identity;
 mod library;
 mod notebook;
+mod panes;
 /// Ink through to the database and the PDF.
 mod saved_ink;
 mod side_notes;

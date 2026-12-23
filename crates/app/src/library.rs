@@ -11,14 +11,17 @@ use engine::{DocHandle, EngineError, EngineHandle};
 use notes::{Listing, NoteFilter, PaletteColor, Paper, Position, Query, SideNote, StoredStroke};
 
 use crate::app::DocContents;
+use crate::clips::Picture;
 use crate::ink_state::Note;
 use crate::notes_state::NoteChange;
 
 mod change;
+mod clips;
 mod ink;
 mod worker;
 
 pub use change::{Edit, Origin, Saving, Written};
+pub use clips::Cut;
 
 /// A document the worker has finished opening, or failed to.
 pub struct Opened {
@@ -40,6 +43,8 @@ pub struct Opened {
     pub paper: Paper,
     /// Which side notes were listed when it was last open.
     pub filter: NoteFilter,
+    /// The pictures on its notebook pages.
+    pub pictures: Vec<Picture>,
 }
 
 /// What the worker sends back.
@@ -53,6 +58,11 @@ pub enum Reply {
     Palette(Vec<PaletteColor>),
     /// A side note could not be written, and why.
     NoteFailed(String),
+    /// A picture cut from the document `doc`, or why there is none.
+    Clipped {
+        doc: DocHandle,
+        picture: Result<Box<Picture>, String>,
+    },
     Saved {
         doc: DocHandle,
         origin: Origin,
@@ -75,6 +85,10 @@ enum Job {
     Ink(String, Vec<Note>),
     SideNote(String, NoteChange),
     SetPaper(String, Paper),
+    Cut(Box<Cut>),
+    /// Key, the picture's id, and its new page and corner.
+    MoveClip(String, String, u32, (f32, f32)),
+    DeleteClip(String, String),
     Palette,
     SetPalette(Vec<PaletteColor>),
     /// The answer to whether a changed file gets the notes of its old content.
@@ -157,6 +171,19 @@ impl Library {
     /// Keeps the paper chosen for the notebook of the document with this key.
     pub fn set_paper(&self, key: String, paper: Paper) {
         self.send(Job::SetPaper(key, paper));
+    }
+
+    /// Makes a picture for the notebook and keeps it; a [`Reply::Clipped`] follows.
+    pub fn cut(&self, cut: Cut) {
+        self.send(Job::Cut(Box::new(cut)));
+    }
+
+    pub fn move_clip(&self, key: String, id: String, page: u32, at: (f32, f32)) {
+        self.send(Job::MoveClip(key, id, page, at));
+    }
+
+    pub fn delete_clip(&self, key: String, id: String) {
+        self.send(Job::DeleteClip(key, id));
     }
 
     /// Answers for the changed file at `path`: with `from`, it takes that key's notes; without,

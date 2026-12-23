@@ -1,12 +1,14 @@
 //! A rectangle dragged out for an area highlight, from its release until it has a colour.
 
-use eframe::egui::{Id, Rect, Ui};
+use eframe::egui::{CursorIcon, Id, Rect, Sense, Ui};
+use keymap::ActionId;
 
 use crate::annotations;
 use crate::app::State;
 
 use super::layout::{screen_rect, PageGeom};
 use super::note_boxes::preview;
+use super::notebook_clips::{self, Dragged};
 use super::palette;
 use super::selection_bar::{float, number_key, position};
 
@@ -15,6 +17,14 @@ pub(super) fn on_page(ui: &Ui, state: &State, page: u32, geom: &PageGeom) -> Opt
     let (_, rect) = state.area.filter(|&(on, _)| on == page)?;
     let shown = screen_rect(geom, rect);
     preview(ui, shown);
+    // The box can be carried into the notebook.
+    let held = ui.interact(shown, Id::new("area_drag"), Sense::drag());
+    if held.drag_started() {
+        held.dnd_set_drag_payload(Dragged::Area { page, rect });
+    }
+    if held.hovered() || held.dragged() {
+        ui.ctx().set_cursor_icon(CursorIcon::Grab);
+    }
     Some(shown)
 }
 
@@ -38,9 +48,15 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, shown: Option<Rect>, view: Re
     };
     let place = |size| position(at, at, size, view);
     let colors = &mut state.palette;
-    let swatches = float(ui, Id::new("area_bar"), place, |ui| {
-        palette::swatches(ui, colors)
+    let (swatches, send) = float(ui, Id::new("area_bar"), place, |ui| {
+        let swatches = palette::swatches(ui, colors);
+        let send = ui.button(ActionId::SendToNotebook.label()).clicked();
+        (swatches, send)
     });
+    if let Some((page, rect)) = state.area.filter(|_| send) {
+        notebook_clips::send(state, page, rect, None);
+        return;
+    }
     if swatches.changed {
         state.library.save_palette(state.palette.clone());
     }

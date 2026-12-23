@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 4 — Notes and library (plan approved, in `docs/phases/phase-4.md`)
-- Next task: F4.7 (big notebook)
-- Blocked on: nothing (owner to try the pen in S4's second window before F4.7)
+- Next task: Phase 4 review (`phase-review` skill)
+- Blocked on: nothing
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: F4.7 done: notebook as pane, tab or second window; boxes dragged in keep a page link (ADR-0015, 0016); tested; the owner's checklist passed.
 - 2026-12-23: F4.6 done: library (Ctrl+L) with folders, tags, recent files, search of titles and notes; tested, owner yet to try it.
 - 2026-12-23: F4.5 done: side notes take a colour and tags; the list filters by colour, tag and page, kept per file; tested, owner yet to try it.
 - 2026-12-23: F4.4 done: `$...$` in side notes typeset by RaTeX off the UI thread (ADR-0014); tested; the owner tried it by hand and it went well.
@@ -49,8 +50,8 @@
 - 2026-12-19: F1.2 rendering and cache, F1.1 workspace; phase 0 done (ADR-0002 pen, ADR-0003 Pdfium annotations).
 
 ## Open before Phase 4
+- F4.7 minor: a box cannot be dragged into the notebook's own window (send it); quick double sends stack; dark mode inverts photos in pictures.
 - A notebook stroke the database refuses is reported but not retried, so it is lost on closing.
-- Resizing the notebook panel does not keep the same place in view (F4.7).
 - A copy made outside Skolia and never opened in it gets no notes or editable ink once the original is changed here (ADR-0012).
 - `ink-and-pen.md` still asks for Windows pointer messages, the barrel flag and tilt; the owner decides the new wording.
 - On a touchscreen a finger counts as the pen and draws (this laptop has none; `crates/app/src/pen.rs`).

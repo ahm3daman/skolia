@@ -148,6 +148,8 @@ pub struct State {
     pub last_viewport: Option<eframe::egui::Vec2>,
     /// A scroll offset to apply on the next frame.
     pub scroll_to: Option<eframe::egui::Vec2>,
+    /// The part of the window the brush card floats over this frame.
+    pub brush_area: Option<eframe::egui::Rect>,
     pub library: Library,
     /// The open document's identity in the database.
     pub doc_key: Option<String>,
@@ -182,12 +184,15 @@ pub struct OpenedFile {
 
 pub struct SkoliaApp {
     state: State,
+    /// How the document and the notebook are laid out.
+    panes: egui_dock::DockState<crate::ui::dock::Pane>,
 }
 
 impl SkoliaApp {
     pub fn new(engine: EngineHandle, library: Library) -> Self {
         library.request_palette();
         Self {
+            panes: crate::ui::dock::closed(),
             state: State {
                 engine,
                 opened: None,
@@ -237,6 +242,7 @@ impl SkoliaApp {
                 view_height: 0.0,
                 last_viewport: None,
                 scroll_to: None,
+                brush_area: None,
             },
         }
     }
@@ -269,6 +275,7 @@ impl SkoliaApp {
         let typing = ctx.wants_keyboard_input() || self.state.library_view.is_some();
         let menu_open = ctx.is_context_menu_open();
         let ink = &mut self.state.ink;
+        ink.pen.window = ctx.viewport_id();
         ctx.input(|i| ink.sense(&i.events, typing, i.time, menu_open));
         // Before the comment popup and the pages, so a note being typed takes Esc and
         // Ctrl+Enter first.
@@ -290,9 +297,20 @@ impl SkoliaApp {
                     crate::ui::sidebar::show(ui, ctx, &mut self.state);
                 });
             });
-        eframe::egui::CentralPanel::default().show(ctx, |ui| {
-            crate::ui::viewer::show(ui, ctx, &mut self.state);
-        });
+        // Out here, as either pane may be the only one showing.
+        crate::ui::brush_panel::keys(ctx, &mut self.state);
+        self.state.brush_area = None;
+        crate::ui::dock::show(ctx, &mut self.panes, &mut self.state);
+        if let Some(area) = self.state.brush_area {
+            crate::ui::brush_panel::show(ctx, &mut self.state, area);
+        }
+        // A drag let go of where its page no longer is, or in another window: nothing moves.
+        if !ctx.input(|i| i.pointer.primary_down() && i.focused) {
+            self.state.drag = None;
+        }
+        // Likewise a stroke, which is kept as far as it got.
+        crate::ui::notebook_window::release(ctx, &mut self.state, false);
+        crate::ui::notebook_window::show(ctx, &mut self.state);
         self.state.keep_ink(ctx);
         self.state.save_position();
     }

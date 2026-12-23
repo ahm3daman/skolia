@@ -20,7 +20,7 @@ use super::layout::{
 use super::overlays::{
     draw_search_highlights, handle_links, page_menu, show_back_button, show_save_error,
 };
-use super::{area, brush_panel, ink, note_boxes, select, selection_bar, toolbar};
+use super::{area, ink, note_boxes, select, selection_bar, toolbar};
 
 /// Paints the viewer pane for the current state.
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
@@ -87,7 +87,6 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         }
     });
 
-    brush_panel::keys(ctx, state);
     new_zoom = toolbar::show(ui, state, old_layout.scale).or(new_zoom);
     toolbar::find(ui, ctx, state, doc);
     show_save_error(ui, state);
@@ -280,13 +279,7 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     select::follow_drag(ctx, state, output.inner_rect, content);
     selection_bar::show(ui, state, doc, &selected_lines, output.inner_rect);
     area::show(ui, state, area_shown, output.inner_rect);
-    brush_panel::show(ctx, state, output.inner_rect);
-    // A drag let go of where its page no longer is, or in another window: nothing moves.
-    if !ctx.input(|i| i.pointer.primary_down() && i.focused) {
-        state.drag = None;
-        // Likewise a stroke, which is kept as far as it got.
-        state.ink.finish();
-    }
+    state.brush_area = Some(output.inner_rect);
     state.retain_tiles(|key| visible_keys.contains(&key));
 
     if !state.pending.is_empty() || state.search.is_searching() {

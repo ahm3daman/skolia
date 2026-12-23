@@ -31,7 +31,7 @@ pub(super) fn hold(state: &mut State, kind: Option<Kind>) {
 }
 
 /// Takes the brush keys, unless something is being typed. A key again puts its brush down.
-pub(super) fn keys(ctx: &Context, state: &mut State) {
+pub(crate) fn keys(ctx: &Context, state: &mut State) {
     if ctx.wants_keyboard_input() || state.library_view.is_some() {
         return;
     }
@@ -50,7 +50,7 @@ pub(super) fn keys(ctx: &Context, state: &mut State) {
 }
 
 /// Paints the card at the top right of the page view `area`.
-pub(super) fn show(ctx: &Context, state: &mut State, area: Rect) {
+pub(crate) fn show(ctx: &Context, state: &mut State, area: Rect) {
     let Some(kind) = state.ink.held else {
         return;
     };

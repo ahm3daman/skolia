@@ -1,20 +1,18 @@
-//! The notes panel on the right: the open document's typed side notes and the one being typed, or
-//! its handwriting notebook.
+//! The notes panel on the right: the open document's typed side notes and the one being typed.
+//! Its handwriting notebook is a pane of its own (`dock.rs`).
 
 use eframe::egui::{self, Context, Key, Modifiers, Ui};
 use keymap::ActionId;
 use notes::{NoteFilter, PaletteColor, SideNote};
 
-use super::{note_body, note_filters, notebook};
+use super::{note_body, note_filters};
 use crate::app::State;
 use crate::maths::Maths;
 use crate::notes_state::NoteChange;
 
 const WIDTH: f32 = 260.0;
-/// The notebook needs room to write in; it keeps its own width.
-const NOTEBOOK_WIDTH: f32 = 440.0;
 
-const NO_DATABASE: &str = "Notes are off: the database could not be read.";
+pub(super) const NO_DATABASE: &str = "Notes are off: the database could not be read.";
 
 /// What a click in the panel asked for.
 enum Asked {
@@ -26,8 +24,8 @@ enum Asked {
     Cancel,
     Delete,
     Filter(NoteFilter),
-    /// The notebook if true, the typed notes if not.
-    Show(bool),
+    /// The handwriting notebook, in place of this panel.
+    Notebook,
 }
 
 /// Opens the panel with a new note on `page`, about the words in `rect` if given. Nothing is
@@ -59,7 +57,7 @@ pub(super) fn start(
 /// Paints the panel while it is open. Call before the pages, so its keys win.
 pub fn show(ctx: &Context, state: &mut State) {
     let opened = state.opened.as_ref().and_then(|o| o.doc.as_ref().ok());
-    if !state.notes.open || opened.is_none() {
+    if !state.notes.open || state.notes.handwritten || opened.is_none() {
         return;
     }
 
@@ -72,13 +70,8 @@ pub fn show(ctx: &Context, state: &mut State) {
         )
     });
     let mut asked = None;
-    let handwritten = state.notes.handwritten;
-    let (id, width) = match handwritten {
-        true => ("notebook", NOTEBOOK_WIDTH),
-        false => ("side_notes", WIDTH),
-    };
-    egui::SidePanel::right(id)
-        .default_width(width)
+    egui::SidePanel::right("side_notes")
+        .default_width(WIDTH)
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.heading(ActionId::SideNotes.label());
@@ -87,22 +80,14 @@ pub fn show(ctx: &Context, state: &mut State) {
                 }
             });
             ui.horizontal(|ui| {
-                let typed = ui.selectable_label(!handwritten, ActionId::TypedNotes.label());
-                if typed.clicked() {
-                    asked = Some(Asked::Show(false));
-                }
-                let pen = ui.selectable_label(handwritten, ActionId::Notebook.label());
+                // Already showing; the other opens the notebook's pane.
+                let _ = ui.selectable_label(true, ActionId::TypedNotes.label());
+                let pen = ui.selectable_label(false, ActionId::Notebook.label());
                 if pen.clicked() {
-                    asked = Some(Asked::Show(true));
+                    asked = Some(Asked::Notebook);
                 }
             });
-            if !handwritten {
-                asked = contents(ui, state).or(asked.take());
-            } else if state.notes.list.is_some() {
-                notebook::show(ui, state);
-            } else {
-                ui.label(NO_DATABASE);
-            }
+            asked = contents(ui, state).or(asked.take());
         });
     if save_key {
         asked = Some(Asked::Save);
@@ -118,9 +103,9 @@ pub fn show(ctx: &Context, state: &mut State) {
             state.commit_note();
             state.notes.open = false;
         }
-        Asked::Show(handwritten) => {
+        Asked::Notebook => {
             state.commit_note();
-            state.notes.handwritten = handwritten;
+            state.notes.handwritten = true;
         }
         Asked::Add => start(state, state.current_page, None, String::new()),
         Asked::Go(id) => {
