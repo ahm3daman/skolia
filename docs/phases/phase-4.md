@@ -24,7 +24,7 @@
 
 ### F4.5 · Notes filters
 - Done when: Filter notes by colour/tag/page; filters persist per file.
-- Status: planned
+- Status: done
 
 ### F4.6 · Library
 - Done when: Folders and tags, recent files, search across titles and notes.

@@ -12,6 +12,8 @@ fn side_note() -> SideNote {
         rect: Some((1.0, 2.0, 3.0, 4.0)),
         quote: "these words".into(),
         body: "why?".into(),
+        color: Some([9, 8, 7]),
+        tags: "proof".into(),
     }
 }
 

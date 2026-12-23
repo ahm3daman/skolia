@@ -48,6 +48,14 @@ pub enum ActionId {
     CancelNote,
     EditNote,
     DeleteNote,
+    /// The colour and tags of a side note.
+    NoteColor,
+    NoteTags,
+    /// What the list of side notes is narrowed to.
+    FilterColor,
+    FilterTag,
+    FilterPage,
+    ClearFilters,
     RemoveComment,
     RemoveTextBox,
     EquationToLatex,
@@ -100,6 +108,12 @@ impl ActionId {
             | ActionId::AddSideNote
             | ActionId::EditNote
             | ActionId::DeleteNote
+            | ActionId::NoteColor
+            | ActionId::NoteTags
+            | ActionId::FilterColor
+            | ActionId::FilterTag
+            | ActionId::FilterPage
+            | ActionId::ClearFilters
             | ActionId::RemoveComment
             | ActionId::RemoveTextBox
             | ActionId::EquationToLatex
@@ -170,6 +184,12 @@ impl ActionId {
             ActionId::CancelNote => "Cancel",
             ActionId::EditNote => "Edit",
             ActionId::DeleteNote => "Delete",
+            ActionId::NoteColor => "Colour",
+            ActionId::NoteTags => "Tags, comma separated",
+            ActionId::FilterColor => "Show only",
+            ActionId::FilterTag => "Any tag",
+            ActionId::FilterPage => "Page",
+            ActionId::ClearFilters => "Clear filters",
             ActionId::RemoveComment => "Remove comment",
             ActionId::RemoveTextBox => "Remove text box",
             ActionId::EquationToLatex => "LaTeX",

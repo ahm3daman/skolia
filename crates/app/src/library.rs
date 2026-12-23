@@ -8,7 +8,7 @@ use std::thread::{self, JoinHandle};
 
 use eframe::egui::Context;
 use engine::{DocHandle, EngineError, EngineHandle};
-use notes::{PaletteColor, Paper, Position, SideNote, StoredStroke};
+use notes::{NoteFilter, PaletteColor, Paper, Position, SideNote, StoredStroke};
 
 use crate::app::DocContents;
 use crate::ink_state::Note;
@@ -38,6 +38,8 @@ pub struct Opened {
     pub notes: Option<Vec<SideNote>>,
     /// What its notebook pages are printed with.
     pub paper: Paper,
+    /// Which side notes were listed when it was last open.
+    pub filter: NoteFilter,
 }
 
 /// What the worker sends back.

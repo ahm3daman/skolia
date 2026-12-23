@@ -145,6 +145,105 @@ fn a_page_note_is_edited_deleted_and_never_dropped_unasked() {
     assert_eq!(kept(&db, &path), []);
 }
 
+/// The colour dot in `shape` filled with `rgb`; the first is the filter's, above the cards.
+fn dot(shape: &Shape, [r, g, b]: [u8; 3]) -> Option<Pos2> {
+    match shape {
+        Shape::Circle(c) if c.fill == egui::Color32::from_rgb(r, g, b) => Some(c.center),
+        Shape::Vec(shapes) => shapes.iter().find_map(|s| dot(s, [r, g, b])),
+        _ => None,
+    }
+}
+
+impl Driven {
+    /// Clicks the topmost dot of this colour in the notes panel, or with `last` the lowest.
+    #[track_caller]
+    fn press_dot(&mut self, rgb: [u8; 3], last: bool) {
+        self.rest();
+        // The toolbar and the pages are left of the panel.
+        let edge = self.find("Add note on page 1").expect("the panel").x - 130.0;
+        let mut dots: Vec<Pos2> = self
+            .painted
+            .iter()
+            .filter_map(|c| dot(&c.shape, rgb))
+            .filter(|at| at.x > edge)
+            .collect();
+        dots.sort_by(|a, b| a.y.total_cmp(&b.y));
+        let at = if last { dots.last() } else { dots.first() };
+        self.click(*at.expect("a dot of that colour"));
+    }
+
+    /// Clicks into the text field showing `hint` and types.
+    #[track_caller]
+    fn fill(&mut self, hint: &str, text: &str) {
+        self.press(hint);
+        for c in text.chars() {
+            self.type_text(&c.to_string());
+        }
+        self.rest();
+    }
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn colour_tag_and_page_filter_the_notes_and_each_file_keeps_its_filter() {
+    let (dir, path, db) = copy();
+    let other = dir.path().join("other.pdf");
+    let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus");
+    std::fs::copy(corpus.join("two_column.pdf"), &other).expect("copy");
+    let mut window = open_at(&path, Some(db.clone()));
+    let color = window.app.state.palette[1].rgb;
+    window.press("Notes");
+
+    // One note with a colour and a tag, one with neither.
+    window.press("Add note on page 1");
+    window.type_text("marked");
+    window.press_dot(color, true);
+    // Keys that draw and erase are only letters in the tag field.
+    window.fill("Tags, comma separated", "p e 1 x m");
+    assert_eq!(window.app.state.ink.held, None);
+    assert_eq!(window.app.state.saving, None);
+    window.press("Save");
+    window.press("Add note on page 1");
+    window.type_text("bare");
+    window.press("Save");
+    assert!(window.find("marked").is_some() && window.find("bare").is_some());
+
+    window.press_dot(color, false);
+    assert!(window.find("marked").is_some() && window.find("bare").is_none());
+    assert!(window.find("Showing 1 of 2").is_some());
+
+    window.press("Any tag");
+    // The card reads the same; the list that dropped down is painted over it.
+    window.rest();
+    let mut shapes = window.painted.iter().rev();
+    let at = shapes.find_map(|c| painted_at(&c.shape, "#p e 1 x m"));
+    window.click(at.expect("the tag").center());
+    assert_eq!(window.app.state.notes.filter.tag, "p e 1 x m");
+
+    // A page with no notes, then the one that has them.
+    window.fill("Page", "2");
+    assert_eq!(window.app.state.notes.filter.page, Some(1));
+    assert!(window.find("No note matches the filter.").is_some());
+    assert_eq!(window.app.state.ink.held, None);
+    window.press("Clear filters");
+    assert!(window.find("bare").is_some());
+    window.press_dot(color, false);
+    window.fill("Page", "1");
+    let filter = window.app.state.notes.filter.clone();
+    assert_eq!((filter.color, filter.page), (Some(color), Some(0)));
+
+    // Another file has its own, and this one's is there again afterwards.
+    window.app.state.open_file(other.clone());
+    window.until("the other file", |s| !s.opening && rendered(s));
+    assert_eq!(window.app.state.notes.filter, Default::default());
+    drop(window);
+
+    let mut window = open_at(&path, Some(db));
+    window.press("Notes");
+    assert_eq!(window.app.state.notes.filter, filter);
+    assert!(window.find("marked").is_some() && window.find("bare").is_none());
+}
+
 #[test]
 #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
 fn closing_the_panel_or_the_program_saves_what_is_typed() {

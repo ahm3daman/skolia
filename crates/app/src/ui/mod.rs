@@ -9,6 +9,7 @@ pub(crate) mod layout;
 mod note_body;
 pub mod note_boxes;
 pub mod note_editor;
+mod note_filters;
 mod notebook;
 pub mod notes_panel;
 mod overlays;

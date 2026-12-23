@@ -73,6 +73,13 @@ pub(super) fn run(
                     }),
                     _ => Default::default(),
                 };
+                let filter = match (&store, &key) {
+                    (Some(store), Some(key)) => store.note_filter(key).unwrap_or_else(|e| {
+                        eprintln!("could not read the note filter: {e}");
+                        Default::default()
+                    }),
+                    _ => Default::default(),
+                };
                 let doc = engine
                     .open(path.clone())
                     .map(|(handle, info)| (handle, info.page_sizes, info.outline));
@@ -86,6 +93,7 @@ pub(super) fn run(
                     changed_from,
                     notes,
                     paper,
+                    filter,
                 }))
             }
             Job::SideNote(key, change) => {
@@ -212,6 +220,7 @@ fn write_note(store: Option<&Store>, key: &str, change: NoteChange) -> Result<()
     match change {
         NoteChange::Keep(note) => store.keep_note(key, &note),
         NoteChange::Delete(id) => store.delete_note(key, &id),
+        NoteChange::Filter(filter) => store.set_note_filter(key, &filter),
     }
     .map_err(|e| format!("Note not saved: {e}"))
 }

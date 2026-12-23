@@ -3,11 +3,12 @@
 
 use eframe::egui::{self, Context, Key, Modifiers, Ui};
 use keymap::ActionId;
-use notes::SideNote;
+use notes::{NoteFilter, PaletteColor, SideNote};
 
-use super::{note_body, notebook};
+use super::{note_body, note_filters, notebook};
 use crate::app::State;
 use crate::maths::Maths;
+use crate::notes_state::NoteChange;
 
 const WIDTH: f32 = 260.0;
 /// The notebook needs room to write in; it keeps its own width.
@@ -24,6 +25,7 @@ enum Asked {
     Save,
     Cancel,
     Delete,
+    Filter(NoteFilter),
     /// The notebook if true, the typed notes if not.
     Show(bool),
 }
@@ -47,6 +49,8 @@ pub(super) fn start(
         rect,
         quote,
         body: String::new(),
+        color: None,
+        tags: String::new(),
     };
     let change = state.notes.start(note);
     state.write_note(change);
@@ -139,6 +143,11 @@ pub fn show(ctx: &Context, state: &mut State) {
             let change = state.notes.delete();
             state.write_note(change);
         }
+        Asked::Filter(filter) => {
+            state.notes.filter.clone_from(&filter);
+            state.write_note(Some(NoteChange::Filter(filter)));
+            ctx.request_repaint();
+        }
     }
 }
 
@@ -155,6 +164,13 @@ fn contents(ui: &mut Ui, state: &mut State) -> Option<Asked> {
         asked = Some(Asked::Add);
     }
     ui.separator();
+    let filter = &notes.filter;
+    if !list.is_empty() || *filter != NoteFilter::default() {
+        if let Some(next) = note_filters::bar(ui, list, filter, &state.palette) {
+            asked = Some(Asked::Filter(next));
+        }
+    }
+    let palette = &state.palette;
 
     let draft = &mut notes.draft;
     let editing = draft.as_ref().map(|d| d.note.id.clone());
@@ -165,19 +181,25 @@ fn contents(ui: &mut Ui, state: &mut State) -> Option<Asked> {
         .auto_shrink(false)
         .show(ui, |ui| {
             if let Some(draft) = draft.as_mut().filter(|_| new) {
-                asked = editor(ui, draft, false).or(asked.take());
+                asked = editor(ui, draft, palette, false).or(asked.take());
             }
+            let mut listed = 0;
             for note in list {
                 match draft.as_mut().filter(|d| d.note.id == note.id) {
-                    Some(draft) => asked = editor(ui, draft, true).or(asked.take()),
+                    // Shown while typed, whatever the filter says.
+                    Some(draft) => asked = editor(ui, draft, palette, true).or(asked.take()),
+                    None if !notes.filter.matches(note) => continue,
                     None => {
                         let shown = notes.shown.as_ref() == Some(&note.id);
                         asked = card(ui, note, shown, &mut notes.maths).or(asked.take());
                     }
                 }
+                listed += 1;
             }
             if list.is_empty() && !new {
                 ui.weak("Nothing yet. Select words and press Note, or add one on the page.");
+            } else if listed == 0 && !new {
+                ui.weak("No note matches the filter.");
             }
         });
     asked
@@ -207,6 +229,7 @@ fn card(ui: &mut Ui, note: &SideNote, shown: bool, maths: &mut Maths) -> Option<
                 // Not selectable, so that a click on the words reaches the card.
                 ui.style_mut().interaction.selectable_labels = false;
                 heading(ui, note);
+                note_filters::marks(ui, note);
                 note_body::show(ui, &note.body, maths);
                 edit = ui.small_button(ActionId::EditNote.label()).clicked();
             });
@@ -218,7 +241,12 @@ fn card(ui: &mut Ui, note: &SideNote, shown: bool, maths: &mut Maths) -> Option<
     card.response.clicked().then(|| Asked::Go(note.id.clone()))
 }
 
-fn editor(ui: &mut Ui, draft: &mut crate::notes_state::Draft, deletable: bool) -> Option<Asked> {
+fn editor(
+    ui: &mut Ui,
+    draft: &mut crate::notes_state::Draft,
+    palette: &[PaletteColor],
+    deletable: bool,
+) -> Option<Asked> {
     let mut asked = None;
     egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -232,7 +260,8 @@ fn editor(ui: &mut Ui, draft: &mut crate::notes_state::Draft, deletable: bool) -
             response.request_focus();
             response.scroll_to_me(None);
         }
-        draft.typing = response.has_focus();
+        let tags = note_filters::fields(ui, &mut draft.note, palette);
+        draft.typing = response.has_focus() || tags.has_focus();
         ui.horizontal(|ui| {
             let blank = draft.note.body.trim().is_empty();
             let save = egui::Button::new(ActionId::SaveNote.label());

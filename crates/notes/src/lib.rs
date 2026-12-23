@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, TransactionBehavior};
 
+mod filter;
 mod identity;
 mod ink;
 mod notebook;
@@ -13,6 +14,7 @@ mod palette;
 mod positions;
 mod side;
 
+pub use crate::filter::NoteFilter;
 pub use crate::identity::{doc_key, Identity};
 pub use crate::ink::{Status, StoredStroke};
 pub use crate::notebook::Paper;
@@ -39,6 +41,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0006_identity.sql"),
     include_str!("../migrations/0007_note_anchors.sql"),
     include_str!("../migrations/0008_notebook.sql"),
+    include_str!("../migrations/0009_note_filters.sql"),
 ];
 
 /// The open database.

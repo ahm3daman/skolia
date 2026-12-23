@@ -268,7 +268,7 @@
    "phase": 4,
    "done_when": "$...$ renders inline in notes; source stays editable.",
    "status": "done",
-   "note": "Tests typeset a set of formulas, refuse bad and hostile ones, and paint them among the words; a bad one shows its source and why (ADR-0014). Seen in the release build in the dark theme, where editing shows the source; the owner has yet to try it."
+   "note": "Tests typeset a set of formulas, refuse bad and hostile ones, and paint them among the words; a bad one shows its source and why (ADR-0014). Seen in the release build in the dark theme, where editing shows the source; the owner tried it by hand and it went well."
   },
   {
    "id": "F4.5",
@@ -276,7 +276,8 @@
    "group": "notes",
    "phase": 4,
    "done_when": "Filter notes by colour/tag/page; filters persist per file.",
-   "status": "planned"
+   "status": "done",
+   "note": "Side notes now take a colour from the highlight palette and comma-separated tags; the list filters by one of each and a page, kept per file. Store and window tests cover it; the owner has yet to try it."
   },
   {
    "id": "F4.6",

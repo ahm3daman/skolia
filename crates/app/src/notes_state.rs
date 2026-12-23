@@ -1,7 +1,7 @@
 //! The open document's side notes and the one being typed. Changes are returned for the caller to
 //! send to the database; nothing here touches it.
 
-use notes::{Paper, SideNote};
+use notes::{NoteFilter, Paper, SideNote};
 
 use crate::maths::Maths;
 
@@ -10,6 +10,7 @@ use crate::maths::Maths;
 pub enum NoteChange {
     Keep(SideNote),
     Delete(String),
+    Filter(NoteFilter),
 }
 
 /// The note being typed: new if `list` has none of its id.
@@ -35,6 +36,8 @@ pub struct NotesState {
     /// The most notebook pages shown for this document. Never fewer again while it is open: pages
     /// going from under a held eraser would put it on another.
     pub notebook_pages: u32,
+    /// Which of the open document's notes are listed.
+    pub filter: NoteFilter,
     /// By page; `None` if there is no database to keep notes in.
     pub list: Option<Vec<SideNote>>,
     pub draft: Option<Draft>,
@@ -48,12 +51,13 @@ pub struct NotesState {
 
 impl NotesState {
     /// Takes a newly opened document's notes; the panel stays as it was.
-    pub fn load(&mut self, list: Option<Vec<SideNote>>, paper: Paper) {
+    pub fn load(&mut self, list: Option<Vec<SideNote>>, paper: Paper, filter: NoteFilter) {
         *self = Self {
             open: self.open,
             handwritten: self.handwritten,
             paper,
             list,
+            filter,
             ..Self::default()
         };
     }
@@ -62,7 +66,8 @@ impl NotesState {
     pub fn outlined(&self, page: u32) -> Option<(f32, f32, f32, f32)> {
         let id = self.shown.as_ref().filter(|_| self.open)?;
         let note = self.list.as_ref()?.iter().find(|n| n.id == *id)?;
-        note.rect.filter(|_| note.page == page)
+        note.rect
+            .filter(|_| note.page == page && self.filter.matches(note))
     }
 
     /// Starts typing `note`, saving whatever was being typed before.
@@ -137,6 +142,8 @@ mod tests {
             rect: Some((1.0, 2.0, 3.0, 4.0)),
             quote: String::new(),
             body: body.into(),
+            color: None,
+            tags: String::new(),
         }
     }
 
@@ -153,7 +160,7 @@ mod tests {
     #[test]
     fn notes_are_listed_by_page_edited_in_place_and_deleted() {
         let mut state = NotesState::default();
-        state.load(Some(Vec::new()), Paper::default());
+        state.load(Some(Vec::new()), Paper::default(), NoteFilter::default());
         for (id, page) in [("b", 2), ("a", 0), ("c", 2)] {
             let kept = note(id, page, "words  \n");
             let written = NoteChange::Keep(note(id, page, "words"));
@@ -183,12 +190,12 @@ mod tests {
     #[test]
     fn a_discarded_note_and_one_with_no_database_go_nowhere() {
         let mut state = NotesState::default();
-        state.load(Some(Vec::new()), Paper::default());
+        state.load(Some(Vec::new()), Paper::default(), NoteFilter::default());
         assert_eq!(state.start(note("a", 0, "typed")), None);
         state.discard();
         assert_eq!(state.commit(), None);
 
-        state.load(None, Paper::default());
+        state.load(None, Paper::default(), NoteFilter::default());
         assert_eq!(state.start(note("a", 0, "typed")), None);
         assert!(state.draft.is_none());
     }
@@ -196,13 +203,14 @@ mod tests {
     #[test]
     fn only_the_clicked_notes_page_is_outlined_and_only_while_the_panel_shows() {
         let mut state = NotesState::default();
-        state.load(Some(vec![note("a", 3, "words")]), Paper::default());
+        let list = Some(vec![note("a", 3, "words")]);
+        state.load(list, Paper::default(), NoteFilter::default());
         state.shown = Some("a".into());
         assert_eq!(state.outlined(3), None);
         state.open = true;
         assert!(state.outlined(3).is_some());
         assert_eq!(state.outlined(2), None);
-        state.load(None, Paper::default());
+        state.load(None, Paper::default(), NoteFilter::default());
         assert!(state.open && state.shown.is_none());
     }
 }

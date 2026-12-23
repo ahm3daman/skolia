@@ -15,6 +15,30 @@ pub struct SideNote {
     /// Those words.
     pub quote: String,
     pub body: String,
+    /// The colour the reader gave it, if any.
+    pub color: Option<[u8; 3]>,
+    /// As typed, separated by commas.
+    pub tags: String,
+}
+
+impl SideNote {
+    /// The tags one by one.
+    pub fn tags(&self) -> impl Iterator<Item = &str> {
+        self.tags
+            .split(',')
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+    }
+}
+
+/// A colour as stored: `0x00RRGGBB`.
+pub(crate) fn color_number([r, g, b]: [u8; 3]) -> u32 {
+    u32::from_be_bytes([0, r, g, b])
+}
+
+pub(crate) fn color_from(number: u32) -> [u8; 3] {
+    let [_, r, g, b] = number.to_be_bytes();
+    [r, g, b]
 }
 
 impl Store {
@@ -25,13 +49,27 @@ impl Store {
             None => (None, None, None, None),
         };
         self.conn.execute(
-            r#"INSERT INTO notes (doc_hash, id, page, body, quote, "left", bottom, "right", top)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+            r#"INSERT INTO notes
+                 (doc_hash, id, page, body, quote, "left", bottom, "right", top, color, tags)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                ON CONFLICT (doc_hash, id) DO UPDATE SET
                  page = excluded.page, body = excluded.body, quote = excluded.quote,
                  "left" = excluded."left", bottom = excluded.bottom,
-                 "right" = excluded."right", top = excluded.top"#,
-            params![doc, note.id, note.page, note.body, note.quote, left, bottom, right, top],
+                 "right" = excluded."right", top = excluded.top,
+                 color = excluded.color, tags = excluded.tags"#,
+            params![
+                doc,
+                note.id,
+                note.page,
+                note.body,
+                note.quote,
+                left,
+                bottom,
+                right,
+                top,
+                note.color.map(color_number),
+                note.tags
+            ],
         )?;
         Ok(())
     }
@@ -47,7 +85,7 @@ impl Store {
     /// A document's notes by page, and on a page in the order written.
     pub fn notes(&self, doc: &str) -> Result<Vec<SideNote>, NotesError> {
         let mut statement = self.conn.prepare(
-            r#"SELECT id, page, body, quote, "left", bottom, "right", top FROM notes
+            r#"SELECT id, page, body, quote, "left", bottom, "right", top, color, tags FROM notes
                WHERE doc_hash = ?1 ORDER BY page, rowid"#,
         )?;
         let rows = statement.query_map([doc], |row| {
@@ -61,6 +99,8 @@ impl Store {
                     [Some(l), Some(b), Some(r), Some(t)] => Some((l, b, r, t)),
                     _ => None,
                 },
+                color: row.get::<_, Option<u32>>(8)?.map(color_from),
+                tags: row.get(9)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
@@ -78,6 +118,8 @@ mod tests {
             rect: (page > 0).then_some((10.0, 20.5, 30.0, 40.0)),
             quote: "words".into(),
             body: body.into(),
+            color: (page > 0).then_some([1, 2, 255]),
+            tags: "proof, idea".into(),
         }
     }
 
@@ -126,6 +168,8 @@ mod tests {
             rect: None,
             quote: String::new(),
             body: "old".into(),
+            color: None,
+            tags: String::new(),
         };
         assert_eq!(store.notes("a").unwrap(), [old]);
     }

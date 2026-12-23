@@ -1,12 +1,13 @@
 # Status
 
 - Current phase: 4 — Notes and library (plan approved, in `docs/phases/phase-4.md`)
-- Next task: F4.5 (notes filters)
+- Next task: F4.6 (library)
 - Blocked on: nothing (owner to try the pen in S4's second window before F4.7)
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
-- 2026-12-23: F4.4 done: `$...$` in side notes typeset by RaTeX off the UI thread (ADR-0014); tested and seen in the release build, owner yet to try it.
+- 2026-12-23: F4.5 done: side notes take a colour and tags; the list filters by colour, tag and page, kept per file; tested, owner yet to try it.
+- 2026-12-23: F4.4 done: `$...$` in side notes typeset by RaTeX off the UI thread (ADR-0014); tested; the owner tried it by hand and it went well.
 - 2026-12-23: Owner asked: sidebar thumbnails now follow its width, and one toolbar icon hides or shows it.
 - 2026-12-23: F4.3 done: handwriting notebook per PDF, never written into it (ADR-0013); owner confirmed with the pen.
 - 2026-12-23: F4.2 done: side notes on a page or selection, click to jump back; tested, and tried by hand by the owner.
