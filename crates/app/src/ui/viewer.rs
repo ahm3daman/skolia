@@ -306,14 +306,7 @@ fn show_page(
     if let Some(pending) = state.pending.get(&key) {
         match pending.rx.try_recv() {
             Ok(Ok(rendered)) => {
-                let image = egui::ColorImage::from_rgba_unmultiplied(
-                    [rendered.width as usize, rendered.height as usize],
-                    &rendered.rgba,
-                );
-                state.cache.insert(ctx, key, image);
-                state.links.insert(page, rendered.links);
-                state.marks.insert(page, rendered.marks);
-                state.text.insert(page, rendered.chars);
+                state.take_render(ctx, key, rendered);
                 state.pending.remove(&key);
             }
             Ok(Err(_)) => {

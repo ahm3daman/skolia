@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use engine::DocHandle;
+use engine::{DocHandle, RenderedPage};
 use theme::PageMode;
 
 use super::{PendingRender, State};
@@ -44,10 +44,28 @@ impl State {
         true
     }
 
+    /// Keeps a finished render: its picture, and what the page holds. The pages and the
+    /// thumbnails share the cache, so either one's render has to bring all of it.
+    pub fn take_render(&mut self, ctx: &eframe::egui::Context, key: TileKey, page: RenderedPage) {
+        let image = eframe::egui::ColorImage::from_rgba_unmultiplied(
+            [page.width as usize, page.height as usize],
+            &page.rgba,
+        );
+        self.cache.insert(ctx, key, image);
+        self.links.insert(key.0, page.links);
+        self.marks.insert(key.0, page.marks);
+        self.text.insert(key.0, page.chars);
+    }
+
+    /// Drops the thumbnail renders still under way, for a sidebar that is put away.
+    pub fn cancel_thumbnails(&mut self) {
+        for (_, pending) in self.thumb_pending.drain() {
+            pending.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
     /// Asks the engine for `key`'s tile, coloured for the current page mode, without the pen
     /// strokes named in `hide`.
-    // shortcut: tiles with and without them share a cache, so a thumbnail standing in for a page
-    // shows a marker twice until the page's own tile arrives; key the cache on it if that shows.
     pub fn request_tile(
         &self,
         doc: DocHandle,

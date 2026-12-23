@@ -131,6 +131,8 @@ pub struct State {
     pub ink: InkState,
     /// An area highlight drawn out and waiting for its colour: its page and rectangle.
     pub area: Option<(u32, engine::Rect)>,
+    /// Whether the pane of bookmarks and thumbnails shows.
+    pub sidebar_open: bool,
     /// The open comment or text box editor.
     pub editor: Option<Editor>,
     /// The side notes and the panel they show in.
@@ -221,6 +223,7 @@ impl SkoliaApp {
                 tool: None,
                 ink: InkState::new(),
                 area: None,
+                sidebar_open: true,
                 editor: None,
                 notes: NotesState::default(),
                 drag: None,
@@ -270,7 +273,10 @@ impl SkoliaApp {
         };
         eframe::egui::SidePanel::left("sidebar")
             .default_width(220.0)
-            .show(ctx, |ui| {
+            .width_range(130.0..=420.0)
+            .show_animated(ctx, self.state.sidebar_open, |ui| {
+                // Or the panel would shrink to whatever it holds, which now follows its width.
+                ui.set_min_width(ui.available_width());
                 // Scroll positions and open bookmarks are per document.
                 ui.push_id(doc, |ui| {
                     crate::ui::sidebar::show(ui, ctx, &mut self.state);

@@ -6,6 +6,7 @@
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: Owner asked: sidebar thumbnails now follow its width, and one toolbar icon hides or shows it.
 - 2026-12-23: F4.3 done: handwriting notebook per PDF, never written into it (ADR-0013); owner confirmed with the pen.
 - 2026-12-23: F4.2 done: side notes on a page or selection, click to jump back; tested, and tried by hand by the owner.
 - 2026-12-23: F4.1 done: notes and ink follow renames, moves and saves; copies keep their own; a file changed elsewhere asks once (ADR-0012).

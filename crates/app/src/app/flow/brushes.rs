@@ -167,6 +167,17 @@ fn a_pen_tap_on_a_link_draws_and_does_not_follow_it() {
         rect: (0.0, 0.0, 10_000.0, 10_000.0),
         page_index: 0,
     };
+    // Or a render still on its way would put the page's own links back over the made-up one.
+    let started = std::time::Instant::now();
+    window.rest();
+    while !window.app.state.pending.is_empty() || !window.app.state.thumb_pending.is_empty() {
+        assert!(
+            started.elapsed().as_secs() < 10,
+            "the renders never arrived"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        window.rest();
+    }
     window.app.state.links.insert(0, vec![everywhere]);
     let at = pos2(400.0, 300.0);
 

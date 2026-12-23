@@ -14,6 +14,11 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, scale: f32) -> Option<ZoomMod
     // Wrapped, so a narrow window keeps every button in reach.
     ui.horizontal_wrapped(|ui| {
         let mut requested = None;
+        // First, so it sits beside the pane it works.
+        side_panel_button(ui, &mut state.sidebar_open);
+        if !state.sidebar_open {
+            state.cancel_thumbnails();
+        }
         if ui.button(keymap::ActionId::FitWidth.label()).clicked() {
             requested = Some(ZoomMode::FitWidth);
         }
@@ -65,6 +70,32 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, scale: f32) -> Option<ZoomMod
         requested
     })
     .inner
+}
+
+/// The id of the button that shows or hides the sidebar, which has no words to be found by.
+pub const SIDE_PANEL_BUTTON: &str = "side_panel_button";
+
+/// A window with a bar down its left side.
+fn side_panel_button(ui: &mut Ui, open: &mut bool) {
+    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(22.0), egui::Sense::hover());
+    let id = egui::Id::new(SIDE_PANEL_BUTTON);
+    let button = ui.interact(rect, id, egui::Sense::click());
+    let look = ui.style().interact(&button);
+    if button.hovered() {
+        ui.painter()
+            .rect_filled(rect, look.rounding, look.weak_bg_fill);
+    }
+    let line = egui::Stroke::new(1.5_f32, look.fg_stroke.color);
+    let window = egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 14.0));
+    ui.painter().rect_stroke(window, 3.0, line);
+    let bar = egui::Rect::from_min_size(window.min + egui::vec2(3.5, 3.0), egui::vec2(2.0, 8.0));
+    ui.painter().rect_filled(bar, 1.0, line.color);
+    let verb = if *open { "Hide" } else { "Show" };
+    let tip = format!("{verb} {}", keymap::ActionId::Sidebar.label());
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip.as_str()));
+    if button.on_hover_text(tip.as_str()).clicked() {
+        *open = !*open;
+    }
 }
 
 /// Takes the find keys, and paints the find bar while it is open.

@@ -20,6 +20,7 @@ mod notebook;
 /// Ink through to the database and the PDF.
 mod saved_ink;
 mod side_notes;
+mod sidebar;
 
 struct Driven {
     ctx: egui::Context,

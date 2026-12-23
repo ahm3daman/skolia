@@ -32,6 +32,8 @@ pub enum ActionId {
     AddAreaHighlight,
     /// Shows or hides the side notes.
     SideNotes,
+    /// Shows or hides the pane of bookmarks and thumbnails.
+    Sidebar,
     /// Turns the notes panel to the typed notes, or to the handwriting notebook.
     TypedNotes,
     Notebook,
@@ -88,6 +90,7 @@ impl ActionId {
             | ActionId::AddTextBox
             | ActionId::AddAreaHighlight
             | ActionId::SideNotes
+            | ActionId::Sidebar
             | ActionId::TypedNotes
             | ActionId::Notebook
             | ActionId::PaperRuled
@@ -155,6 +158,7 @@ impl ActionId {
             ActionId::AddTextBox => "Text box",
             ActionId::AddAreaHighlight => "Area highlight",
             ActionId::SideNotes => "Notes",
+            ActionId::Sidebar => "side panel",
             ActionId::TypedNotes => "Typed",
             ActionId::Notebook => "Handwritten",
             ActionId::PaperRuled => "Ruled",

@@ -9,11 +9,17 @@ use engine::OutlineNode;
 use crate::app::State;
 use crate::ui::layout::turned;
 
-const THUMB_WIDTH: f32 = 150.0;
 const THUMB_GAP: f32 = 8.0;
-/// Thumbnails are a fixed, small render size regardless of zoom or display DPI — they're a
-/// preview, not meant to be read at full resolution.
-const THUMB_RENDER_WIDTH: u32 = 150;
+/// Thumbnails are rendered in steps of this many pixels, so that dragging the panel's edge does
+/// not render them anew at every width, and no wider than the most: they are a preview.
+const RENDER_STEP: f32 = 100.0;
+const RENDER_MOST: f32 = 600.0;
+
+/// How wide, in pixels, to render a thumbnail shown `width` points wide.
+fn render_width(width: f32, pixels_per_point: f32) -> u32 {
+    let steps = (width * pixels_per_point / RENDER_STEP).ceil();
+    (steps * RENDER_STEP).clamp(RENDER_STEP, RENDER_MOST) as u32
+}
 
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     let Some(opened) = &state.opened else { return };
@@ -43,15 +49,20 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
 
     ui.separator();
     ui.heading("Pages");
-    egui::ScrollArea::vertical()
+    let mut moved = None;
+    let mut scroll = egui::ScrollArea::vertical()
         .id_salt("thumbnails")
+        .auto_shrink(false)
         .show_viewport(ui, |ui, viewport_rect| {
+            // As wide as the panel, so they grow and shrink with it.
+            let width = ui.available_width().max(1.0);
+            let render = render_width(width, ctx.pixels_per_point());
             let heights: Vec<f32> = page_sizes
                 .iter()
                 .zip(0u32..)
                 .map(|(&size, page)| {
                     let (w, h) = turned(size, state.turns(page));
-                    THUMB_WIDTH * h / w.max(1.0)
+                    width * h / w.max(1.0)
                 })
                 .collect();
             let mut offsets = Vec::with_capacity(heights.len());
@@ -61,7 +72,20 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
                 y += h + THUMB_GAP;
             }
             let total_height = y;
-            ui.set_width(THUMB_WIDTH);
+            // A new width moves every thumbnail: stay at the same place among the pages.
+            let id = ui.id().with("thumb_place");
+            let before: Option<(f32, usize, f32)> = ui.data(|d| d.get_temp(id));
+            let top = match before {
+                Some((old, page, part)) if old != width => {
+                    let top = offset_of(&offsets, &heights, page, part);
+                    moved = Some(top);
+                    top
+                }
+                _ => viewport_rect.min.y,
+            };
+            let (page, part) = place_of(&offsets, &heights, top);
+            ui.data_mut(|d| d.insert_temp(id, (width, page, part)));
+            ui.set_width(width);
             ui.set_height(total_height);
             let origin = ui.max_rect().min;
 
@@ -74,17 +98,17 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
             for page in first..last {
                 let rect = egui::Rect::from_min_size(
                     origin + egui::vec2(0.0, offsets[page]),
-                    egui::vec2(THUMB_WIDTH, heights[page]),
+                    egui::vec2(width, heights[page]),
                 );
                 ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect), |ui| {
-                    show_thumbnail(ui, ctx, state, doc, page as u32, rect);
+                    show_thumbnail(ui, ctx, state, doc, page as u32, render, rect);
                 });
             }
 
             // A render nobody will poll (scrolled away, or the other page mode) is cancelled,
             // or it would keep the UI repainting for good.
             let wanted: Vec<_> = (first..last)
-                .map(|page| state.tile_key(page as u32, THUMB_RENDER_WIDTH))
+                .map(|page| state.tile_key(page as u32, render))
                 .collect();
             state.thumb_pending.retain(|key, pending| {
                 let keep = wanted.contains(key);
@@ -96,9 +120,31 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
                 keep
             });
         });
+    if let Some(top) = moved {
+        scroll.state.offset.y = top;
+        scroll.state.store(ctx, scroll.id);
+        ctx.request_repaint();
+    }
 
     if !state.thumb_pending.is_empty() {
         ctx.request_repaint();
+    }
+}
+
+/// The thumbnail at `y` in the strip, and how far down it (and the gap after it) `y` is.
+fn place_of(offsets: &[f32], heights: &[f32], y: f32) -> (usize, f32) {
+    let page = offsets.partition_point(|&o| o <= y).saturating_sub(1);
+    match (offsets.get(page), heights.get(page)) {
+        (Some(o), Some(h)) => (page, (y - o) / (h + THUMB_GAP)),
+        _ => (0, 0.0),
+    }
+}
+
+/// Where in the strip that place is.
+fn offset_of(offsets: &[f32], heights: &[f32], page: usize, part: f32) -> f32 {
+    match (offsets.get(page), heights.get(page)) {
+        (Some(o), Some(h)) => o + part * (h + THUMB_GAP),
+        _ => 0.0,
     }
 }
 
@@ -176,20 +222,15 @@ fn show_thumbnail(
     state: &mut State,
     doc: engine::DocHandle,
     page: u32,
+    render: u32,
     rect: egui::Rect,
 ) {
-    let key = state.tile_key(page, THUMB_RENDER_WIDTH);
+    let key = state.tile_key(page, render);
 
     if let Some(pending) = state.thumb_pending.get(&key) {
         match pending.rx.try_recv() {
             Ok(Ok(rendered)) => {
-                let image = egui::ColorImage::from_rgba_unmultiplied(
-                    [rendered.width as usize, rendered.height as usize],
-                    &rendered.rgba,
-                );
-                state.cache.insert(ctx, key, image);
-                state.links.insert(page, rendered.links);
-                state.text.insert(page, rendered.chars);
+                state.take_render(ctx, key, rendered);
                 state.thumb_pending.remove(&key);
             }
             Ok(Err(_)) => {
@@ -211,7 +252,7 @@ fn show_thumbnail(
 
     let fresh = state.cache.is_fresh(key);
     if !fresh && !state.thumb_failed.contains(&key) && !state.thumb_pending.contains_key(&key) {
-        let pending = state.request_tile(doc, key, Default::default());
+        let pending = state.request_tile(doc, key, state.ink.unsaved.names.clone());
         state.thumb_pending.insert(key, pending);
     }
 
@@ -226,5 +267,30 @@ fn show_thumbnail(
     if page == state.current_page {
         ui.painter()
             .rect_stroke(rect, 2.0, (2.0, egui::Color32::from_rgb(0, 120, 215)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_place_among_the_thumbnails_holds_when_they_change_size() {
+        let (page, part) = place_of(&[0.0, 108.0, 216.0], &[100.0; 3], 162.0);
+        assert_eq!((page, part), (1, 0.5));
+        assert_eq!(
+            offset_of(&[0.0, 208.0, 416.0], &[200.0; 3], page, part),
+            312.0
+        );
+        assert_eq!(place_of(&[], &[], 50.0), (0, 0.0));
+    }
+
+    #[test]
+    fn thumbnails_are_rendered_in_steps_and_never_huge() {
+        assert_eq!(render_width(150.0, 1.0), 200);
+        assert_eq!(render_width(200.0, 1.0), 200);
+        assert_eq!(render_width(201.0, 1.25), 300);
+        assert_eq!(render_width(0.0, 1.0), 100);
+        assert_eq!(render_width(900.0, 2.0), 600);
     }
 }
