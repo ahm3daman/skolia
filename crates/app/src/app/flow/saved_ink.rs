@@ -26,7 +26,7 @@ fn kept(db: &Path, path: &Path) -> Vec<Status> {
         .collect()
 }
 
-fn annotations(path: &Path) -> usize {
+pub(super) fn annotations(path: &Path) -> usize {
     let bytes = std::fs::read(path).expect("read");
     String::from_utf8_lossy(&bytes)
         .matches("/Subtype/Ink")

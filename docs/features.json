@@ -277,7 +277,7 @@
    "phase": 4,
    "done_when": "Filter notes by colour/tag/page; filters persist per file.",
    "status": "done",
-   "note": "Side notes now take a colour from the highlight palette and comma-separated tags; the list filters by one of each and a page, kept per file. Store and window tests cover it; the owner has yet to try it."
+   "note": "Side notes now take a colour from the highlight palette and comma-separated tags; the list filters by one of each and a page, kept per file. Store and window tests cover it; the owner tried it by hand (2026-12-23)."
   },
   {
    "id": "F4.6",
@@ -286,7 +286,7 @@
    "phase": 4,
    "done_when": "Folders and tags, recent files, search across titles and notes.",
    "status": "done",
-   "note": "Ctrl+L lists opened files with title, one folder label and tags, and searches titles, file names and side notes; a gone file is marked missing. Store and window tests cover it; the owner has yet to try it on real folders."
+   "note": "Ctrl+L lists opened files with title, one folder label and tags, and searches titles, file names and side notes; a gone file is marked missing. Store and window tests cover it; the owner tried it by hand (2026-12-23)."
   },
   {
    "id": "F4.7",

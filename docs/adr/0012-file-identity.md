@@ -40,6 +40,8 @@ every save took ink away from an unchanged copy.
   the changed file is renamed before it is answered. If something is added before answering and
   another program changes the file again, the question is about that addition and the first
   notes are no longer offered.
+- "Bring" writes all the brought page ink into the changed file again, since it may hold none; a
+  change the other program made to one of our strokes is overwritten by ours.
 - A stroke drawn in one copy that never reached its file (a failed save) goes with whichever copy
   is saved next.
 - A path an older version stored as typed (relative, or with `/`) may not be recognised, so a

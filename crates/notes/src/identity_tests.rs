@@ -241,8 +241,11 @@ fn a_file_another_program_changed_is_asked_about_until_answered() {
         let from = bring.then_some(old.as_str());
         folder.store.answer(&now, &path, from).unwrap();
         assert_eq!(folder.open(&path).changed_from, None);
-        assert_eq!(folder.ink(&now).contains(&saved("a")), bring);
-        assert!(folder.ink(&now).contains(&saved("early")));
+        // Brought ink is to be written again; the changed file may not hold it.
+        let new = |id: &str| (id.to_owned(), Status::New);
+        assert_eq!(folder.ink(&now).contains(&new("a")), bring);
+        let early = if bring { new("early") } else { saved("early") };
+        assert!(folder.ink(&now).contains(&early));
         assert!(folder.store.rotations(&now).unwrap().contains(&(5, 2)));
         assert_eq!(folder.has_all(&old), !bring);
     }

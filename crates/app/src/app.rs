@@ -269,6 +269,7 @@ impl SkoliaApp {
     /// One frame of the whole window; apart from `eframe` so that tests can drive it.
     fn frame(&mut self, ctx: &eframe::egui::Context) {
         self.state.poll_library();
+        crate::ui::dock::keep_focus(ctx);
         crate::ui::quick_open::show(ctx, &mut self.state);
         crate::ui::library::show(ctx, &mut self.state);
         // Before the notebook and the pages, which both take the pen.

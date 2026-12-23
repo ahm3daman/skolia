@@ -2,6 +2,7 @@
 
 use eframe::egui::{self, Align2};
 
+use super::note_editor;
 use crate::app::State;
 
 const BRING: &str = "Bring them";
@@ -34,6 +35,10 @@ pub fn show(ctx: &egui::Context, state: &mut State) {
     let Some(bring) = answer else {
         return;
     };
+    // Bringing reads the file again, which would close the editor over what is typed in it.
+    if bring && note_editor::hold(state) {
+        return;
+    }
     let (Some(key), Some(opened)) = (state.doc_key.clone(), &state.opened) else {
         return;
     };

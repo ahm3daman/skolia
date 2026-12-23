@@ -66,6 +66,43 @@ fn the_panel_widens_past_half_takes_a_tab_and_splits_evenly() {
 
 #[test]
 #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn a_save_error_shows_with_the_notebook_tab_in_front() {
+    let (_dir, path, db) = copy();
+    let mut window = open(&path, &db);
+    window.press("As tab");
+    window.app.state.save_error = Some("not kept".into());
+    window.rest();
+    assert!(window.find("not kept").is_some());
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn brush_keys_still_work_after_ctrl_tab() {
+    let (_dir, path, db) = copy();
+    let mut window = open(&path, &db);
+    window.press("As tab");
+    for modifiers in [Modifiers::CTRL, Modifiers::CTRL.plus(Modifiers::SHIFT)] {
+        for _ in 0..2 {
+            window.key(Key::Tab, modifiers);
+            window.rest();
+        }
+        window.key(Key::P, Modifiers::NONE);
+        window.rest();
+        assert!(window.app.state.ink.held.is_some(), "{modifiers:?}");
+        window.app.state.ink.held = None;
+    }
+    // Side by side nothing flips, so whatever took the focus would stay on screen.
+    window.press("Side by side");
+    window.rest();
+    window.key(Key::Tab, Modifiers::CTRL.plus(Modifiers::SHIFT));
+    window.rest();
+    window.key(Key::P, Modifiers::NONE);
+    window.rest();
+    assert!(window.app.state.ink.held.is_some(), "side by side");
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
 fn the_notebook_leaves_for_its_window_and_comes_back() {
     let (_dir, path, db) = copy();
     let mut window = open(&path, &db);

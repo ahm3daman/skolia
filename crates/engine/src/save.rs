@@ -100,6 +100,11 @@ fn write_copy(pdfium: &Pdfium, from: &Path, to: &Path, change: &Change) -> Resul
     let pages = document.pages().len();
     let mut unfinished = Vec::new();
     for index in change.pages() {
+        // Ink can be of a page a shorter version brought along no longer has. It stays in the
+        // database, and must not stop the other pages' ink from being written.
+        if matches!(change, Change::Ink { .. }) && i64::from(index) >= i64::from(pages) {
+            continue;
+        }
         let mut page = document
             .pages()
             .get(index as PdfPageIndex)

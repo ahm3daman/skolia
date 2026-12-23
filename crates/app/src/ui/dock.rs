@@ -5,7 +5,7 @@ use eframe::egui::{self, Context, Id, Key, Modifiers, Ui, WidgetText};
 use egui_dock::{AllowedSplits, DockArea, DockState, NodeIndex, Style, TabViewer};
 use keymap::ActionId;
 
-use super::{notebook, viewer};
+use super::{notebook, overlays::show_save_error, viewer};
 use crate::app::State;
 
 /// How wide the notebook opens, in points.
@@ -95,6 +95,30 @@ fn flip(dock: &mut DockState<Pane>) {
     show_tab(dock, next);
 }
 
+/// Stops egui also moving the keyboard focus on Ctrl+Tab, which would leave the brush keys dead.
+/// Call before anything that can take focus.
+pub fn keep_focus(ctx: &Context) {
+    if !ctx.input(|i| i.modifiers.ctrl && i.key_pressed(Key::Tab)) {
+        return;
+    }
+    let nothing = Id::new("ctrl_tab");
+    ctx.memory_mut(|memory| {
+        let was = memory.focused();
+        if let Some(id) = was {
+            memory.surrender_focus(id);
+        }
+        // The first widget to ask takes the Tab, so ask with one that is not there. With Shift,
+        // egui hands the focus to the last widget that asked before, so drop whichever has it.
+        memory.interested_in_focus(nothing);
+        if let Some(id) = memory.focused() {
+            memory.surrender_focus(id);
+        }
+        if let Some(id) = was {
+            memory.request_focus(id);
+        }
+    });
+}
+
 /// Paints the panes in what the side panels have left of the window.
 pub fn show(ctx: &Context, dock: &mut DockState<Pane>, state: &mut State) {
     let open = state.opened.as_ref().is_some_and(|o| o.doc.is_ok());
@@ -119,6 +143,8 @@ pub fn show(ctx: &Context, dock: &mut DockState<Pane>, state: &mut State) {
             viewer::show(ui, ctx, state);
             return;
         }
+        // As tabs, the notebook in front hides the document and the errors it would show.
+        let hides_document = tabbed(dock);
         let mut style = Style::from_egui(ui.style());
         style.separator.extra = SLIM;
         style.separator.width = 4.0;
@@ -129,12 +155,19 @@ pub fn show(ctx: &Context, dock: &mut DockState<Pane>, state: &mut State) {
             .show_window_close_buttons(false)
             .tab_context_menus(false)
             .allowed_splits(AllowedSplits::LeftRightOnly)
-            .show_inside(ui, &mut Panes { state });
+            .show_inside(
+                ui,
+                &mut Panes {
+                    state,
+                    hides_document,
+                },
+            );
     });
 }
 
 struct Panes<'a> {
     state: &'a mut State,
+    hides_document: bool,
 }
 
 impl TabViewer for Panes<'_> {
@@ -158,7 +191,12 @@ impl TabViewer for Panes<'_> {
                 let ctx = ui.ctx().clone();
                 viewer::show(ui, &ctx, self.state);
             }
-            Pane::Notebook => notebook::pane(ui, self.state),
+            Pane::Notebook => {
+                if self.hides_document {
+                    show_save_error(ui, self.state);
+                }
+                notebook::pane(ui, self.state);
+            }
         }
     }
 

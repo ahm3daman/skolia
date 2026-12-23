@@ -126,6 +126,12 @@ impl Store {
     pub fn answer(&self, key: &str, path: &Path, from: Option<&str>) -> Result<(), NotesError> {
         if let Some(old) = from {
             self.carry(old, key, path, &[])?;
+            // The changed file may not hold our ink, so write it all again. Each stroke replaces
+            // the one of its name, so none is doubled.
+            self.conn.execute(
+                "UPDATE ink SET status = 0 WHERE doc_hash = ?1 AND status = 1 AND page < ?2",
+                params![key, ink::NOTEBOOK],
+            )?;
         }
         self.conn.execute(
             "DELETE FROM asks WHERE path = ?1",

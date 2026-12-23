@@ -4,8 +4,87 @@ use std::path::Path;
 
 use notes::Store;
 
-use super::saved_ink::{copy, draw, on_screen, until_written};
+use super::saved_ink::{annotations, copy, draw, on_screen, until_written};
 use super::*;
+
+/// Draws on a copy, then puts the copy as it was before back in its place: another edition,
+/// with none of the ink.
+fn replaced_without_the_ink() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let (dir, path, db) = copy();
+    let mut bytes = std::fs::read(&path).expect("read");
+    let mut window = open_at(&path, Some(db.clone()));
+    draw(&mut window, 200.0);
+    until_written(&mut window);
+    drop(window);
+    bytes.extend(b"\n% another edition\n");
+    std::fs::write(&path, bytes).expect("write");
+    (dir, path, db)
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn ink_brought_to_a_version_without_it_is_written_into_it() {
+    let (_dir, path, db) = replaced_without_the_ink();
+    assert_eq!(annotations(&path), 0);
+    let mut window = open_at(&path, Some(db));
+    window.press("Bring them");
+    window.until("the answer", |s| {
+        s.bring.is_none() && !s.opening && rendered(s)
+    });
+    until_written(&mut window);
+    assert_eq!((on_screen(&window), annotations(&path)), (1, 1));
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn ink_from_a_page_the_new_version_lacks_does_not_stop_saving() {
+    let (dir, plain, db) = copy();
+    let path = dir.path().join("equations.pdf");
+    let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus");
+    std::fs::copy(corpus.join("equations.pdf"), &path).expect("copy");
+    let mut window = open_at(&path, Some(db.clone()));
+    window.app.state.jump_to_page = Some(1);
+    window.until("the second page", |s| {
+        s.current_page == 1 && s.text.contains_key(&1)
+    });
+    window.rest();
+    draw(&mut window, 300.0);
+    until_written(&mut window);
+    drop(window);
+    // A shorter version, of one page, takes its place.
+    std::fs::copy(&plain, &path).expect("copy");
+
+    let mut window = open_at(&path, Some(db));
+    window.press("Bring them");
+    window.until("the answer", |s| {
+        s.bring.is_none() && !s.opening && rendered(s)
+    });
+    draw(&mut window, 300.0);
+    until_written(&mut window);
+    assert_eq!(annotations(&path), 1);
+    assert_eq!(window.app.state.save_error, None);
+}
+
+#[test]
+#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
+fn bringing_waits_for_words_being_typed() {
+    let (_dir, path, db) = replaced_without_the_ink();
+    let mut window = open_at(&path, Some(db));
+    // Room for the text box beside the question.
+    window.size = vec2(1600.0, 900.0);
+    window.rest();
+    window.app.state.tool = Some(MarkKind::TextBox);
+    window.click(pos2(1150.0, 650.0));
+    window.type_text("not saved yet");
+    window.press("Bring them");
+    window.rest();
+    assert!(
+        window.app.state.editor.is_some(),
+        "the words are still there"
+    );
+    assert!(window.app.state.bring.is_some(), "and still asked");
+    assert!(window.app.state.save_error.is_some(), "and it says why");
+}
 
 fn strokes(db: &Path, path: &Path) -> usize {
     let key = notes::doc_key(path).expect("key");

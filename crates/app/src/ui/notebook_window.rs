@@ -5,7 +5,7 @@ use eframe::egui::{self, Context, ViewportBuilder, ViewportClass, ViewportComman
 use ink::NOTEBOOK;
 use keymap::ActionId;
 
-use super::{brush_panel, notebook};
+use super::{brush_panel, dock::keep_focus, notebook, overlays::show_save_error};
 use crate::app::State;
 
 /// Whether the notebook is in its own window just now.
@@ -53,6 +53,7 @@ pub fn show(ctx: &Context, state: &mut State) {
                 .show(ctx, |ui| notebook::pane(ui, state));
             return;
         }
+        keep_focus(ctx);
         let typing = ctx.wants_keyboard_input();
         let menu_open = ctx.is_context_menu_open();
         let ink = &mut state.ink;
@@ -60,7 +61,11 @@ pub fn show(ctx: &Context, state: &mut State) {
         ctx.input(|i| ink.sense(&i.events, typing, i.time, menu_open));
         brush_panel::keys(ctx, state);
         state.brush_area = None;
-        egui::CentralPanel::default().show(ctx, |ui| notebook::pane(ui, state));
+        egui::CentralPanel::default().show(ctx, |ui| {
+            // The main window has them too, but may be on another screen or behind.
+            show_save_error(ui, state);
+            notebook::pane(ui, state);
+        });
         if let Some(area) = state.brush_area {
             brush_panel::show(ctx, state, area);
         }
