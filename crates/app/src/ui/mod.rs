@@ -19,6 +19,7 @@ pub mod notes_panel;
 mod overlays;
 pub mod palette;
 pub mod quick_open;
+mod scroll;
 mod select;
 pub mod selection_bar;
 pub mod sidebar;

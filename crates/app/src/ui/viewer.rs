@@ -12,13 +12,15 @@ use eframe::egui::{self, Context, Key, Modifiers, Ui, Vec2};
 
 use crate::app::{State, ZoomMode};
 
-use super::layout::bucketed_render_width;
 use super::layout::{
-    anchor_at, anchored_offset, centred_x, compute_layout, jump_to_hit_offset, jump_to_rect_offset,
-    resized_offset, screen_rect, zoomed_by, zoomed_in, zoomed_out, PageGeom, ACTUAL_SIZE_SCALE,
+    bucketed_render_width, compute_layout, screen_rect, zoomed_by, zoomed_in, zoomed_out, PageGeom,
+    ACTUAL_SIZE_SCALE,
 };
 use super::overlays::{
     draw_search_highlights, handle_links, page_menu, show_back_button, show_save_error,
+};
+use super::scroll::{
+    anchor_at, anchored_offset, centred_x, jump_to_hit_offset, jump_to_rect_offset, resized_offset,
 };
 use super::{area, ink, note_boxes, select, selection_bar, toolbar};
 

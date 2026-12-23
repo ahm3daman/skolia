@@ -9,8 +9,9 @@ use crate::annotations;
 use crate::app::State;
 use crate::search_state::SearchState;
 
-use super::layout::{anchor_at, anchored_offset, screen_rect, Layout, PageGeom};
+use super::layout::{screen_rect, Layout, PageGeom};
 use super::note_editor;
+use super::scroll::{anchor_at, anchored_offset};
 
 /// Highlight fill for a search hit that isn't the current one.
 fn hit_fill() -> egui::Color32 {
