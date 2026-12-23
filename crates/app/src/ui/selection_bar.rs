@@ -11,6 +11,7 @@ use notes::PaletteColor;
 
 use crate::annotations;
 use crate::app::State;
+use crate::equation;
 use crate::selection::{self, Selection};
 use crate::web_search::Site;
 
@@ -31,6 +32,8 @@ const NUMBER_KEYS: [Key; 9] = [
 const GAP_ABOVE: f32 = 6.0;
 /// Larger, to clear the + handle that hangs below the last line.
 const GAP_BELOW: f32 = 18.0;
+/// Points of page read round the letters of a selected equation.
+const EQUATION_ROOM: f32 = 4.0;
 
 /// What the selected text is wanted for.
 #[derive(Debug, Clone, Copy)]
@@ -45,6 +48,8 @@ pub enum TextUse {
     Comment,
     /// A side note about them.
     Note,
+    /// Read what is printed there as an equation.
+    Latex,
 }
 
 /// Selected text still waiting for pages that were never rendered.
@@ -77,6 +82,9 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, doc: DocHandle, lines: &[Rect
     // own text.
     if state.quick_open.is_some() || state.library_view.is_some() || state.away {
         return;
+    }
+    if std::mem::take(&mut state.equations.asked) {
+        start(ctx, state, doc, current, TextUse::Latex);
     }
     if !ctx.wants_keyboard_input() {
         if ctx.input(|i| i.events.contains(&egui::Event::Copy)) {
@@ -147,14 +155,9 @@ pub(super) fn float<R>(
     shown.inner
 }
 
-/// The bar's buttons; the ones whose feature does not exist yet are disabled. Also says whether
-/// the palette was edited.
+/// The bar's buttons. Also says whether the palette was edited.
 fn buttons(ui: &mut Ui, colors: &mut Vec<PaletteColor>) -> (Option<TextUse>, bool) {
     let swatches = palette::swatches(ui, colors);
-    let later = |ui: &mut Ui, action: ActionId| {
-        ui.add_enabled(false, egui::Button::new(action.label()))
-            .on_disabled_hover_text("Not available yet");
-    };
     let mut wanted = swatches.used.map(TextUse::Highlight);
     if ui.button(ActionId::Comment.label()).clicked() {
         wanted = Some(TextUse::Comment);
@@ -168,7 +171,12 @@ fn buttons(ui: &mut Ui, colors: &mut Vec<PaletteColor>) -> (Option<TextUse>, boo
     if copy.clicked() {
         wanted = Some(TextUse::Copy);
     }
-    later(ui, ActionId::EquationToLatex);
+    let latex = ui
+        .button(ActionId::EquationToLatex.label())
+        .on_hover_text(ActionId::EquationToLatex.default_shortcut());
+    if latex.clicked() {
+        wanted = Some(TextUse::Latex);
+    }
     if ui.button(ActionId::SearchSelection.label()).clicked() {
         wanted = Some(TextUse::Search);
     }
@@ -277,21 +285,42 @@ fn finish(ctx: &Context, state: &mut State, doc: DocHandle, selection: Selection
         },
         TextUse::Highlight(slot) => annotations::highlight(state, doc, selection, slot),
         TextUse::Comment => note_editor::comment_on(ctx, state, selection),
+        TextUse::Latex => {
+            let (page, rect) = first_page_box(state, selection);
+            let Some(rect) = rect else {
+                return;
+            };
+            if selection.end().0 != page {
+                let said = "Only the part on the first page is read as an equation";
+                state.place_keys.say(ctx, said.into());
+            }
+            // The bars and roots drawn round the letters are not text, and stick out.
+            let room = EQUATION_ROOM;
+            let (left, bottom, right, top) = rect;
+            let rect = (left - room, bottom - room, right + room, top + room);
+            state.view.selection = None;
+            equation::start(ctx, state, page, rect);
+        }
         TextUse::Note => {
-            // Tied to where the selection begins; the box covers its lines on that page.
-            let page = selection.start().0;
-            let rect = state.doc.text.get(&page).and_then(|chars| {
-                let selected = &chars[selection.range_on(page, chars.len())];
-                selection::line_rects(selected)
-                    .into_iter()
-                    .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
-            });
+            let (page, rect) = first_page_box(state, selection);
             notes_panel::start(state, page, rect, selection::search_query(&text));
             // Or the number keys would still highlight it while the note is typed.
             state.view.selection = None;
             ctx.request_repaint();
         }
     }
+}
+
+/// The page a selection begins on, and the box round its lines there.
+fn first_page_box(state: &State, selection: Selection) -> (u32, Option<engine::Rect>) {
+    let page = selection.start().0;
+    let rect = state.doc.text.get(&page).and_then(|chars| {
+        let selected = &chars[selection.range_on(page, chars.len())];
+        selection::line_rects(selected)
+            .into_iter()
+            .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
+    });
+    (page, rect)
 }
 
 #[cfg(test)]

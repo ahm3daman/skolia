@@ -61,7 +61,7 @@ pub(crate) fn render_page(
     annots::set_hidden(&page, hide, false);
     let (rgba, width) = drawn.map_err(|e| EngineError::Render(e.to_string()))?;
 
-    let (width, rgba) = geometry::turn(rgba, width, quarter_turns);
+    let (width, rgba) = geometry::turn::<4>(rgba, width, quarter_turns);
     let height = (rgba.len() / 4 / width.max(1)) as u32;
     Ok(RenderedPage {
         width: width as u32,

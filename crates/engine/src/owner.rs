@@ -11,8 +11,8 @@ use pdfium_render::prelude::*;
 use crate::geometry::Frame;
 use crate::{outline, render, save, scan, search, text};
 use crate::{
-    BeforeReplace, Change, DocHandle, DocInfo, EngineError, Inversion, PagesText, RenderedPage,
-    Scan, SearchUpdate,
+    BeforeReplace, Change, DocHandle, DocInfo, EngineError, Inversion, PagesText, Rect,
+    RenderedPage, Scan, SearchUpdate,
 };
 
 pub(crate) enum Request {
@@ -35,6 +35,13 @@ pub(crate) enum Request {
         page_index: u32,
         largest_side: u32,
         reply: Sender<Result<Option<Scan>, EngineError>>,
+    },
+    ScanBox {
+        doc: DocHandle,
+        page_index: u32,
+        rect: Rect,
+        quarter_turns: u8,
+        reply: Sender<Result<Scan, EngineError>>,
     },
     Search {
         doc: DocHandle,
@@ -179,6 +186,16 @@ fn look(
             reply,
         } => {
             let _ = reply.send(scan::scan_page(documents, doc, page_index, largest_side));
+        }
+        Request::ScanBox {
+            doc,
+            page_index,
+            rect,
+            quarter_turns,
+            reply,
+        } => {
+            let scan = scan::scan_box(documents, doc, page_index, rect, quarter_turns);
+            let _ = reply.send(scan);
         }
         Request::Search {
             doc,

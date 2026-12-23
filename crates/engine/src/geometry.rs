@@ -87,25 +87,29 @@ fn fine_grid(page: &PdfPage) -> PdfRenderConfig {
     )
 }
 
-/// Turns a tightly packed RGBA bitmap clockwise by `quarter_turns`, returning its new width
-/// and pixels.
-pub(crate) fn turn(rgba: Vec<u8>, width: usize, quarter_turns: u8) -> (usize, Vec<u8>) {
+/// Turns a tightly packed bitmap of `N` bytes a pixel clockwise by `quarter_turns`, returning its
+/// new width and pixels.
+pub(crate) fn turn<const N: usize>(
+    pixels: Vec<u8>,
+    width: usize,
+    quarter_turns: u8,
+) -> (usize, Vec<u8>) {
     let turns = quarter_turns % 4;
     if turns == 0 || width == 0 {
-        return (width, rgba);
+        return (width, pixels);
     }
-    let height = rgba.len() / 4 / width;
+    let height = pixels.len() / N / width;
     let new_width = if turns == 2 { width } else { height };
-    let mut out = vec![0; rgba.len()];
-    for (i, pixel) in rgba.as_chunks::<4>().0.iter().enumerate() {
+    let mut out = vec![0; pixels.len()];
+    for (i, pixel) in pixels.as_chunks::<N>().0.iter().enumerate() {
         let (x, y) = (i % width, i / width);
         let (new_x, new_y) = match turns {
             1 => (height - 1 - y, x),
             2 => (width - 1 - x, height - 1 - y),
             _ => (y, width - 1 - x),
         };
-        let at = (new_y * new_width + new_x) * 4;
-        out[at..at + 4].copy_from_slice(pixel);
+        let at = (new_y * new_width + new_x) * N;
+        out[at..at + N].copy_from_slice(pixel);
     }
     (new_width, out)
 }
@@ -135,7 +139,7 @@ mod tests {
         // 3x2: a b c / d e f, one grey level per pixel.
         let pixels: Vec<u8> = (1..=6).flat_map(|v| [v; 4]).collect();
         let grid = |turns| {
-            let (width, out) = turn(pixels.clone(), 3, turns);
+            let (width, out) = turn::<4>(pixels.clone(), 3, turns);
             (width, out.iter().step_by(4).copied().collect::<Vec<_>>())
         };
         assert_eq!(grid(1), (2, vec![4, 1, 5, 2, 6, 3]));

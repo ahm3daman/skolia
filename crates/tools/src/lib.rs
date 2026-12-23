@@ -1,3 +1,4 @@
-//! Slow jobs for worker threads: OCR now, equation-to-LaTeX next (F5.7).
+//! Slow jobs for worker threads: OCR and equation-to-LaTeX.
 
+pub mod latex;
 pub mod ocr;

@@ -244,6 +244,28 @@ impl EngineHandle {
         result_rx.recv().map_err(|_| EngineError::Disconnected)?
     }
 
+    /// Draws what is in `rect` on a page, placed like [`SearchHit::rects`], without annotations
+    /// and turned clockwise by `quarter_turns`. Blocks until done, so call it from a worker.
+    pub fn scan_box(
+        &self,
+        doc: DocHandle,
+        page_index: u32,
+        rect: Rect,
+        quarter_turns: u8,
+    ) -> Result<Scan, EngineError> {
+        let (reply, result_rx) = mpsc::channel();
+        self.tx
+            .send(Request::ScanBox {
+                doc,
+                page_index,
+                rect,
+                quarter_turns,
+                reply,
+            })
+            .map_err(|_| EngineError::Disconnected)?;
+        result_rx.recv().map_err(|_| EngineError::Disconnected)?
+    }
+
     /// Asks for the characters of `pages` without rendering them; they arrive together on the
     /// returned receiver. Setting `cancel` stops the reading.
     pub fn request_text(

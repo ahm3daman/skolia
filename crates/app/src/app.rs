@@ -9,6 +9,7 @@ use std::sync::Arc;
 use engine::{EngineError, EngineHandle, MarkKind, RenderedPage};
 
 use crate::cache::TileCache;
+use crate::equation::Equations;
 use crate::ink_state::InkState;
 use crate::library::Library;
 use crate::notes_state::NotesPanel;
@@ -100,6 +101,8 @@ pub struct State {
     pub place_keys: PlaceKeys,
     /// The panel of notes and the notebook.
     pub panel: NotesPanel,
+    /// The equation being read to LaTeX.
+    pub equations: Equations,
     /// Whether the pane of bookmarks and thumbnails shows.
     pub sidebar_open: bool,
     /// Whether the reading ruler shows, in the view in use.
@@ -139,6 +142,7 @@ impl SkoliaApp {
                 ink: InkState::new(),
                 place_keys: PlaceKeys::default(),
                 panel: NotesPanel::default(),
+                equations: Equations::default(),
                 sidebar_open: true,
                 ruler: false,
                 quick_open: None,
@@ -178,6 +182,7 @@ impl SkoliaApp {
         // Before everything else that takes keys: an awaited letter is for the mark alone.
         crate::ui::place_marks::show(ctx, &mut self.state);
         crate::ui::quick_open::show(ctx, &mut self.state);
+        crate::ui::equation_card::take_key(ctx, &mut self.state);
         crate::ui::library::show(ctx, &mut self.state);
         // Before the notebook and the pages, which both take the pen.
         let typing = ctx.wants_keyboard_input() || self.state.library_view.is_some();
@@ -215,6 +220,7 @@ impl SkoliaApp {
         // Likewise a stroke, which is kept as far as it got.
         crate::ui::notebook_window::release(ctx, &mut self.state, false);
         crate::ui::notebook_window::show(ctx, &mut self.state);
+        crate::ui::equation_card::show(ctx, &mut self.state);
         // Two views of one document keep the place of the one in use.
         self.state.each_document(|state| {
             state.keep_ink(ctx);

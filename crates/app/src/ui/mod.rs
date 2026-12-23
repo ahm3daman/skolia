@@ -4,6 +4,7 @@ mod area;
 pub mod bring_notes;
 pub(crate) mod brush_panel;
 pub(crate) mod dock;
+pub mod equation_card;
 mod ink;
 pub(crate) mod ink_gpu;
 pub(crate) mod layout;

@@ -1,8 +1,8 @@
 # Third-party licences
 
-**Incomplete.** This lists only RaTeX and the fonts it carries. The notices for every other
-dependency (the rest of the Rust crates, Pdfium) still have to be generated with `cargo-about`
-and added before a release is shared.
+**Incomplete.** This lists only RaTeX and the fonts it carries, ONNX Runtime and the equation model.
+The notices for every other dependency (the rest of the Rust crates, `ort` among them, and Pdfium)
+still have to be generated with `cargo-about` and added before a release is shared.
 
 ## RaTeX 0.1.16 (`ratex-*` crates)
 
@@ -24,6 +24,21 @@ BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR P
 NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
 DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## ONNX Runtime 1.31.1 (`onnxruntime.dll`)
+
+<https://github.com/microsoft/onnxruntime> — MIT, the same terms as printed under RaTeX above.
+
+Copyright (c) Microsoft Corporation
+
+The DLL contains other projects' code. Their notices are in the `ThirdPartyNotices.txt` that comes
+with it (`vendor/onnxruntime/`), which has to go wherever the DLL goes.
+
+## Pix2Text MFR 1.5 (`pix2text-mfr-1.5`, the equation model)
+
+<https://huggingface.co/breezedeus/pix2text-mfr-1.5> — MIT, the same terms as printed under RaTeX
+above. By Breezedeus, unchanged; its model card carries no copyright line. It was trained starting
+from Microsoft's TrOCR.
 
 ## KaTeX fonts (`KaTeX_*.ttf`, built into the program)
 

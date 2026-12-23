@@ -1,7 +1,7 @@
 # ADR-0018: Equations are read by pix2text-mfr-1.5 on ONNX Runtime
 
-Status: accepted (2026-12-23, the approved Phase 5 plan and spike S7), except the points marked
-**proposed**, which wait for the owner
+Status: accepted (2026-12-23: the approved Phase 5 plan, spike S7 and the owner's answers). The speed
+of long equations is **not** accepted: see Consequences
 
 ## Context
 F5.7: a boxed equation gives LaTeX from a local model, on the CPU, offline. The phase gate is under
@@ -29,8 +29,23 @@ F5.7: a boxed equation gives LaTeX from a local model, on the CPU, offline. The 
 - **The gate is met up to about 100 tokens** (0.94 to 0.96 s) and every corpus equation takes 0.27
   to 0.64 s. It is missed beyond that: 296 tokens take 4.4 s, with mistakes. Slower CPUs will reach
   the limit sooner.
-- **Proposed:** accept that for long equations, with progress and cancel. Otherwise the model has to be
-  exported again with a cache, which is a task of its own.
-- **Proposed:** a release grows by 137 MB (117 MB zipped) and needs the Visual C++ runtime. The owner
-  decides whether the model is in the zip or a separate download by hand.
+- As built (F5.7, release build, this laptop), from the key press to the clipboard: 0.35 to 0.77 s
+  for the 18 corpus boxes, 1.9 to 2.0 s for the first one after a start, 1.5 s of it loading. Reading
+  106 tokens takes 1.1 s and 218 tokens 3.1 s.
+- **The owner did not accept that slowness for long equations** (2026-12-23). F5.7 ships with
+  progress, cancel and a limit of 512 tokens; a faster decoder, exported with a cache, is under
+  consideration as a task of its own. It would replace `Pix2Text` behind the `Model` trait.
+- **The model and the runtime go in the release zip**, accepted by the owner (2026-12-23): it grows by
+  137 MB (117 MB zipped). No script makes the zip yet. The app looks next to `app.exe` first, so it
+  has to hold:
+
+  | Next to `app.exe` | From |
+  |---|---|
+  | `pdfium.dll` | `vendor/pdfium/bin/` |
+  | `onnxruntime.dll` | `vendor/onnxruntime/` |
+  | `models/pix2text-mfr-1.5/` with `encoder_model.onnx`, `decoder_model.onnx`, `tokenizer.json`, `generation_config.json` | `vendor/models/` |
+  | The Visual C++ runtime: `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`, `msvcp140_1.dll`, or its installer | Microsoft's redistributable, not in `vendor/` |
+  | `LICENSE`, `THIRD_PARTY_LICENSES.md`, ONNX Runtime's `LICENSE` and `ThirdPartyNotices.txt`, Pdfium's `LICENSE` and `licenses/` | the repository and `vendor/` |
+
+  Tesseract, if it is shipped, is ADR-0017's.
 - `ort` has no stable 2.0 yet: a newer one is taken on purpose, with the runtime it asks for.

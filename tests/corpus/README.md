@@ -21,6 +21,7 @@ None are copyrighted or from the owner's own papers.
 | `scan_book.pdf` | A five-page scanned book for OCR (F5.6), 300 dpi: page 2 is skewed by 1.5 degrees, page 3 lies on its side and is put right by `/Rotate 90`, page 4 is real text and must be left alone. |
 | `scan_book.txt` | The text of `scan_book.pdf`, line for line; the generator reads it. Each page starts at a line beginning `Chapter `. |
 | `equation_images/` | Six equations for equation to LaTeX (F5.7), 300 dpi. `NAME.tex` holds the LaTeX (display maths, without delimiters), `NAME.png` is it clean and `NAME_scan.png` as if scanned. To add one, write its `.tex` and run the generator. |
+| `equation_pages.pdf` | The six equations of `equation_images/` on pages (F5.7), in alphabetical order, one in each 120 pt band below a 36 pt margin: page 1 typeset, page 2 scanned and skewed by 0.5 degrees, page 3 scanned on its side and put right by `/Rotate 90`. |
 
 Not yet in the corpus:
 - **Many pages** (500+): generated on demand by a script, per `.claude/rules/testing.md`; not committed.

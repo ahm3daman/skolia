@@ -132,6 +132,12 @@ fn typeset(source: &str, px: f32, color: Color32) -> Result<Picture, String> {
     })
 }
 
+/// How `source` looks typeset, to compare with another.
+#[cfg(test)]
+pub fn drawn(source: &str) -> Result<ColorImage, String> {
+    typeset(source, 32.0, Color32::BLACK).map(|picture| picture.image)
+}
+
 /// What is known of a formula.
 pub enum Formula {
     Waiting,

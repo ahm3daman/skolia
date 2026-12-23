@@ -387,8 +387,56 @@ def equation_images() -> None:
         as_if_scanned(clean, 1).save(source.with_name(f"{source.stem}_scan.png"), optimize=True)
 
 
+def equation_pages() -> None:
+    """The equations of equation_images/, six to a page, each centred in a band 120 points high
+    inside a margin of 36: typeset on page 1, the same page as if scanned on page 2, and that
+    scan lying on its side, put right by /Rotate, on page 3."""
+    path = OUT / "equation_pages.pdf"
+    sources = sorted((OUT / "equation_images").glob("*.tex"))
+    bands = "".join(
+        "\\vbox to 120pt{\\vss\\hbox to \\hsize{\\hss$\\displaystyle "
+        f"{source.read_text(encoding='utf-8').strip()}$\\hss}}\\vss}}\n"
+        for source in sources
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        tex = Path(tmp) / "page.tex"
+        # Fixed dates and no id, so that running this again changes nothing.
+        tex.write_text(
+            "\\documentclass{article}\\usepackage{amsmath,amssymb}"
+            "\\usepackage[letterpaper,margin=36bp]{geometry}\\pagestyle{empty}"
+            "\\pdfinfoomitdate=1\\pdftrailerid{}\\pdfsuppressptexinfo=-1"
+            "\\begin{document}\\offinterlineskip\\parindent=0pt\\topskip=0pt\n"
+            f"{bands.replace('120pt', '120bp')}\\end{{document}}",
+            encoding="utf-8",
+        )
+        subprocess.run(
+            ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", tex.name],
+            cwd=tmp,
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        typeset = tex.with_suffix(".pdf")
+        scan = as_if_scanned(rasterised(typeset)[0], 0.5)
+        scans = Path(tmp) / "scans.pdf"
+        c = canvas.Canvas(str(scans), pagesize=letter, invariant=1)
+        for turned in (False, True):
+            picture = scan.transpose(Image.Transpose.ROTATE_90) if turned else scan
+            size = letter[::-1] if turned else letter
+            jpeg = io.BytesIO()
+            picture.save(jpeg, "JPEG", quality=30, dpi=(300, 300))
+            c.setPageRotation(90 if turned else 0)
+            c.drawImage(ImageReader(jpeg), 0, 0, *size)
+            c.showPage()
+        c.save()
+        writer = PdfWriter()
+        for source in (typeset, scans):
+            writer.append(str(source))
+        writer.write(str(path))
+
+
 if __name__ == "__main__":
     links_to_exact_places()
+    equation_pages()
     scanned_book()
     equation_images()
     numbered_equations()

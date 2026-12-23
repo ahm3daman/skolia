@@ -32,7 +32,7 @@
 
 ### F5.7 · Equation to LaTeX
 - Done when: Box an equation, Ctrl Shift L, LaTeX on the clipboard from a local ONNX model; works on scans.
-- Status: planned
+- Status: done
 
 ## Notes for Claude
 
@@ -72,25 +72,30 @@
 - The permission rules in `.claude/settings.json` ask before `powershell`, `pip`, `git merge`, `git tag`, `git push` and others: do not use those, in any spelling. Run the steps of `check.ps1` as cargo commands. Skip and report anything blocked.
 - Drive the window in tests without a screen, as in Phase 4; what needs a screen goes on the owner's list below.
 
-**Owner's checklist, after F5.7** (each session adds its lines)
-- F5.1: in a paper with links, rest the mouse on a citation, an equation number and a figure number: is the right thing in the card, large enough to read, and is the 0.3 s wait right?
-- F5.1: right-click a link: the card and the menu show side by side. Repeat in Sepia, Dim and Dark.
-- F5.1: bring the pen near a link: no card, and it draws over the link as before.
-- F5.1: click a link: it lands on the exact place, a third of the way down, and Back returns.
-- F5.2: press `M` then a letter, scroll far away, press `'` then the letter: you are back where you were, and Alt+Left returns. Is the message at the bottom easy to see, and does it stay long enough (2.5 s)?
-- F5.2: `M` and `'` work on your own keyboard layouts, the Arabic one too if you use it; `Shift+M` takes up the marker.
-- F5.3: select a few words, right-click them and try each of the three searches: your default browser opens the right page with the right words. (No test opens a real browser, so this is the only check that one opens.)
-- F5.3: the same with a word split by a hyphen at the end of a line, and with accents or symbols such as `&` in the selection.
-- F5.4: open a book, press `Ctrl+\`, go to another chapter on the right: each side keeps its place. Is the outline of the side in use easy to see, in each page colour? On your keyboard layouts, does `Ctrl+\` work (the toolbar's "Split view" does the same)?
-- F5.4: with the right side in use, open a second PDF from Ctrl+P: it opens there. Write with the pen on one side and then straight on the other: the first stroke is never lost, and each is in its own file in Acrobat.
-- F5.4: with one PDF on both sides, draw on one: the stroke shows on the other as you draw, with no added lag. Scroll and pinch each side with the touchpad.
-- F5.4: with both sides and the notebook open, is there room enough on your screen, and does dragging the dividers and tabs feel right?
-- F5.5: in a two-column paper press `F7` (or "Ruler" in the toolbar) and read down with the Down key: is each formula and heading one band, does the page scroll comfortably, and is the dimming right in Paper, Sepia, Dim and Dark? Does `F7` work without Fn on your keyboard?
-- F5.5: hover with the pen: the band follows it; write under a line: the band stays while the tip is down, with no added lag. Does it jump about too much between strokes?
-- F5.5: in a scanned book the band is plain and follows the pointer: is its height right (24 pt)?
-- F5.6: on a copy of a real scanned book press "Make searchable": does the count move, can you read and scroll meanwhile, and does Cancel stop it? How long does it take, and does the laptop stay usable?
-- F5.6: afterwards select, search, highlight and use the ruler (`F7`) on the scan: do they follow the printed lines, also in two columns, tables, footnotes and pages scanned askew or sideways? How many words are wrong?
-- F5.6: open that file in Acrobat: no error message, the pages look the same, and its search and selection find the words. (Pdfium drops font names nothing uses; Poppler only warns about it, Acrobat is untried.)
+**Owner's checklist** (work on copies; use the release build, `target/release/app.exe`)
+
+*A two-column paper with links and equations*
+1. Links (F5.1): rest the mouse on a citation, an equation number and a figure number. The right thing is in the card, large enough to read, after a comfortable wait (0.3 s). Right-click: card and menu sit side by side. Click: it lands on the exact place, and Back returns. The pen near a link shows no card and draws as before.
+2. Marks (F5.2): `M` and a letter, scroll far away, `'` and the letter: you are back, and Alt+Left returns. The message at the bottom stays long enough (2.5 s). Try it on each keyboard layout you use; `Shift+M` takes up the marker.
+3. Search (F5.3): select words, right-click, try all three sites: your browser opens with the right words. Try accents, `&` and a word split by a hyphen too. (No test opens a real browser.)
+4. Ruler (F5.5): `F7`, then read down with the Down key. Each formula and heading is one band and the page scrolls comfortably. `F7` works without Fn. With the pen: the band follows it, stays while you write, and adds no lag.
+5. Equation (F5.7): press Ctrl+Shift+L, drag a box round an equation, press it again, and paste into your LaTeX editor. Is it right, and is the wait bearable: 2 s the first time, then under 1 s? Try selected text and the "LaTeX" buttons as well.
+6. Long equation (F5.7): box one of several lines. The count moves, Cancel stops it, and you can scroll meanwhile. Comparing the picture with the typeset result, do you notice its mistakes?
+7. Page colours: look at the link card, the ruler's dimming and the equation card in Paper, Sepia, Dim and Dark.
+
+*A book, and a second PDF*
+
+8. Split (F5.4): `Ctrl+\`, then another chapter on the right. Each side keeps its place, and the outline shows which one is in use. Scroll and pinch each side; draw on one and the stroke shows on the other without lag.
+9. Two PDFs (F5.4): open the second one on the right with Ctrl+P. Write on one side and then straight on the other: no stroke is lost, and in Acrobat each is in its own file. Open the notebook too: is there room enough, and do the dividers and tabs drag well?
+
+*A copy of a real scanned book*
+
+10. Before (F5.5, F5.7): the ruler is a plain band of the right height (24 pt); a boxed equation gives its LaTeX, on a faint or crooked page too.
+11. "Make searchable" (F5.6): the count moves, you can read meanwhile, and Cancel stops it. Run it to the end: how long does it take, and does the laptop stay usable?
+12. After (F5.6): select, search, highlight and use the ruler. They follow the printed lines, also in columns, tables, footnotes and crooked pages. How many words are wrong?
+13. Acrobat (F5.6): that file opens without an error, looks the same, and its search and selection find the words. (Untried so far.)
+
+**Owner's decision still open:** a faster decoder for long equations, which take over 1 s (not accepted, ADR-0018).
 
 Not planned: OCR of handwriting, languages other than English, choosing your own search sites.
 

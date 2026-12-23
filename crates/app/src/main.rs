@@ -4,6 +4,7 @@ mod annotations;
 mod app;
 mod cache;
 mod clips;
+mod equation;
 mod history;
 mod ink_state;
 mod library;
@@ -42,6 +43,17 @@ fn find_pdfium_dll() -> anyhow::Result<PathBuf> {
     anyhow::bail!(
         "pdfium.dll not found next to the executable or in vendor/pdfium/bin. Run scripts/get-pdfium.ps1."
     )
+}
+
+/// Where a file or folder that comes with the program is: `beside` it or, for `cargo run`, where
+/// it is in `vendor`. It may be in neither.
+fn bundled(beside: &str, vendor: &str) -> PathBuf {
+    let exe = std::env::current_exe().ok();
+    let here = exe.and_then(|exe| Some(exe.parent()?.join(beside)));
+    here.filter(|path| path.exists()).unwrap_or_else(|| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        root.join("../../vendor").join(vendor)
+    })
 }
 
 fn main() -> anyhow::Result<()> {

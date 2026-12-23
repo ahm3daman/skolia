@@ -13,6 +13,7 @@ use crate::selection::Selection;
 
 mod areas;
 mod brushes;
+mod equations;
 /// What has gone wrong before, and must not again.
 mod faults;
 mod identity;
@@ -43,6 +44,8 @@ struct Driven {
     painted: Vec<egui::epaint::ClippedShape>,
     /// Every address the app has asked the system browser to open. Nothing here opens them.
     opened_urls: Vec<String>,
+    /// Everything put on the clipboard, oldest first.
+    copied: Vec<String>,
 }
 
 /// Where `text` is painted in `shape`.
@@ -75,6 +78,8 @@ impl Driven {
         self.painted = output.shapes;
         let url = output.platform_output.open_url.map(|open| open.url);
         self.opened_urls.extend(url);
+        let copied = output.platform_output.copied_text;
+        self.copied.extend((!copied.is_empty()).then_some(copied));
     }
 
     /// Long enough for the next click not to count as a double click.
@@ -192,6 +197,7 @@ fn open_at(path: &std::path::Path, db: Option<PathBuf>) -> Driven {
         size: vec2(800.0, 640.0),
         painted: Vec::new(),
         opened_urls: Vec::new(),
+        copied: Vec::new(),
     };
     window.until("the page", rendered);
     window

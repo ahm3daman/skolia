@@ -99,7 +99,9 @@ pub enum ActionId {
     ClearFilters,
     RemoveComment,
     RemoveTextBox,
+    /// Puts the LaTeX of a boxed equation on the clipboard.
     EquationToLatex,
+    CancelEquation,
     /// Highlight the selection in palette colour 1-9.
     Highlight(u8),
     AddColor,
@@ -180,7 +182,7 @@ impl ActionId {
             | ActionId::ClearFilters
             | ActionId::RemoveComment
             | ActionId::RemoveTextBox
-            | ActionId::EquationToLatex
+            | ActionId::CancelEquation
             | ActionId::AddColor
             | ActionId::RemoveColor
             | ActionId::RemoveHighlight
@@ -194,6 +196,7 @@ impl ActionId {
                 .copied()
                 .unwrap_or(""),
             ActionId::Copy => "Ctrl+C",
+            ActionId::EquationToLatex => "Ctrl+Shift+L",
             ActionId::SplitView => "Ctrl+\\",
             ActionId::OtherView => "F6",
             ActionId::Ruler => "F7",
@@ -303,7 +306,7 @@ impl ActionId {
             ActionId::RemoveHighlightAndNote => "Remove highlight and its comment",
             ActionId::DismissError | ActionId::DismissMessage => "Dismiss",
             ActionId::MakeSearchable => "Make searchable",
-            ActionId::CancelSearchable => "Cancel",
+            ActionId::CancelSearchable | ActionId::CancelEquation => "Cancel",
             ActionId::BrushPen => "Pen",
             ActionId::BrushPencil => "Pencil",
             ActionId::BrushMarker => "Marker",

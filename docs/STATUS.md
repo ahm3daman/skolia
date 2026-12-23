@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 5 — Reading tools (plan approved, in `docs/phases/phase-5.md`)
-- Next task: F5.7 (equation to LaTeX)
+- Next task: the owner's checklist in `docs/phases/phase-5.md`, then `/phase-review 5`
 - Blocked on: nothing
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: F5.7 done: Ctrl+Shift+L copies a boxed equation's LaTeX (ADR-0018); 18 of 18 corpus boxes right in 0.35 to 0.8 s, first use 2 s, long ones 1 to 3 s; owner yet to try it.
 - 2026-12-23: F5.6 done: "Make searchable" writes a scan's words into the PDF by Windows OCR (ADR-0017); 240 pages took 15 s to read, 7 s to write; Acrobat untried.
 - 2026-12-23: F5.5 done: reading ruler (`F7`, Down and Up) keeps one line clear and dims the rest, in columns and on turned pages; tested, owner yet to try it.
 - 2026-12-23: F5.4 done: split view (`Ctrl+\`, F6) of one PDF or two, each with its own place (ADR-0019); writing into the right file tested, owner yet to try it.
@@ -65,7 +66,9 @@
 - Owner to decide: may the empty font `pdf.ttf` go into the program? Without it, letters outside Windows Latin (`ő`, Greek) in a scan are written as `?` (ADR-0017).
 - F5.6 leaves out a page with any real text on it, even a stamped line; words of a page scanned upside down select in the wrong order, and Poppler mixes up the lines of a leaning page.
 - F5.6: a page that cannot be drawn or read stops the whole job, named in the message, and nothing is written.
-- Owner to decide for F5.7: long equations take over 1 s, and a release grows by 137 MB (ADR-0018).
+- Owner to decide for F5.7: a faster decoder as a task of its own. Long equations (over about 100 tokens) take 1 to 3 s and more, which the owner did not accept; the first after a start takes 2 s (ADR-0018).
+- No script makes the release zip yet; what it has to hold, the model and the Visual C++ runtime included, is listed in ADR-0018.
+- F5.7: LaTeX that is ready replaces whatever another program put on the clipboard while it was being read.
 - F4.7 minor: a box cannot be dragged into the notebook's own window (send it); quick double sends stack; dark mode inverts photos in pictures.
 - A notebook stroke the database refuses is reported but not retried, so it is lost on closing.
 - A copy made outside Skolia and never opened in it gets no notes or editable ink once the original is changed here (ADR-0012).
@@ -78,7 +81,7 @@
 - Search does not match a word hyphenated across two lines (Pdfium's find).
 - A selected page whose text cannot be read is left out of a highlight without a word.
 - Removing a highlight leaves Acrobat's formatted copy of its note (`/RC`) and replies in the file; needs our own FFI.
-- `THIRD_PARTY_LICENSES.md` lists only RaTeX and the KaTeX fonts; the rest needs `cargo-about`, which is not installed.
+- `THIRD_PARTY_LICENSES.md` lists only RaTeX, the KaTeX fonts, ONNX Runtime and the equation model; the rest needs `cargo-about`, which is not installed.
 - Sticky note icons sit 20 pt off in Acrobat and Poppler on turned pages (the app no longer makes them).
 - No phase plans a button for underline or strike-out; their lines do not follow sideways text.
 - Editing a comment made in Acrobat leaves its formatted copy (`/RC`), which Acrobat may still show.

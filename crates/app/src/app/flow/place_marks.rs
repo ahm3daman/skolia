@@ -214,6 +214,7 @@ fn marks_survive_a_save_a_rename_and_reopening() {
         size: vec2(800.0, 640.0),
         painted: Vec::new(),
         opened_urls: Vec::new(),
+        copied: Vec::new(),
     };
     window.until("the file", |s| s.doc.opened.is_some());
     window.rest();

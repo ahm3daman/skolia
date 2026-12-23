@@ -1,7 +1,6 @@
 //! Making a scanned document searchable (F5.6): its pages are read on a thread of their own, and
 //! what was read is then saved into the file like any other change.
 
-use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
@@ -46,15 +45,6 @@ impl Searchable {
     }
 }
 
-/// Where Tesseract is, if it is anywhere: next to the program, or in `vendor` for `cargo run`.
-fn tesseract() -> PathBuf {
-    let exe = std::env::current_exe().ok();
-    let beside = exe.and_then(|exe| Some(exe.parent()?.join("tesseract")));
-    beside
-        .filter(|folder| folder.exists())
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/tesseract"))
-}
-
 /// The name of the file in hand.
 fn name(state: &State) -> String {
     let opened = state.doc.opened.as_ref();
@@ -80,7 +70,8 @@ pub fn start(state: &mut State) {
         let found = if file.is_none_or(|file| file.permissions().readonly()) {
             Err("the file cannot be written".into())
         } else {
-            let read = ocr::read_document(&engine, doc, pages as u32, &tesseract(), &shared);
+            let tesseract = crate::bundled("tesseract", "tesseract");
+            let read = ocr::read_document(&engine, doc, pages as u32, &tesseract, &shared);
             read.map_err(|e| e.to_string())
         };
         let _ = tx.send(found);
