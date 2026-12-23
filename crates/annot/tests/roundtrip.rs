@@ -13,10 +13,13 @@ use tempfile::TempDir;
 /// Area highlights.
 #[path = "roundtrip/area.rs"]
 mod area;
+/// Pen strokes.
+#[path = "roundtrip/ink.rs"]
+mod ink;
 /// Comments and text boxes.
 #[path = "roundtrip/notes.rs"]
 mod notes;
-/// Underlines, strike-outs, squares and ink.
+/// Underlines, strike-outs and squares.
 #[path = "roundtrip/shapes.rs"]
 mod shapes;
 

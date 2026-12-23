@@ -2,18 +2,20 @@
 //! looking up where it was left), saves annotations and positions, so the UI thread never waits
 //! on disk.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
 use eframe::egui::Context;
 use engine::{DocHandle, EngineError, EngineHandle};
-use notes::{PaletteColor, Position, Store};
+use notes::{PaletteColor, Position, Store, StoredStroke};
 
 use crate::app::DocContents;
+use crate::ink_state::Note;
 
 mod change;
+mod ink;
 
 use change::write_change;
 pub use change::{Edit, Origin, Saving, Written};
@@ -27,6 +29,8 @@ pub struct Opened {
     pub position: Option<Position>,
     /// Pages the reader has turned, as `(page, quarter turns clockwise)`.
     pub rotations: Vec<(u32, u8)>,
+    /// The pen strokes drawn on it before.
+    pub ink: Vec<StoredStroke>,
 }
 
 /// What the worker sends back.
@@ -51,6 +55,7 @@ enum Job {
     Recent,
     Rotate(String, u32, u8),
     Change(Box<Saving>),
+    Ink(String, Vec<Note>),
     Palette,
     SetPalette(Vec<PaletteColor>),
 }
@@ -103,6 +108,11 @@ impl Library {
         self.send(Job::Change(Box::new(saving)));
     }
 
+    /// Keeps what happened to the ink of the document with this key.
+    pub fn note_ink(&self, key: String, notes: Vec<Note>) {
+        self.send(Job::Ink(key, notes));
+    }
+
     pub fn request_palette(&self) {
         self.send(Job::Palette);
     }
@@ -133,8 +143,8 @@ fn run(
     replies: Sender<Reply>,
     ctx: Context,
 ) {
-    let store = db.and_then(|path| {
-        Store::open(&path)
+    let store = db.as_deref().and_then(|path| {
+        Store::open(path)
             .map_err(|e| eprintln!("reading positions are off: {e}"))
             .ok()
     });
@@ -143,11 +153,22 @@ fn run(
     let mut renamed: HashMap<String, String> = HashMap::new();
     // The text boxes' font, read when first needed.
     let mut font = None;
-    for job in jobs {
+    // Jobs taken off the channel during a save, to be done after it.
+    let mut waiting = VecDeque::new();
+    while let Some(job) = waiting.pop_front().or_else(|| jobs.recv().ok()) {
         let reply = match job {
             Job::Open(path) => {
-                renamed.clear();
                 let key = notes::doc_key(&path).ok();
+                // This file is what is on disk now, whatever it was called before. The other old
+                // keys stay: ink drawn while this one opens still carries one.
+                if let Some(key) = &key {
+                    renamed.remove(key);
+                }
+                // Before anything is looked up by the key: a save may have been cut short.
+                let ink = match (&store, &key) {
+                    (Some(store), Some(key)) => ink::load(store, key),
+                    _ => Vec::new(),
+                };
                 let position = match (&store, &key) {
                     (Some(store), Some(key)) => store.position(key).unwrap_or_else(|e| {
                         eprintln!("could not read the reading position: {e}");
@@ -171,6 +192,7 @@ fn run(
                     key,
                     position,
                     rotations,
+                    ink,
                 }))
             }
             Job::Save(key, path, position) => {
@@ -199,11 +221,24 @@ fn run(
                 files.retain(|path| path.is_file());
                 Reply::Recent(files)
             }
+            Job::Ink(key, notes) => {
+                if let Some(store) = &store {
+                    ink::keep(store, current(&renamed, &key), notes);
+                }
+                continue;
+            }
             Job::Change(job) => {
                 let old = current(&renamed, &job.key).to_owned();
                 let pages = job.edit.pages();
                 let (doc, origin) = (job.doc, job.origin);
-                let written = write_change(&engine, &old, *job, &mut font);
+                let saved = ink::names(&job.edit);
+                let db = store.as_ref().and(db.as_deref());
+                let meanwhile =
+                    || keep_ink_meanwhile(&jobs, &mut waiting, store.as_ref(), &renamed);
+                let written = write_change(&engine, &old, *job, &mut font, db, meanwhile);
+                if let (Ok(_), Some(store), Some(saved)) = (&written, &store, &saved) {
+                    ink::saved(store, saved);
+                }
                 if let Ok(Written { key: Some(new), .. }) = &written {
                     if let Some(store) = &store {
                         if let Err(e) = store.rekey(&old, new) {
@@ -243,6 +278,26 @@ fn run(
     }
 }
 
+/// Keeps the ink that has come in while a save holds the worker, so that a crash during it loses
+/// none; every other job is put in `waiting`.
+fn keep_ink_meanwhile(
+    jobs: &Receiver<Job>,
+    waiting: &mut VecDeque<Job>,
+    store: Option<&Store>,
+    renamed: &HashMap<String, String>,
+) {
+    while let Ok(job) = jobs.try_recv() {
+        match job {
+            Job::Ink(key, notes) => {
+                if let Some(store) = store {
+                    ink::keep(store, current(renamed, &key), notes);
+                }
+            }
+            other => waiting.push_back(other),
+        }
+    }
+}
+
 /// The key a document has now, given one it may have had before a save.
 fn current<'a>(renamed: &'a HashMap<String, String>, key: &'a str) -> &'a str {
     renamed.get(key).map_or(key, String::as_str)
@@ -271,6 +326,38 @@ pub(crate) mod tests {
             assert_eq!(current(&renamed, key), "c");
         }
         assert_eq!(current(&renamed, "other"), "other");
+    }
+
+    #[test]
+    fn during_a_save_ink_is_kept_and_other_jobs_wait() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("test.db")).unwrap();
+        let sample = ::ink::Sample {
+            x: 1.0,
+            y: 1.0,
+            pressure: 0.5,
+            time: 0.0,
+        };
+        let stroke = ::ink::Stroke {
+            brush: ::ink::Brush::new(::ink::Kind::Pen, [0; 3]),
+            samples: vec![sample],
+        };
+        let drew = |id: &str| Note::Drew {
+            page: 0,
+            id: id.into(),
+            stroke: stroke.clone(),
+        };
+        let (tx, jobs) = mpsc::channel();
+        tx.send(Job::Ink("old".into(), vec![drew("a")])).unwrap();
+        tx.send(Job::Recent).unwrap();
+        tx.send(Job::Ink("old".into(), vec![drew("b")])).unwrap();
+        let renamed = HashMap::from([("old".to_owned(), "new".to_owned())]);
+        let mut waiting = VecDeque::new();
+
+        keep_ink_meanwhile(&jobs, &mut waiting, Some(&store), &renamed);
+
+        assert_eq!(store.strokes("new").unwrap().len(), 2);
+        assert!(matches!(waiting.make_contiguous(), [Job::Recent]));
     }
 
     /// Pdfium can only be initialised once per process.

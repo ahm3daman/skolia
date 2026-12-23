@@ -1,12 +1,14 @@
 //! The annotation model: turning what the reader selected or typed into what the engine writes
 //! into the PDF. No Pdfium here (ADR-0004); PDFium draws the appearance of highlights and
 //! comments (ADR-0005), this crate that of text boxes (ADR-0006), underlines and strike-outs
-//! (ADR-0007).
+//! (ADR-0007) and pen strokes (ADR-0009).
 
 use engine::{Highlight, Markup, Note, Rect};
 
+mod ink;
 mod text_box;
 
+pub use ink::{ink_stroke, Point};
 pub use text_box::{box_width, text_box};
 
 /// The side of a sticky comment's icon, in points.

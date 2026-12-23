@@ -2,5 +2,6 @@
 //! crate.
 
 mod appearance;
+mod ink;
 
 pub(crate) use appearance::{finish, Finish};

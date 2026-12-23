@@ -14,6 +14,8 @@ use crate::selection::Selection;
 mod brushes;
 /// What has gone wrong before, and must not again.
 mod faults;
+/// Ink through to the database and the PDF.
+mod saved_ink;
 
 struct Driven {
     ctx: egui::Context,
@@ -152,10 +154,15 @@ fn open(name: &str) -> (tempfile::TempDir, PathBuf, Driven) {
     let path = dir.path().join(name);
     let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus");
     std::fs::copy(corpus.join(name), &path).expect("copy");
+    let window = open_at(&path, None);
+    (dir, path, window)
+}
 
+/// The window showing the file at `path`, with the database at `db` if any.
+fn open_at(path: &std::path::Path, db: Option<PathBuf>) -> Driven {
     let ctx = egui::Context::default();
-    let library = Library::spawn(engine(), None, ctx.clone()).expect("worker");
-    library.open(path.clone());
+    let library = Library::spawn(engine(), db, ctx.clone()).expect("worker");
+    library.open(path.to_owned());
     let app = SkoliaApp::new(engine(), library);
     let mut window = Driven {
         ctx,
@@ -165,7 +172,7 @@ fn open(name: &str) -> (tempfile::TempDir, PathBuf, Driven) {
         painted: Vec::new(),
     };
     window.until("the page", rendered);
-    (dir, path, window)
+    window
 }
 
 fn rendered(s: &State) -> bool {

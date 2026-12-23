@@ -1,6 +1,6 @@
 //! App state and the eframe::App impl. Holds state; panes in `ui/` read it and paint.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
@@ -25,6 +25,7 @@ use notes::{PaletteColor, Position};
 use theme::PageMode;
 
 mod document;
+mod ink_saving;
 
 /// A render request in flight: its result arrives on `rx`, and setting `cancel` tells the
 /// engine thread to drop the result (or skip the work) if the page scrolls out of view.
@@ -200,8 +201,16 @@ impl State {
         true
     }
 
-    /// Asks the engine for `key`'s tile, coloured for the current page mode.
-    pub fn request_tile(&self, doc: DocHandle, key: TileKey) -> PendingRender {
+    /// Asks the engine for `key`'s tile, coloured for the current page mode, without the pen
+    /// strokes named in `hide`.
+    // shortcut: tiles with and without them share a cache, so a thumbnail standing in for a page
+    // shows a marker twice until the page's own tile arrives; key the cache on it if that shows.
+    pub fn request_tile(
+        &self,
+        doc: DocHandle,
+        key: TileKey,
+        hide: Arc<HashSet<String>>,
+    ) -> PendingRender {
         let invert = self
             .page_mode
             .inverted_levels()
@@ -210,9 +219,15 @@ impl State {
                 foreground,
             });
         let cancel = Arc::new(AtomicBool::new(false));
-        let rx = self
-            .engine
-            .request_render(doc, key.0, key.1, invert, key.3, cancel.clone());
+        let rx = self.engine.request_render_without(
+            doc,
+            key.0,
+            key.1,
+            invert,
+            key.3,
+            hide,
+            cancel.clone(),
+        );
         PendingRender { rx, cancel }
     }
 
@@ -319,6 +334,11 @@ impl eframe::App for SkoliaApp {
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
         self.frame(ctx);
     }
+
+    fn on_exit(&mut self) {
+        // The worker writes it before the program ends.
+        self.state.flush_ink();
+    }
 }
 
 impl SkoliaApp {
@@ -342,6 +362,7 @@ impl SkoliaApp {
         eframe::egui::CentralPanel::default().show(ctx, |ui| {
             crate::ui::viewer::show(ui, ctx, &mut self.state);
         });
+        self.state.keep_ink(ctx);
         self.state.save_position();
     }
 }

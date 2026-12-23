@@ -127,7 +127,7 @@ pub fn show(ctx: &Context, state: &mut State) {
         // Stop a running search, or the new document queues behind it.
         state.search.close();
         selection_bar::drop_pending(state);
-        state.library.open(path);
+        state.open_file(path);
         state.opening = true;
         // Unchanged, or Ctrl+P would not have opened; nothing typed into it now would survive.
         note_editor::close(state);

@@ -1,9 +1,11 @@
 //! One change to a document's annotations: what was asked for, and writing it into the file.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use engine::{Change, DocHandle, EngineError, EngineHandle, Mark, MarkKind, Rect};
 
+use super::ink;
+use crate::ink_state::Batch;
 use crate::selection::Selection;
 use crate::ui::quick_open::file_name;
 
@@ -24,6 +26,8 @@ pub enum Edit {
         keep_bottom: bool,
         replacing: Option<Mark>,
     },
+    /// Pen strokes to be drawn for the file, and others to be taken out of it.
+    Ink(Batch),
 }
 
 impl Edit {
@@ -31,6 +35,7 @@ impl Edit {
         match self {
             Edit::Ready(change) => change.pages().into_iter().collect(),
             Edit::Letter { page_index, .. } => vec![*page_index],
+            Edit::Ink(batch) => batch.pages(),
         }
     }
 }
@@ -46,6 +51,8 @@ pub enum Origin {
     Area(u32, Rect),
     /// The comment and text box editor.
     Editor,
+    /// Pen strokes, saved of their own accord.
+    Ink,
 }
 
 /// A change to be written into a document's file.
@@ -77,8 +84,8 @@ fn wording(edit: &Edit) -> (&'static str, &'static str, &'static str) {
         MarkKind::TextBox => "Text box",
     };
     let (kind, (done, not_done)) = match edit {
-        // Nothing in the app draws these yet.
-        Edit::Ready(Change::AddSquare(_) | Change::AddInk(_)) => {
+        // Nothing in the app draws squares yet.
+        Edit::Ready(Change::AddSquare(_) | Change::Ink { .. }) | Edit::Ink(_) => {
             return ("Drawing", SAVED.0, SAVED.1)
         }
         Edit::Ready(Change::Add(new)) if new.iter().any(|h| !h.note.is_empty()) => {
@@ -119,6 +126,7 @@ fn lettering_font(font: &mut Option<Vec<u8>>) -> Result<&[u8], String> {
 fn ready(edit: Edit, font: &mut Option<Vec<u8>>) -> Result<Change, String> {
     match edit {
         Edit::Ready(change) => Ok(change),
+        Edit::Ink(batch) => Ok(ink::drawn(batch)),
         Edit::Letter {
             page_index,
             at,
@@ -168,12 +176,14 @@ fn ready(edit: Edit, font: &mut Option<Vec<u8>>) -> Result<Change, String> {
 }
 
 /// Makes the change if the file is still the one it was asked for on. Once it is written,
-/// nothing that follows may call it unsaved.
+/// nothing that follows may call it unsaved. `meanwhile` is called while the engine writes.
 pub(super) fn write_change(
     engine: &EngineHandle,
     key: &str,
     job: Saving,
     font: &mut Option<Vec<u8>>,
+    db: Option<&Path>,
+    meanwhile: impl FnMut(),
 ) -> Result<Written, String> {
     // Named, because another file may be on screen by the time this is read.
     let name = file_name(&job.path);
@@ -186,7 +196,8 @@ pub(super) fn write_change(
         ));
     }
     let change = ready(job.edit, font).map_err(not_saved)?;
-    let reload = match engine.save(job.doc, job.path.clone(), change) {
+    let noted = ink::noting(db, key);
+    let reload = match engine.save_then(job.doc, job.path.clone(), change, noted, meanwhile) {
         Ok(()) => None,
         Err(e @ EngineError::SavedNotReopened(_)) => Some(e.to_string()),
         Err(e) => return Err(not_saved(e.to_string())),
@@ -305,7 +316,7 @@ mod tests {
             origin: Origin::Page,
         };
 
-        let refused = write_change(&engine, "the key it had", job, &mut None).err();
+        let refused = write_change(&engine, "the key it had", job, &mut None, None, || {}).err();
 
         assert!(refused.is_some_and(|e| e.contains("paper.pdf") && e.contains("changed on disk")));
         assert_eq!(std::fs::read(&path).unwrap(), original);
@@ -339,7 +350,7 @@ mod tests {
             origin: Origin::Editor,
         };
 
-        let written = write_change(&engine, &key, job, &mut None).unwrap();
+        let written = write_change(&engine, &key, job, &mut None, None, || {}).unwrap();
 
         assert!(written.reopen.is_none());
         assert_ne!(written.key, Some(key), "the file is a new one");

@@ -214,7 +214,7 @@
    "phase": 3,
    "done_when": "Brush panel sets type, colour, size and opacity; marker is translucent and stays under text.",
    "status": "done",
-   "note": "Card over the page with pressure response too; own GPU pipeline multiplies the marker (ADR-0011), seen with a mouse on paper and dark pages; window test and replay of the HS64 recording. Ink is not saved until F3.3; the owner confirmed lag, pressure feel and marker look in the release build."
+   "note": "Card over the page with pressure response too; own GPU pipeline multiplies the marker (ADR-0011), seen with a mouse on paper and dark pages; window test and replay of the HS64 recording. The owner confirmed lag, pressure feel and marker look in the release build."
   },
   {
    "id": "F3.2",
@@ -231,7 +231,8 @@
    "group": "pen",
    "phase": 3,
    "done_when": "Ink appears in other readers; raw points and pressure kept for re-editing.",
-   "status": "planned"
+   "status": "done",
+   "note": "Strokes go to SQLite on pen-up and into the PDF as Ink annotations after a 2 s pause (ADR-0010). Round-trip tests on turned, cropped and scanned pages, crash and new-key tests, and Poppler pass; the owner's Acrobat check of real handwriting is still to do."
   },
   {
    "id": "F4.1",

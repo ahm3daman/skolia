@@ -73,13 +73,11 @@ fn the_pen_draws_without_a_brush_and_never_selects() {
     window.frame(hover(to));
     window.rest();
     assert_eq!(strokes(&window), []);
-    assert_eq!(window.find("Ink is not saved yet."), None);
 
     window.pen_stroke(from, to);
     assert_eq!(strokes(&window), [Kind::Pen]);
     assert_eq!(held(&window), None);
     assert_eq!(window.app.state.selection, None);
-    assert!(window.find("Ink is not saved yet.").is_some());
 
     // Two taps, which from a mouse would select a word.
     for _ in 0..2 {
@@ -213,7 +211,6 @@ fn a_menu_stays_open_under_the_pen() {
 #[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
 fn a_held_brush_draws_over_text_and_selects_nothing() {
     let (_dir, path, mut window) = open("plain.pdf");
-    let original = std::fs::read(&path).expect("read");
     let (from, to) = a_line_of_text(&mut window);
 
     // Taking the pen drops the selection, and the same drag now only draws.
@@ -253,7 +250,7 @@ fn a_held_brush_draws_over_text_and_selects_nothing() {
     window.rest();
     assert_eq!(strokes(&window), []);
 
-    // Esc puts the brush down, and the pointer selects again. No file was written.
+    // Esc puts the brush down, and the pointer selects again.
     window.key(Key::Escape, Modifiers::NONE);
     assert_eq!(held(&window), None);
     window.drag(from, to);
@@ -262,7 +259,6 @@ fn a_held_brush_draws_over_text_and_selects_nothing() {
     // Right of the words, clear of the selection's bar.
     window.secondary_click(pos2(700.0, 500.0));
     assert!(window.find("Rotate page right").is_some());
-    assert_eq!(std::fs::read(&path).expect("read"), original);
 
     // Another file takes the ink with it: page 1 of one book must not show another's.
     window.key(Key::Escape, Modifiers::NONE);
@@ -272,7 +268,7 @@ fn a_held_brush_draws_over_text_and_selects_nothing() {
     assert_eq!(strokes(&window), [Kind::Pen]);
     let other = path.with_file_name("other.pdf");
     std::fs::copy(&path, &other).expect("copy");
-    window.app.state.library.open(other.clone());
+    window.app.state.open_file(other.clone());
     window.until("the other file", |s| {
         s.opened.as_ref().is_some_and(|o| o.path == other)
     });
@@ -281,7 +277,7 @@ fn a_held_brush_draws_over_text_and_selects_nothing() {
 
 impl Driven {
     /// The pen brought near, put down at `from`, and lifted at `to`.
-    fn pen_stroke(&mut self, from: Pos2, to: Pos2) {
+    pub(super) fn pen_stroke(&mut self, from: Pos2, to: Pos2) {
         self.rest();
         self.frame(hover(from));
         self.frame(pen(from, TouchPhase::Start, 0.4));

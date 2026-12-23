@@ -211,7 +211,7 @@ fn show_thumbnail(
 
     let fresh = state.cache.is_fresh(key);
     if !fresh && !state.thumb_failed.contains(&key) && !state.thumb_pending.contains_key(&key) {
-        let pending = state.request_tile(doc, key);
+        let pending = state.request_tile(doc, key, Default::default());
         state.thumb_pending.insert(key, pending);
     }
 

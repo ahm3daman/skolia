@@ -1,11 +1,11 @@
 //! Rendering one page to RGBA pixels, plus its clickable links and text.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use pdfium_render::prelude::*;
 
 use crate::dark::{self, Inversion};
-use crate::{geometry, marks, text, DocHandle, EngineError, PageLink, RenderedPage};
+use crate::{annots, geometry, marks, text, DocHandle, EngineError, PageLink, RenderedPage};
 
 const MAX_BITMAP_SIDE: f32 = 8192.0;
 
@@ -16,12 +16,15 @@ pub(crate) fn render_page(
     target_width: u32,
     invert: Option<Inversion>,
     quarter_turns: u8,
+    hide: &HashSet<String>,
 ) -> Result<RenderedPage, EngineError> {
     let document = documents.get(&doc).ok_or(EngineError::UnknownDocument)?;
-    let page = document
+    let mut page = document
         .pages()
         .get(page_index as PdfPageIndex)
         .map_err(|e| EngineError::Render(e.to_string()))?;
+    // Nothing here may touch the page's own content.
+    page.set_content_regeneration_strategy(PdfPageContentRegenerationStrategy::Manual);
 
     let (width_pts, height_pts) = effective_size(&page);
     let target_width = target_width.max(1) as i32;
@@ -41,15 +44,21 @@ pub(crate) fn render_page(
     let (target_width, target_height) = (fit(target_width), fit(target_height));
 
     let config = PdfRenderConfig::new().set_target_size(target_width, target_height);
-    let bitmap = page
-        .render_with_config(&config)
-        .map_err(|e| EngineError::Render(e.to_string()))?;
-    let mut rgba = bitmap.as_rgba_bytes();
-    if let Some(levels) = invert {
-        dark::invert(&page, &config, &mut rgba, bitmap.width() as usize, levels);
-    }
+    let draw = || -> Result<(Vec<u8>, usize), PdfiumError> {
+        let bitmap = page.render_with_config(&config)?;
+        let mut rgba = bitmap.as_rgba_bytes();
+        let width = bitmap.width() as usize;
+        if let Some(levels) = invert {
+            dark::invert(&page, &config, &mut rgba, width, levels);
+        }
+        Ok((rgba, width))
+    };
+    annots::set_hidden(&page, hide, true);
+    let drawn = draw();
+    annots::set_hidden(&page, hide, false);
+    let (rgba, width) = drawn.map_err(|e| EngineError::Render(e.to_string()))?;
 
-    let (width, rgba) = geometry::turn(rgba, bitmap.width() as usize, quarter_turns);
+    let (width, rgba) = geometry::turn(rgba, width, quarter_turns);
     let height = (rgba.len() / 4 / width.max(1)) as u32;
     Ok(RenderedPage {
         width: width as u32,

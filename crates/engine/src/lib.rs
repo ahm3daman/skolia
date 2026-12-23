@@ -1,11 +1,12 @@
 //! The only crate that touches Pdfium. One owner thread; all access goes over a channel.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use pdfium_render::prelude::*;
 use thiserror::Error;
@@ -25,10 +26,11 @@ mod search;
 mod test_support;
 mod text;
 
-pub use annots::{Change, Highlight, Ink, Markup, Note, Quad, Rect, Square, TextBox};
+pub use annots::{Change, Highlight, InkStroke, Markup, Note, Piece, Quad, Rect, Square, TextBox};
 pub use dark::Inversion;
 pub use marks::{Mark, MarkKind};
 pub use page::{DocInfo, OutlineNode, PageLink, RenderedPage, SearchHit, SearchUpdate, TextChar};
+pub use save::BeforeReplace;
 
 /// An error opening or reading a document through the engine thread.
 #[derive(Debug, Error)]
@@ -64,6 +66,7 @@ enum Request {
         target_width: u32,
         invert: Option<Inversion>,
         quarter_turns: u8,
+        hide: Arc<HashSet<String>>,
         cancel: Arc<AtomicBool>,
         reply: Sender<Result<RenderedPage, EngineError>>,
     },
@@ -83,6 +86,7 @@ enum Request {
         doc: DocHandle,
         path: PathBuf,
         change: Change,
+        before_replace: BeforeReplace,
         reply: Sender<Result<(), EngineError>>,
     },
     CloseDocument {
@@ -154,6 +158,7 @@ impl EngineHandle {
                             target_width,
                             invert,
                             quarter_turns,
+                            hide,
                             cancel,
                             reply,
                         } => {
@@ -167,6 +172,7 @@ impl EngineHandle {
                                 target_width,
                                 invert,
                                 quarter_turns,
+                                &hide,
                             );
                             if !cancel.load(Ordering::Relaxed) {
                                 let _ = reply.send(result);
@@ -192,9 +198,17 @@ impl EngineHandle {
                             doc,
                             path,
                             change,
+                            before_replace,
                             reply,
                         } => {
-                            let result = save::save(&pdfium, &mut documents, doc, &path, &change);
+                            let result = save::save(
+                                &pdfium,
+                                &mut documents,
+                                doc,
+                                &path,
+                                &change,
+                                before_replace,
+                            );
                             let _ = reply.send(result);
                         }
                         Request::CloseDocument { doc } => {
@@ -223,16 +237,37 @@ impl EngineHandle {
     /// Makes `change` in `doc`'s file at `path` and reloads it under the same handle. Blocks
     /// until done, so call it from a worker.
     pub fn save(&self, doc: DocHandle, path: PathBuf, change: Change) -> Result<(), EngineError> {
+        self.save_then(doc, path, change, Box::new(|_| {}), || {})
+    }
+
+    /// [`save`](Self::save), calling `before_replace` with the new version, written but not yet
+    /// put in the file's place, and `while_waiting` here again and again until it is done.
+    pub fn save_then(
+        &self,
+        doc: DocHandle,
+        path: PathBuf,
+        change: Change,
+        before_replace: BeforeReplace,
+        mut while_waiting: impl FnMut(),
+    ) -> Result<(), EngineError> {
         let (reply, result_rx) = mpsc::channel();
         self.tx
             .send(Request::Save {
                 doc,
                 path,
                 change,
+                before_replace,
                 reply,
             })
             .map_err(|_| EngineError::Disconnected)?;
-        result_rx.recv().map_err(|_| EngineError::Disconnected)?
+        loop {
+            while_waiting();
+            match result_rx.recv_timeout(Duration::from_millis(5)) {
+                Ok(result) => return result,
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return Err(EngineError::Disconnected),
+            }
+        }
     }
 
     /// [`save`](Self::save) with highlights to add.
@@ -265,6 +300,31 @@ impl EngineHandle {
         quarter_turns: u8,
         cancel: Arc<AtomicBool>,
     ) -> Receiver<Result<RenderedPage, EngineError>> {
+        let shown = Arc::default();
+        self.request_render_without(
+            doc,
+            page_index,
+            target_width,
+            invert,
+            quarter_turns,
+            shown,
+            cancel,
+        )
+    }
+
+    /// [`request_render`](Self::request_render) without Skolia's pen strokes named in `hide`,
+    /// which whoever asks draws itself.
+    #[allow(clippy::too_many_arguments)]
+    pub fn request_render_without(
+        &self,
+        doc: DocHandle,
+        page_index: u32,
+        target_width: u32,
+        invert: Option<Inversion>,
+        quarter_turns: u8,
+        hide: Arc<HashSet<String>>,
+        cancel: Arc<AtomicBool>,
+    ) -> Receiver<Result<RenderedPage, EngineError>> {
         let (reply, result_rx) = mpsc::channel();
         let _ = self.tx.send(Request::RenderPage {
             doc,
@@ -272,6 +332,7 @@ impl EngineHandle {
             target_width,
             invert,
             quarter_turns,
+            hide,
             cancel,
             reply,
         });

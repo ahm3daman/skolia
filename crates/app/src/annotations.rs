@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use engine::{Change, DocHandle, Highlight, Mark, Rect};
 
 use crate::app::State;
+use crate::ink_state::Batch;
 use crate::library::{Edit, Origin, Saving, Written};
 use crate::selection::{self, Selection};
 use crate::ui::note_editor;
@@ -117,6 +118,17 @@ pub fn save_note(state: &mut State, edit: Edit) -> bool {
     shown_doc(state).is_some_and(|doc| send(state, doc, edit, Origin::Editor))
 }
 
+/// Asks for a batch of pen strokes to be written.
+pub fn save_ink(state: &mut State, doc: DocHandle, batch: Batch) {
+    // Taking ink out moves the places of the annotations after it, like any other removal.
+    let removing = !batch.remove.is_empty();
+    if !send(state, doc, Edit::Ink(batch), Origin::Ink) {
+        state.ink.save_ended(false);
+    } else if removing {
+        state.changing = true;
+    }
+}
+
 fn shown_doc(state: &State) -> Option<DocHandle> {
     let contents = state.opened.as_ref()?.doc.as_ref().ok()?;
     Some(contents.0)
@@ -152,6 +164,14 @@ pub fn finished(
         _ => {}
     }
     let shown = shown_doc(state) == Some(doc);
+    // Ink only added leaves every annotation before it where it was.
+    let mut places_kept = false;
+    if origin == Origin::Ink && shown {
+        places_kept = !state.ink.save_ended(written.is_ok());
+        if !places_kept {
+            state.changing = false;
+        }
+    }
     let written = match written {
         Ok(written) => written,
         // Said even if another file is on screen by now. The selection and the editor's text
@@ -198,10 +218,12 @@ pub fn finished(
     for &page in pages {
         state.cache.mark_stale(page);
         // Out of date until the new render lists them again.
-        state.marks.remove(&page);
+        if !places_kept {
+            state.marks.remove(&page);
+        }
     }
     // Nor may a menu opened meanwhile act on a place from before.
-    if matches!(&state.menu_mark, Some((page, _)) if pages.contains(page)) {
+    if matches!(&state.menu_mark, Some((page, _)) if pages.contains(page) && !places_kept) {
         state.menu_mark = None;
     }
 }

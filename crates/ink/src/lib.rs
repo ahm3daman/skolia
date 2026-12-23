@@ -3,7 +3,21 @@
 
 mod geometry;
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
 pub use geometry::{centerline, touches, triangles, Node};
+
+/// A name for a new stroke that no other stroke has, in this file or any: the time and a count.
+pub fn new_id() -> String {
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let nanos = now.map_or(0, |d| d.as_nanos());
+    format!(
+        "skolia-{nanos:x}-{:x}",
+        COUNT.fetch_add(1, Ordering::Relaxed)
+    )
+}
 
 /// What a brush does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

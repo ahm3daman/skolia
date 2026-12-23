@@ -1,0 +1,287 @@
+//! The raw ink: every sample of every stroke, and how far each has got into its PDF.
+
+use ink::{Brush, Kind, Sample, Stroke};
+use rusqlite::{params, OptionalExtension};
+
+use crate::{NotesError, Store};
+
+/// How far a kept stroke has got into the PDF.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    /// Not written yet.
+    New,
+    /// Written.
+    Saved,
+    /// Erased, and still to be taken out of the file.
+    Erased,
+}
+
+/// One stroke as kept.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoredStroke {
+    pub id: String,
+    pub page: u32,
+    pub stroke: Stroke,
+    pub status: Status,
+}
+
+/// x, y and pressure as `f32`, time as `f64`, all little-endian.
+const SAMPLE_BYTES: usize = 20;
+
+fn pack(samples: &[Sample]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(samples.len() * SAMPLE_BYTES);
+    for s in samples {
+        for value in [s.x, s.y, s.pressure] {
+            bytes.extend(value.to_le_bytes());
+        }
+        bytes.extend(s.time.to_le_bytes());
+    }
+    bytes
+}
+
+/// What [`pack`] wrote; a sample that is cut short or not a number is left out.
+fn unpack(bytes: &[u8]) -> Vec<Sample> {
+    let (whole, _) = bytes.as_chunks::<SAMPLE_BYTES>();
+    whole
+        .iter()
+        .map(|b| {
+            let float = |at: usize| f32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
+            let mut time = [0; 8];
+            time.copy_from_slice(&b[12..]);
+            Sample {
+                x: float(0),
+                y: float(4),
+                pressure: float(8),
+                time: f64::from_le_bytes(time),
+            }
+        })
+        .filter(|s| s.x.is_finite() && s.y.is_finite() && s.pressure.is_finite())
+        .collect()
+}
+
+impl Store {
+    /// Keeps a stroke just drawn, not yet in the file.
+    pub fn keep_stroke(
+        &self,
+        doc: &str,
+        id: &str,
+        page: u32,
+        stroke: &Stroke,
+    ) -> Result<(), NotesError> {
+        let brush = stroke.brush;
+        let [r, g, b] = brush.color;
+        self.conn.execute(
+            "INSERT OR REPLACE INTO ink
+               (id, doc_hash, page, kind, color, width, opacity, curve, samples, status)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0)",
+            params![
+                id,
+                doc,
+                page,
+                brush.kind as u8,
+                u32::from_be_bytes([0, r, g, b]),
+                brush.width,
+                brush.opacity,
+                brush.curve,
+                pack(&stroke.samples),
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Records that a stroke was erased; `in_file` if the PDF has it or may be getting it, in
+    /// which case it is remembered until taken out.
+    pub fn erase_stroke(&self, id: &str, in_file: bool) -> Result<(), NotesError> {
+        let sql = if in_file {
+            "UPDATE ink SET status = 2 WHERE id = ?1"
+        } else {
+            "DELETE FROM ink WHERE id = ?1"
+        };
+        self.conn.execute(sql, [id])?;
+        Ok(())
+    }
+
+    /// A save has put the strokes `added` in the file and taken `removed` out of it.
+    pub fn ink_saved<'a>(
+        &self,
+        added: impl IntoIterator<Item = &'a str>,
+        removed: impl IntoIterator<Item = &'a str>,
+    ) -> Result<(), NotesError> {
+        let tx = self.conn.unchecked_transaction()?;
+        for id in added {
+            // One erased while the save ran stays to be taken out.
+            tx.execute(
+                "UPDATE ink SET status = 1 WHERE id = ?1 AND status = 0",
+                [id],
+            )?;
+        }
+        for id in removed {
+            // Whatever its status says: if recording the erasing failed, the stroke must not
+            // come back. Names are never used again.
+            tx.execute("DELETE FROM ink WHERE id = ?1", [id])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// A document's strokes, in the order drawn. One of an unknown kind is left out.
+    pub fn strokes(&self, doc: &str) -> Result<Vec<StoredStroke>, NotesError> {
+        let mut statement = self.conn.prepare(
+            "SELECT id, page, kind, color, width, opacity, curve, samples, status
+             FROM ink WHERE doc_hash = ?1 ORDER BY rowid",
+        )?;
+        let rows = statement.query_map([doc], |row| {
+            let kind: u32 = row.get(2)?;
+            let color: u32 = row.get(3)?;
+            let [_, r, g, b] = color.to_be_bytes();
+            let samples: Vec<u8> = row.get(7)?;
+            let status = match row.get(8)? {
+                1 => Status::Saved,
+                2 => Status::Erased,
+                _ => Status::New,
+            };
+            let Some(&kind) = Kind::ALL.get(kind as usize) else {
+                return Ok(None);
+            };
+            Ok(Some(StoredStroke {
+                id: row.get(0)?,
+                page: row.get(1)?,
+                stroke: Stroke {
+                    brush: Brush {
+                        kind,
+                        color: [r, g, b],
+                        width: row.get(4)?,
+                        opacity: row.get(5)?,
+                        curve: row.get(6)?,
+                    },
+                    samples: unpack(&samples),
+                },
+                status,
+            }))
+        })?;
+        let mut strokes = Vec::new();
+        for row in rows {
+            strokes.extend(row?);
+        }
+        Ok(strokes)
+    }
+
+    /// Notes that the file with key `old` is about to be replaced by one with key `new`.
+    /// [`rekey`](Store::rekey) forgets it.
+    pub fn note_move(&self, old: &str, new: &str) -> Result<(), NotesError> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO moves (old_hash, new_hash) VALUES (?1, ?2)",
+            [old, new],
+        )?;
+        Ok(())
+    }
+
+    /// Finishes a move that was noted but never made, as after a crash, for the file now
+    /// found to have `key`.
+    pub fn recover_move(&self, key: &str) -> Result<(), NotesError> {
+        let old: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT old_hash FROM moves WHERE new_hash = ?1",
+                [key],
+                |row| row.get(0),
+            )
+            .optional()?;
+        match old {
+            Some(old) => self.rekey(&old, key),
+            None => Ok(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stroke() -> Stroke {
+        let sample = |x, pressure, time| Sample {
+            x,
+            y: 2.5,
+            pressure,
+            time,
+        };
+        Stroke {
+            brush: Brush {
+                curve: 1.5,
+                ..Brush::new(Kind::Marker, [255, 214, 10])
+            },
+            samples: vec![sample(1.0, 0.25, 7.125), sample(1.5, 0.75, 7.25)],
+        }
+    }
+
+    fn statuses(store: &Store, doc: &str) -> Vec<(String, Status)> {
+        let strokes = store.strokes(doc).unwrap();
+        strokes.into_iter().map(|s| (s.id, s.status)).collect()
+    }
+
+    #[test]
+    fn a_stroke_comes_back_with_every_sample_and_setting() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("test.db");
+        Store::open(&db)
+            .unwrap()
+            .keep_stroke("doc", "a", 3, &stroke())
+            .unwrap();
+        // As after a crash: only what is on disk.
+        let kept = Store::open(&db).unwrap().strokes("doc").unwrap();
+        assert_eq!(
+            kept,
+            [StoredStroke {
+                id: "a".into(),
+                page: 3,
+                stroke: stroke(),
+                status: Status::New,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_stroke_goes_from_new_to_saved_to_erased_to_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("test.db")).unwrap();
+        for id in ["a", "b", "c"] {
+            store.keep_stroke("doc", id, 0, &stroke()).unwrap();
+        }
+        // Never in the file: nothing to remember.
+        store.erase_stroke("a", false).unwrap();
+        // Erased while the save that adds it runs.
+        store.erase_stroke("c", true).unwrap();
+        store.ink_saved(["b", "c"], []).unwrap();
+        let expected = [("b".into(), Status::Saved), ("c".into(), Status::Erased)];
+        assert_eq!(statuses(&store, "doc"), expected);
+        store.erase_stroke("b", true).unwrap();
+        store.ink_saved([], ["b", "c"]).unwrap();
+        assert_eq!(statuses(&store, "doc"), []);
+    }
+
+    #[test]
+    fn a_move_cut_short_is_finished_when_the_new_file_is_met() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("test.db")).unwrap();
+        store.keep_stroke("old", "a", 0, &stroke()).unwrap();
+        store.note_move("old", "new").unwrap();
+        // A file that is not the one written leaves the ink alone.
+        store.recover_move("other").unwrap();
+        assert_eq!(statuses(&store, "old").len(), 1);
+        store.recover_move("new").unwrap();
+        assert_eq!(statuses(&store, "new").len(), 1);
+        assert_eq!(statuses(&store, "old"), []);
+        // Forgotten once made.
+        store.keep_stroke("old", "b", 0, &stroke()).unwrap();
+        store.recover_move("new").unwrap();
+        assert_eq!(statuses(&store, "old").len(), 1);
+    }
+
+    #[test]
+    fn a_cut_or_garbled_sample_is_left_out() {
+        let mut bytes = pack(&stroke().samples);
+        bytes[..4].copy_from_slice(&f32::NAN.to_le_bytes());
+        bytes.push(0);
+        assert_eq!(unpack(&bytes), stroke().samples[1..]);
+    }
+}

@@ -15,6 +15,9 @@ use crate::{ffi, Change, DocHandle, EngineError};
 const TEMP: &str = ".skolia.tmp";
 const BACKUP: &str = ".skolia.bak";
 
+/// Called with the new version of a file, written and checked, just before it replaces the old.
+pub type BeforeReplace = Box<dyn FnOnce(&Path) + Send>;
+
 /// Writes `change` into the file at `path`, then reloads it as `doc`. On failure the file is as
 /// it was and `doc` stays usable, except for [`EngineError::SavedNotReopened`].
 pub(crate) fn save<'a>(
@@ -23,6 +26,7 @@ pub(crate) fn save<'a>(
     doc: DocHandle,
     path: &Path,
     change: &Change,
+    before_replace: BeforeReplace,
 ) -> Result<(), EngineError> {
     if !documents.contains_key(&doc) {
         return Err(EngineError::UnknownDocument);
@@ -40,6 +44,8 @@ pub(crate) fn save<'a>(
         let _ = fs::remove_file(&temp);
         return Err(e);
     }
+
+    before_replace(&temp);
 
     // Windows will not replace a file Pdfium still has open.
     documents.remove(&doc);

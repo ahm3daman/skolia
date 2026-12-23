@@ -9,10 +9,13 @@ use pdfium_render::prelude::*;
 use crate::ffi::Finish;
 use crate::{geometry, marks, EngineError, Mark, MarkKind};
 
+mod ink;
 mod shapes;
 
-use shapes::{add_ink, add_square, dress, span};
-pub use shapes::{Ink, Square};
+pub(crate) use ink::set_hidden;
+pub use ink::{InkStroke, Piece};
+pub use shapes::Square;
+use shapes::{add_square, dress, span};
 
 /// The corners of one highlighted run, as displayed (points from the page's bottom-left): top
 /// left, top right, bottom left, bottom right.
@@ -72,7 +75,11 @@ pub enum Change {
     AddNote(Note),
     AddTextBox(TextBox),
     AddSquare(Square),
-    AddInk(Ink),
+    /// Pen strokes put on their pages, and others taken off them by name.
+    Ink {
+        add: Vec<InkStroke>,
+        remove: Vec<(u32, String)>,
+    },
     /// New words for a comment, whether a sticky note's or a highlight's; empty takes a
     /// highlight's comment off it.
     EditNote {
@@ -105,7 +112,6 @@ impl Change {
             Change::AddNote(Note { page_index, .. })
             | Change::AddTextBox(TextBox { page_index, .. })
             | Change::AddSquare(Square { page_index, .. })
-            | Change::AddInk(Ink { page_index, .. })
             | Change::EditNote { page_index, .. }
             | Change::EditTextBox {
                 new: TextBox { page_index, .. },
@@ -113,6 +119,10 @@ impl Change {
             }
             | Change::Move { page_index, .. }
             | Change::Remove { page_index, .. } => BTreeSet::from([*page_index]),
+            Change::Ink { add, remove } => {
+                let added = add.iter().map(|stroke| stroke.page_index);
+                added.chain(remove.iter().map(|(page, _)| *page)).collect()
+            }
         }
     }
 }
@@ -151,7 +161,7 @@ pub(crate) fn apply(
         }
         // Not drawn yet: the line width comes first.
         Change::AddSquare(square) => return Ok(vec![add_square(page, square)?]),
-        Change::AddInk(ink) => return Ok(vec![add_ink(page, ink)?]),
+        Change::Ink { add, remove } => return ink::apply(page, page_index, add, remove),
         Change::AddNote(note) => {
             add_note(page, note)?;
             draw(page)?;

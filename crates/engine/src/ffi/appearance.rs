@@ -1,12 +1,14 @@
 //! What `pdfium-render` cannot set on an annotation: an appearance stream of our own (ADR-0006,
-//! ADR-0007), a text box's `/DA`, an ink annotation's strokes (ADR-0003) and a line width. It
-//! takes a second pass over the saved bytes, which opens them again to reach the annotations.
+//! ADR-0007), a text box's `/DA`, an ink annotation's strokes and drawing (ADR-0009) and a line
+//! width. It takes a second pass over the saved bytes, which opens them again to reach the
+//! annotations.
 
 use std::os::raw::{c_int, c_ulong, c_void};
 
 use pdfium_render::prelude::*;
 
-use crate::annots::Unfinished;
+use super::ink;
+use crate::annots::{InkStroke, Unfinished};
 use crate::EngineError;
 
 /// How another editor should draw the text if it draws it again. Required for a free text
@@ -23,12 +25,10 @@ pub(crate) enum Finish {
     Lettering(String),
     /// An underline's or strike-out's drawing, in the page's content space.
     Lines(String),
-    /// A line width and, for ink, its strokes in the page's content space. Pdfium then draws the
-    /// appearance.
-    Pen {
-        width: f32,
-        strokes: Vec<Vec<(f32, f32)>>,
-    },
+    /// A square's line width. Pdfium then draws the appearance.
+    Border(f32),
+    /// An ink annotation's name, strokes and drawing, in the page's content space.
+    Ink(Box<InkStroke>),
 }
 
 /// Where `FPDF_SaveAsCopy` writes to.
@@ -56,13 +56,13 @@ unsafe extern "C" fn write_block(
     1
 }
 
-/// Does what is left to one annotation of the open `document`.
+/// Does what is left to one annotation of the open `page`.
 ///
 /// # Safety
-/// `document` must be a live document of `pdfium`, used on this thread only.
+/// `page` must be a live page of `bindings`' library, used on this thread only.
 unsafe fn finish_one(
     bindings: &dyn PdfiumLibraryBindings,
-    document: FPDF_DOCUMENT,
+    page: FPDF_PAGE,
     one: &Unfinished,
 ) -> bool {
     let set_stream = |annot, stream: &str| {
@@ -77,42 +77,30 @@ unsafe fn finish_one(
             ))
         }
     };
-    // SAFETY: `document` is live (see above); each handle is checked for null before use and
-    // closed here. The points passed in outlive the calls that read them.
+    // SAFETY: `page` is live (see above); each handle is checked for null before use and closed
+    // here.
     unsafe {
-        let page = bindings.FPDF_LoadPage(document, one.page_index as c_int);
-        if page.is_null() {
+        let annot = bindings.FPDFPage_GetAnnot(page, one.annot_index as c_int);
+        if annot.is_null() {
             return false;
         }
-        let mut done = false;
-        let annot = bindings.FPDFPage_GetAnnot(page, one.annot_index as c_int);
-        if !annot.is_null() {
-            done = match &one.finish {
-                Finish::Lettering(stream) => {
-                    set_stream(annot, stream)
-                        && bindings.is_true(bindings.FPDFAnnot_SetStringValue_str(
-                            annot,
-                            "DA",
-                            DEFAULT_APPEARANCE,
-                        ))
-                }
-                Finish::Lines(stream) => set_stream(annot, stream),
-                Finish::Pen { width, strokes } => {
-                    bindings.is_true(bindings.FPDFAnnot_SetBorder(annot, 0.0, 0.0, *width))
-                        && strokes.iter().all(|stroke| {
-                            let points: Vec<FS_POINTF> =
-                                stroke.iter().map(|&(x, y)| FS_POINTF { x, y }).collect();
-                            bindings.FPDFAnnot_AddInkStroke(
-                                annot,
-                                points.as_ptr(),
-                                points.len() as _,
-                            ) >= 0
-                        })
-                }
-            };
-            bindings.FPDFPage_CloseAnnot(annot);
-        }
-        if done && matches!(one.finish, Finish::Pen { .. }) {
+        let mut done = match &one.finish {
+            Finish::Lettering(stream) => {
+                set_stream(annot, stream)
+                    && bindings.is_true(bindings.FPDFAnnot_SetStringValue_str(
+                        annot,
+                        "DA",
+                        DEFAULT_APPEARANCE,
+                    ))
+            }
+            Finish::Lines(stream) => set_stream(annot, stream),
+            Finish::Border(width) => {
+                bindings.is_true(bindings.FPDFAnnot_SetBorder(annot, 0.0, 0.0, *width))
+            }
+            Finish::Ink(stroke) => ink::draw(bindings, annot, stroke),
+        };
+        bindings.FPDFPage_CloseAnnot(annot);
+        if done && matches!(one.finish, Finish::Border(_)) {
             // Pdfium writes the appearance when the page is drawn, at any size (ADR-0007).
             let bitmap = bindings.FPDFBitmap_Create(8, 8, 0);
             done = !bitmap.is_null();
@@ -121,9 +109,34 @@ unsafe fn finish_one(
                 bindings.FPDFBitmap_Destroy(bitmap);
             }
         }
-        bindings.FPDF_ClosePage(page);
         done
     }
+}
+
+/// Does what is left to `unfinished`, loading each page once for all its annotations in a row.
+///
+/// # Safety
+/// `document` must be a live document of `bindings`' library, used on this thread only.
+unsafe fn finish_all(
+    bindings: &dyn PdfiumLibraryBindings,
+    document: FPDF_DOCUMENT,
+    unfinished: &[Unfinished],
+) -> bool {
+    unfinished
+        .chunk_by(|a, b| a.page_index == b.page_index)
+        .all(|same| {
+            // SAFETY: `document` is live (see above); the page is checked for null and closed
+            // here.
+            unsafe {
+                let page = bindings.FPDF_LoadPage(document, same[0].page_index as c_int);
+                if page.is_null() {
+                    return false;
+                }
+                let done = same.iter().all(|one| finish_one(bindings, page, one));
+                bindings.FPDF_ClosePage(page);
+                done
+            }
+        })
 }
 
 /// The PDF `pdf` with what is left done to its annotations.
@@ -149,9 +162,7 @@ pub(crate) fn finish(
             },
             bytes: Vec::new(),
         };
-        let written = unfinished
-            .iter()
-            .all(|one| finish_one(bindings, document, one))
+        let written = finish_all(bindings, document, unfinished)
             && bindings.is_true(bindings.FPDF_SaveAsCopy(
                 document,
                 (&raw mut sink).cast::<FPDF_FILEWRITE>(),

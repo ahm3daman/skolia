@@ -1,13 +1,13 @@
-//! Underlines, strike-outs, squares and ink: written, saved, reopened and compared.
+//! Underlines, strike-outs and squares: written, saved, reopened and compared.
 
-use engine::{Change, Ink, Rect, Square};
+use engine::{Change, Rect, Square};
 
 use super::*;
 
-const RED: [u8; 3] = [220, 40, 40];
+pub(super) const RED: [u8; 3] = [220, 40, 40];
 
 /// Entries every annotation Skolia writes must carry.
-const USUAL: [&str; 6] = [
+pub(super) const USUAL: [&str; 6] = [
     "/C[",
     "/F 4",
     "/M(D:",
@@ -16,27 +16,27 @@ const USUAL: [&str; 6] = [
     "/AP<<",
 ];
 
-fn change(copy: &Copy, change: Change) {
+pub(super) fn change(copy: &Copy, change: Change) {
     engine()
         .save(copy.doc, copy.path.clone(), change)
         .expect("should save");
 }
 
 /// The page as a second open of the saved file shows it.
-fn shown(copy: &Copy, page: u32) -> RenderedPage {
+pub(super) fn shown(copy: &Copy, page: u32) -> RenderedPage {
     let (doc, _info) = engine().open(copy.path.clone()).expect("should reopen");
     let shown = render_of(doc, page);
     engine().close(doc);
     shown
 }
 
-fn red(page: &RenderedPage, size: (f32, f32), rect: Rect) -> bool {
+pub(super) fn red(page: &RenderedPage, size: (f32, f32), rect: Rect) -> bool {
     pixels(page, size, rect)
         .iter()
         .any(|p| p[0] > 150 && p[1] < 150 && p[2] < 150)
 }
 
-fn assert_saved(copy: &Copy, entries: &[&str]) {
+pub(super) fn assert_saved(copy: &Copy, entries: &[&str]) {
     let text = saved_text(copy);
     for entry in USUAL.iter().chain(entries) {
         assert!(text.contains(entry), "missing {entry}");
@@ -175,127 +175,6 @@ fn a_square_is_saved_as_an_outline() {
     }
 }
 
-#[test]
-#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
-fn ink_is_saved_as_strokes() {
-    for (name, page) in [("plain.pdf", 0), ("rotated.pdf", 3), ("cropbox.pdf", 0)] {
-        let copy = copy_of(name);
-        let size = copy.sizes[page as usize];
-        let (left, bottom) = (size.0 * 0.3, size.1 * 0.2);
-        // A diagonal, and a level line above it.
-        let strokes = vec![
-            vec![
-                (left, bottom),
-                (left + 30.0, bottom + 30.0),
-                (left + 60.0, bottom + 40.0),
-            ],
-            vec![(left, bottom + 60.0), (left + 60.0, bottom + 60.0)],
-        ];
-        let near = |x: f32, y: f32| (x - 3.0, y - 3.0, x + 3.0, y + 3.0);
-        let before = render(&copy, page);
-        let area = (left - 3.0, bottom - 3.0, left + 63.0, bottom + 63.0);
-        assert!(!red(&before, size, area), "{name}: not empty");
-
-        let ink = Ink {
-            page_index: page,
-            strokes,
-            color: RED,
-            width: 3.0,
-        };
-        change(&copy, Change::AddInk(ink));
-
-        let after = shown(&copy, page);
-        for (x, y) in [
-            (left, bottom),
-            (left + 30.0, bottom + 30.0),
-            (left + 60.0, bottom + 40.0),
-            (left + 30.0, bottom + 60.0),
-        ] {
-            assert!(
-                red(&after, size, near(x, y)),
-                "{name} {page}: no ink at {x} {y}"
-            );
-        }
-        assert!(
-            !red(&after, size, near(left + 50.0, bottom + 10.0)),
-            "{name} {page}: ink where none was drawn"
-        );
-        assert_eq!(after.chars, before.chars, "the page's text is untouched");
-        assert_saved(&copy, &["/Subtype/Ink", "/InkList[[", "/Border[ 0 0 3]"]);
-    }
-}
-
-#[test]
-#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
-fn a_tap_of_ink_shows_as_a_dot() {
-    let copy = copy_of("plain.pdf");
-    let size = copy.sizes[0];
-    let spot = (300.0, 150.0);
-    let dot = Ink {
-        page_index: 0,
-        strokes: vec![vec![spot, spot]],
-        color: RED,
-        width: 6.0,
-    };
-    change(&copy, Change::AddInk(dot));
-
-    // Most of a square as wide as the line, not a sliver.
-    let around = (spot.0 - 2.5, spot.1 - 2.5, spot.0 + 2.5, spot.1 + 2.5);
-    let shown = pixels(&shown(&copy, 0), size, around);
-    let inked = shown.iter().filter(|p| p[0] > 150 && p[1] < 150).count();
-    assert!(inked * 4 > shown.len() * 3, "{inked} of {}", shown.len());
-}
-
-#[test]
-#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
-fn ink_with_no_points_is_refused() {
-    let copy = copy_of("plain.pdf");
-    let original = std::fs::read(&copy.path).expect("read");
-    let empty = Ink {
-        page_index: 0,
-        strokes: vec![Vec::new()],
-        color: RED,
-        width: 3.0,
-    };
-    let saved = engine().save(copy.doc, copy.path.clone(), Change::AddInk(empty));
-    assert!(saved.is_err());
-    assert_eq!(std::fs::read(&copy.path).expect("read"), original);
-}
-
-#[test]
-#[ignore = "needs vendor/pdfium/bin/pdfium.dll; run `scripts/get-pdfium.ps1` first"]
-fn another_programs_ink_is_left_as_it_was() {
-    let copy = copy_of("foreign_ink.pdf");
-    let size = copy.sizes[0];
-    let theirs = (70.0, 610.0, 330.0, 670.0);
-    let before = pixels(&render(&copy, 0), size, theirs);
-    assert!(before.iter().any(|p| p[0] < 100 && p[2] > 150), "no ink");
-
-    // Both kinds of save that draw the page: a highlight, and ink of our own.
-    let words = first_run(&render(&copy, 0).chars, 4);
-    let highlight = annot::highlight(0, &[words], YELLOW).expect("one line");
-    change(&copy, Change::Add(vec![highlight]));
-    let ink = Ink {
-        page_index: 0,
-        strokes: vec![vec![(100.0, 300.0), (200.0, 320.0)]],
-        color: RED,
-        width: 3.0,
-    };
-    change(&copy, Change::AddInk(ink));
-
-    // Drawn again it would have one width, not its own widening one.
-    assert!(pixels(&shown(&copy, 0), size, theirs) == before);
-    let text = saved_text(&copy);
-    // The start of their `/InkList`, their name for it, and whose it is.
-    for entry in [
-        "80 660 92 660 104 620",
-        "(other-ink-1)",
-        "(Another program)",
-    ] {
-        assert!(text.contains(entry), "missing {entry}");
-    }
-}
-
 /// Every type on every page. To check them in other readers, set `SKOLIA_SAMPLES` to a folder in
 /// the temp dir and the files are kept there.
 #[test]
@@ -371,17 +250,29 @@ fn add_every_type(copy: &Copy, page: u32, size: (f32, f32)) {
         width: 2.0,
     };
     change(copy, Change::AddSquare(square));
+    // A pen line that swells, and a marker across the first words.
     let (left, bottom) = at(0.5, 0.15);
-    let ink = Ink {
-        page_index: page,
-        strokes: vec![(0..=40)
-            .map(|i| {
-                let x = i as f32 * 3.0;
-                (left + x, bottom + 25.0 + 20.0 * (x / 12.0).sin())
-            })
-            .collect()],
-        color: [30, 90, 200],
-        width: 3.0,
-    };
-    change(copy, Change::AddInk(ink));
+    let wave: Vec<_> = (0..=40)
+        .map(|i| {
+            let x = i as f32 * 3.0;
+            let width = 0.5 + 2.5 * (x / 40.0).sin().abs();
+            (left + x, bottom + 25.0 + 20.0 * (x / 12.0).sin(), width)
+        })
+        .collect();
+    let words = run(0);
+    let middle = (words.1 + words.3) / 2.0;
+    let level = [(words.0, middle, 6.0), (words.2, middle, 6.0)];
+    let name = |kind: &str| format!("sample-{kind}-{page}");
+    let add = vec![
+        annot::ink_stroke(&name("pen"), page, &wave, [30, 90, 200], 1.0, false).expect("a line"),
+        annot::ink_stroke(&name("marker"), page, &level, [255, 214, 10], 0.6, true)
+            .expect("a line"),
+    ];
+    change(
+        copy,
+        Change::Ink {
+            add,
+            remove: Vec::new(),
+        },
+    );
 }

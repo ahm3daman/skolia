@@ -258,7 +258,6 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
     selection_bar::show(ui, state, doc, &selected_lines, output.inner_rect);
     area::show(ui, state, area_shown, output.inner_rect);
     brush_panel::show(ctx, state, output.inner_rect);
-    brush_panel::unsaved(ctx, state, output.inner_rect);
     // A drag let go of where its page no longer is, or in another window: nothing moves.
     if !ctx.input(|i| i.pointer.primary_down() && i.focused) {
         state.drag = None;
@@ -312,7 +311,7 @@ fn show_page(
 
     let fresh = state.cache.is_fresh(key);
     if !fresh && !state.failed.contains(&key) && !state.pending.contains_key(&key) {
-        let pending = state.request_tile(doc, key);
+        let pending = state.request_tile(doc, key, state.ink.unsaved.names.clone());
         state.pending.insert(key, pending);
     }
 

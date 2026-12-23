@@ -8,6 +8,10 @@ use std::path::{Path, PathBuf};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use sha2::{Digest, Sha256};
 
+mod ink;
+
+pub use crate::ink::{Status, StoredStroke};
+
 /// Why the database could not be opened, read or written.
 #[derive(Debug, thiserror::Error)]
 pub enum NotesError {
@@ -23,6 +27,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_paths.sql"),
     include_str!("../migrations/0003_rotations.sql"),
     include_str!("../migrations/0004_palette.sql"),
+    include_str!("../migrations/0005_ink.sql"),
 ];
 
 /// A highlight colour under the name the reader gave it.
@@ -164,7 +169,7 @@ impl Store {
         Ok(())
     }
 
-    /// Moves a document's position and rotations to the key its changed content has.
+    /// Moves a document's position, rotations and ink to the key its changed content has.
     pub fn rekey(&self, old: &str, new: &str) -> Result<(), NotesError> {
         if old == new {
             return Ok(());
@@ -181,6 +186,9 @@ impl Store {
             "UPDATE rotations SET doc_hash = ?2 WHERE doc_hash = ?1",
             moved,
         )?;
+        // Added to whatever the new key has: ink is never thrown away for a key's sake.
+        tx.execute("UPDATE ink SET doc_hash = ?2 WHERE doc_hash = ?1", moved)?;
+        tx.execute("DELETE FROM moves WHERE old_hash = ?1", [old])?;
         tx.commit()?;
         Ok(())
     }

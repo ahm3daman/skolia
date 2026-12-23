@@ -1,6 +1,6 @@
 //! The brush in hand, the ink drawn on each page, and how pen and mouse events become strokes.
-//! The pen draws whether or not a brush is held; the mouse only with one. Kept in memory only
-//! until F3.3 saves it.
+//! The pen draws whether or not a brush is held; the mouse only with one. What has to be saved of
+//! it is in [`saving`].
 
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -10,6 +10,10 @@ use eframe::wgpu;
 use ink::{Brush, Kind, Node, Sample, Stroke};
 
 use crate::pen::Pen;
+
+mod saving;
+
+pub use saving::{Batch, Note, Unsaved};
 
 /// What a mouse, which has no pressure, draws with.
 const MOUSE_PRESSURE: f32 = 0.5;
@@ -31,9 +35,31 @@ impl Mesh {
 
 /// A finished stroke, with what was worked out from it.
 pub struct Drawn {
+    /// Its own name, which it also has in the database and the PDF.
+    pub id: String,
+    /// The PDF has it, or a save under way is putting it there.
+    pub in_file: bool,
+    /// It was taken from the database, so the PDF may have it whatever `in_file` says: a crash
+    /// can come between a save and its record.
+    pub kept: bool,
     pub stroke: Stroke,
     pub line: Vec<Node>,
     pub mesh: Arc<Mesh>,
+}
+
+impl Drawn {
+    fn new(id: String, in_file: bool, stroke: Stroke) -> Self {
+        let line = ink::centerline(&stroke.brush, &stroke.samples);
+        let mesh = Mesh::of(&line);
+        Self {
+            id,
+            in_file,
+            kept: false,
+            stroke,
+            line,
+            mesh,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -62,6 +88,7 @@ pub struct InkState {
     menu_open: bool,
     pub pages: HashMap<u32, Vec<Drawn>>,
     pub live: Option<Live>,
+    pub unsaved: Unsaved,
 }
 
 impl InkState {
@@ -81,6 +108,7 @@ impl InkState {
             menu_open: false,
             pages: HashMap::new(),
             live: None,
+            unsaved: Unsaved::default(),
         }
     }
 
@@ -126,18 +154,37 @@ impl InkState {
         to_page: impl Fn(Pos2) -> (f32, f32),
     ) {
         let radius = self.brush(Kind::Eraser).width / 2.0;
+        let swept = self.pen.swept.clone();
+        for (from, to) in swept.into_iter().filter(|&(_, to)| over(to)) {
+            self.erase(page, to_page(from), to_page(to), radius);
+        }
+    }
+
+    /// Removes each stroke on `page` that an eraser of `radius`, moved from `from` to `to`,
+    /// passes over.
+    fn erase(&mut self, page: u32, from: (f32, f32), to: (f32, f32), radius: f32) {
         let Some(strokes) = self.pages.get_mut(&page) else {
             return;
         };
-        for &(from, to) in self.pen.swept.iter().filter(|&&(_, to)| over(to)) {
-            erase(strokes, to_page(from), to_page(to), radius);
-        }
+        let unsaved = &mut self.unsaved;
+        strokes.retain(|d| {
+            let hit = ink::touches(&d.line, from, to, radius);
+            if hit {
+                let (id, in_file) = (d.id.clone(), d.in_file || d.kept);
+                if in_file {
+                    unsaved.gone.push((page, id.clone()));
+                }
+                unsaved.notes.push(Note::Erased { id, in_file });
+            }
+            !hit
+        });
     }
 
     /// Forgets the ink, for another document; the brushes stay as set.
     pub fn clear(&mut self) {
         self.live = None;
         self.pages.clear();
+        self.unsaved = Unsaved::default();
     }
 
     /// Takes a live eraser over to `page`, where the pointer now is. A stroke stays on its page.
@@ -155,7 +202,7 @@ impl InkState {
     /// Takes this frame's pen and mouse events for `page`, `to_page` giving a position in page
     /// points. A stroke starts only if `may_start`, that is, the press is on this page.
     // shortcut: every sample of a frame gets the frame's `time`, as egui gives none per event;
-    // F3.3 should read the pen's own clock if it needs one.
+    // it is kept but nothing reads it: take the pen's own clock if something does.
     pub fn feed(
         &mut self,
         page: u32,
@@ -243,11 +290,9 @@ impl InkState {
             pressure,
             time,
         });
-        let brush = live.stroke.brush;
+        let (page, brush) = (live.page, live.stroke.brush);
         if brush.kind == Kind::Eraser {
-            if let Some(strokes) = self.pages.get_mut(&live.page) {
-                erase(strokes, before, (x, y), brush.width / 2.0);
-            }
+            self.erase(page, before, (x, y), brush.width / 2.0);
         }
     }
 
@@ -259,18 +304,16 @@ impl InkState {
         if stroke.brush.kind == Kind::Eraser {
             return;
         }
-        let line = ink::centerline(&stroke.brush, &stroke.samples);
-        let mesh = Mesh::of(&line);
-        self.pages
-            .entry(page)
-            .or_default()
-            .push(Drawn { stroke, line, mesh });
+        let id = ink::new_id();
+        Arc::make_mut(&mut self.unsaved.names).insert(id.clone());
+        self.unsaved.notes.push(Note::Drew {
+            page,
+            id: id.clone(),
+            stroke: stroke.clone(),
+        });
+        let drawn = Drawn::new(id, false, stroke);
+        self.pages.entry(page).or_default().push(drawn);
     }
-}
-
-/// Removes each stroke that an eraser of `radius`, moved from `from` to `to`, passes over.
-fn erase(strokes: &mut Vec<Drawn>, from: (f32, f32), to: (f32, f32), radius: f32) {
-    strokes.retain(|d| !ink::touches(&d.line, from, to, radius));
 }
 
 #[cfg(test)]

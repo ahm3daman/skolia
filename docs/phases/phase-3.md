@@ -16,7 +16,7 @@
 
 ### F3.3 · Ink saving (PDF ink + raw strokes in SQLite)
 - Done when: Ink appears in other readers; raw points and pressure kept for re-editing.
-- Status: planned
+- Status: done
 
 ## Notes for Claude
 
