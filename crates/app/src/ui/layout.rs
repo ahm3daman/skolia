@@ -42,6 +42,20 @@ pub(super) struct Layout {
     pub(super) total_height: f32,
 }
 
+impl Layout {
+    /// Where `page`, of `size` before its `turns`, lies in the scrolled content.
+    pub(super) fn geom(&self, page: usize, size: (f32, f32), turns: u8) -> PageGeom {
+        let corner = egui::pos2(self.x_offsets[page], self.offsets_y[page]);
+        let shown = egui::vec2(self.widths[page], self.heights[page]);
+        PageGeom {
+            rect: egui::Rect::from_min_size(corner, shown),
+            size,
+            turns,
+            scale: self.scale,
+        }
+    }
+}
+
 /// A page's on-screen rect and the facts needed to place a PDF-point coordinate within it.
 pub(super) struct PageGeom {
     pub(super) rect: egui::Rect,

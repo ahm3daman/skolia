@@ -57,6 +57,7 @@ impl State {
         self.doc.links.insert(key.0, page.links);
         self.doc.marks.insert(key.0, page.marks);
         self.doc.text.insert(key.0, page.chars);
+        self.doc.lines.remove(&key.0);
     }
 
     /// Asks the engine for `key`'s tile, coloured for the current page mode, without the pen

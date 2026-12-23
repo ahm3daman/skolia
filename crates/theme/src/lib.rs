@@ -93,6 +93,17 @@ impl PageMode {
         }
     }
 
+    /// What the reading ruler lays over all but its band, as RGB and opacity.
+    pub fn ruler_dim(self) -> [u8; 4] {
+        match self {
+            PageMode::Paper => [30, 32, 44, 100],
+            PageMode::Sepia => [58, 40, 16, 100],
+            PageMode::Dim => [0, 0, 0, 110],
+            // The page is nearly black already: it is the light text that must fade.
+            PageMode::Dark => [10, 10, 12, 150],
+        }
+    }
+
     /// For a mode that needs its own inverted render, the grey levels white and black become.
     pub fn inverted_levels(self) -> Option<(u8, u8)> {
         (self == PageMode::Dark).then_some((32, 210))

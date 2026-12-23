@@ -19,7 +19,7 @@ use super::overlays::{show_back_button, show_save_error};
 use super::scroll::{
     anchor_at, anchored_offset, centred_x, jump_to_hit_offset, jump_to_rect_offset, resized_offset,
 };
-use super::{area, link_card, page, select, selection_bar, toolbar};
+use super::{area, link_card, page, ruler, select, selection_bar, toolbar};
 
 /// Paints the view in hand; of the two of a split window, the one in use has an outline.
 pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
@@ -176,6 +176,12 @@ fn contents(ui: &mut Ui, ctx: &Context, state: &mut State) {
             Vec2::new(viewport_w, state.view.height),
         );
         from_search = jump.is_some();
+        let search = &state.view.search;
+        let hit = search.current.and_then(|i| search.hits.get(i));
+        if let Some((page, words)) = hit.and_then(|h| Some((h.page_index, *h.rects.first()?))) {
+            let middle = (words.0, (words.1 + words.3) / 2.0);
+            state.view.ruler.start_on(page, middle);
+        }
     }
 
     // A click on a side note: to its words, or to the top of its page.
@@ -198,6 +204,8 @@ fn contents(ui: &mut Ui, ctx: &Context, state: &mut State) {
         };
         jump = to.or(jump);
         from_search &= to.is_none();
+        let words = rect.map(|(left, _, _, top)| (left, top));
+        state.view.ruler.start(page, words);
     }
 
     let from_link = std::mem::take(&mut state.view.jump_from_link);
@@ -223,6 +231,7 @@ fn contents(ui: &mut Ui, ctx: &Context, state: &mut State) {
         });
         from_search &= to.is_none();
         jump = to.or(jump);
+        state.view.ruler.start(page, place);
     }
 
     if let Some(target) = jump {
@@ -266,6 +275,9 @@ fn contents(ui: &mut Ui, ctx: &Context, state: &mut State) {
         let visible = Vec2::new(viewport_w, state.view.height);
         forced_offset = Some(anchored_offset(&layout, to, Vec2::ZERO, visible));
     }
+    let visible = Vec2::new(viewport_w, state.view.height);
+    forced_offset = forced_offset.or(ruler::steer(ctx, state, &layout, visible));
+    let was = state.view.scroll_offset;
 
     let mut scroll_area = egui::ScrollArea::both();
     if let Some(offset) = forced_offset {
@@ -325,6 +337,9 @@ fn contents(ui: &mut Ui, ctx: &Context, state: &mut State) {
 
     state.view.scroll_offset = output.state.offset;
     state.view.height = output.inner_rect.height();
+    let scrolled = forced_offset.is_none() && output.state.offset != was;
+    // Over the pages and all that is on them, and under what floats over them.
+    ruler::show(ui, state, &layout, output.inner_rect, scrolled);
     show_back_button(ctx, state, &layout, output.inner_rect);
     let content = Vec2::new(layout.content_width, layout.total_height);
     select::follow_drag(ctx, state, output.inner_rect, content);

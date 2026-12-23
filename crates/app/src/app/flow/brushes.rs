@@ -38,7 +38,7 @@ fn pen(at: Pos2, phase: TouchPhase, force: f32) -> Vec<Event> {
 }
 
 /// The pen held over the tablet without touching it, which carries no pressure.
-fn hover(at: Pos2) -> Vec<Event> {
+pub(super) fn hover(at: Pos2) -> Vec<Event> {
     let mut events = pen(at, TouchPhase::Move, 0.0);
     if let Some(Event::Touch { force, .. }) = events.first_mut() {
         *force = None;

@@ -16,6 +16,7 @@ use crate::library::{Opened, Reply};
 use crate::notes_state::{NoteChange, NotesState};
 use crate::selection::Selection;
 use crate::ui::note_editor::{self, Editor};
+use crate::ui::ruler::Lines;
 
 /// A successfully opened document: its handle, each page's size in PDF points, and its
 /// bookmark tree (empty if it has none).
@@ -41,6 +42,8 @@ pub struct Document {
     // shortcut: never evicted and re-read with every render (about 24 bytes a character); move
     // to a request of its own if a long book makes that noticeable.
     pub text: HashMap<u32, Vec<TextChar>>,
+    /// The lines of the pages the reading ruler has been on, until their text is read again.
+    pub lines: HashMap<u32, Lines>,
     /// Each rendered page's highlights, comments and text boxes, kept like `links`.
     pub marks: HashMap<u32, Vec<Mark>>,
     /// The turned pages, in quarter turns clockwise.

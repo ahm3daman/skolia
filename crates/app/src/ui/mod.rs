@@ -22,6 +22,7 @@ mod page;
 pub mod palette;
 pub mod place_marks;
 pub mod quick_open;
+pub mod ruler;
 mod scroll;
 mod select;
 pub mod selection_bar;

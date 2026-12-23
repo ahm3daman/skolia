@@ -339,7 +339,8 @@
    "group": "tools",
    "phase": 5,
    "done_when": "A band follows the current line and dims the rest; keyboard and pen friendly.",
-   "status": "planned"
+   "status": "done",
+   "note": "F7 or the toolbar's Ruler shows it; Down and Up step it by the line across columns and pages, and it follows the mouse or a hovering pen without taking anything from them. Unit tests on the corpus files find the lines, and window tests check which words the band leaves clear; pages without text get a plain band until F5.6, and the owner has yet to try it by hand."
   },
   {
    "id": "F5.6",

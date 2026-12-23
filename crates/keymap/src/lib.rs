@@ -68,6 +68,10 @@ pub enum ActionId {
     OtherView,
     /// Closes one of two views.
     CloseView,
+    /// Shows or hides the reading ruler, and moves it by a line.
+    Ruler,
+    RulerDown,
+    RulerUp,
     /// The notebook's pane, and how it is laid out beside the document.
     NotebookPane,
     NotebookSide,
@@ -184,6 +188,9 @@ impl ActionId {
             ActionId::Copy => "Ctrl+C",
             ActionId::SplitView => "Ctrl+\\",
             ActionId::OtherView => "F6",
+            ActionId::Ruler => "F7",
+            ActionId::RulerDown => "Down",
+            ActionId::RulerUp => "Up",
             ActionId::NotebookFlip => "Ctrl+Tab",
             ActionId::SaveNote => "Ctrl+Enter",
             ActionId::CancelNote => "Esc",
@@ -256,6 +263,9 @@ impl ActionId {
             ActionId::SplitView => "Split view",
             ActionId::OtherView => "Other view",
             ActionId::CloseView => "Close view",
+            ActionId::Ruler => "Ruler",
+            ActionId::RulerDown => "Ruler down a line",
+            ActionId::RulerUp => "Ruler up a line",
             ActionId::NotebookPane => "Notebook",
             ActionId::NotebookSide => "Side by side",
             ActionId::NotebookTab => "As tab",

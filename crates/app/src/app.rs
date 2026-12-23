@@ -102,6 +102,8 @@ pub struct State {
     pub panel: NotesPanel,
     /// Whether the pane of bookmarks and thumbnails shows.
     pub sidebar_open: bool,
+    /// Whether the reading ruler shows, in the view in use.
+    pub ruler: bool,
     pub quick_open: Option<QuickOpen>,
     pub library_view: Option<LibraryView>,
     /// Why the last change was not written, until dismissed.
@@ -138,6 +140,7 @@ impl SkoliaApp {
                 place_keys: PlaceKeys::default(),
                 panel: NotesPanel::default(),
                 sidebar_open: true,
+                ruler: false,
                 quick_open: None,
                 library_view: None,
                 save_error: None,

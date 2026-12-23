@@ -24,7 +24,7 @@
 
 ### F5.5 · Reading ruler
 - Done when: A band follows the current line and dims the rest; keyboard and pen friendly.
-- Status: planned
+- Status: done
 
 ### F5.6 · OCR for scanned PDFs
 - Done when: Invisible text layer added via Windows OCR (Tesseract fallback); scans become selectable and searchable.
@@ -85,6 +85,9 @@
 - F5.4: with the right side in use, open a second PDF from Ctrl+P: it opens there. Write with the pen on one side and then straight on the other: the first stroke is never lost, and each is in its own file in Acrobat.
 - F5.4: with one PDF on both sides, draw on one: the stroke shows on the other as you draw, with no added lag. Scroll and pinch each side with the touchpad.
 - F5.4: with both sides and the notebook open, is there room enough on your screen, and does dragging the dividers and tabs feel right?
+- F5.5: in a two-column paper press `F7` (or "Ruler" in the toolbar) and read down with the Down key: is each formula and heading one band, does the page scroll comfortably, and is the dimming right in Paper, Sepia, Dim and Dark? Does `F7` work without Fn on your keyboard?
+- F5.5: hover with the pen: the band follows it; write under a line: the band stays while the tip is down, with no added lag. Does it jump about too much between strokes?
+- F5.5: in a scanned book the band is plain and follows the pointer: is its height right (24 pt)?
 
 Not planned: OCR of handwriting, languages other than English, choosing your own search sites.
 

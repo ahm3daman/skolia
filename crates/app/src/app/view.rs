@@ -16,6 +16,7 @@ use crate::search_state::SearchState;
 use crate::selection::Selection;
 use crate::ui::link_card::{LinkCard, LinkHover};
 use crate::ui::note_boxes::Drag;
+use crate::ui::ruler::Ruler;
 use crate::ui::selection_bar::PendingText;
 use crate::web_search::Site;
 
@@ -68,6 +69,8 @@ pub struct View {
     /// Set by the page list each frame for the card that shows a link's target.
     pub link_hover: Option<LinkHover>,
     pub link_card: Option<LinkCard>,
+    /// Where the reading ruler is.
+    pub ruler: Ruler,
     pub selection: Option<Selection>,
     /// Set while the pointer is dragging the selection's end: where the end aims, relative to
     /// the pointer.
@@ -122,6 +125,7 @@ impl View {
             failed: HashSet::new(),
             link_hover: None,
             link_card: None,
+            ruler: Ruler::default(),
             selection: None,
             selecting: None,
             pending_text: None,

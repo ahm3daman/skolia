@@ -76,6 +76,7 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, scale: f32) -> Option<ZoomMod
             state.side_ask = Some(SideAsk::Split);
             ui.ctx().request_repaint();
         }
+        super::ruler::button(ui, state);
         requested
     })
     .inner

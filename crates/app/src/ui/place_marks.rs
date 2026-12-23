@@ -1,10 +1,10 @@
 //! Lettered marks: `M` and a letter keeps the place on screen, `'` and the letter goes back to it.
 
-use eframe::egui::{self, Align2, Context, Event, Key, Rect};
+use eframe::egui::{self, Align2, Context, Event, Key};
 use keymap::ActionId;
 use notes::PlaceMark;
 
-use super::layout::{compute_layout, PageGeom};
+use super::layout::compute_layout;
 use super::scroll::{anchor_at, LANDS_AT};
 use super::select::page_point;
 use crate::app::State;
@@ -74,8 +74,9 @@ impl Keys {
                     return false;
                 }
                 let wanted = self.awaiting.take();
+                let ruler = matches!(key, Key::F7 | Key::ArrowDown | Key::ArrowUp);
                 // Another shortcut, which goes on to do its own work.
-                if modifiers.ctrl || modifiers.alt || modifiers.command {
+                if modifiers.ctrl || modifiers.alt || modifiers.command || ruler {
                     return true;
                 }
                 match wanted {
@@ -186,15 +187,7 @@ fn here(state: &State) -> Option<(u32, (f32, f32))> {
     let layout = compute_layout(view.zoom, port.x, port.y, sizes, &state.doc.rotations);
     let at = view.scroll_offset + egui::vec2(port.x, view.height) * LANDS_AT;
     let page = anchor_at(&layout, at).page;
-    let geom = PageGeom {
-        rect: Rect::from_min_size(
-            egui::pos2(layout.x_offsets[page], layout.offsets_y[page]),
-            egui::vec2(layout.widths[page], layout.heights[page]),
-        ),
-        size: sizes[page],
-        turns: state.turns(page as u32),
-        scale: layout.scale,
-    };
+    let geom = layout.geom(page, sizes[page], state.turns(page as u32));
     let at = page_point(&geom, geom.rect.clamp(at.to_pos2()));
     Some((page as u32, at))
 }
@@ -262,6 +255,11 @@ mod tests {
         let find = press(Key::F, Modifiers::CTRL);
         let (chosen, left) = take(&[plain(Key::M), find.clone(), plain(Key::A)]);
         assert_eq!((chosen, left), (vec![], vec![find, plain(Key::A)]));
+        // As do the ruler's keys.
+        for key in [Key::F7, Key::ArrowDown, Key::ArrowUp] {
+            let (chosen, left) = take(&[plain(Key::M), plain(key), plain(Key::A)]);
+            assert_eq!((chosen, left), (vec![], vec![plain(key), plain(Key::A)]));
+        }
         // The marker brush's.
         let marker = press(Key::M, Modifiers::SHIFT);
         let (chosen, left) = take(std::slice::from_ref(&marker));
