@@ -232,7 +232,7 @@ mod tests {
             page: 0,
             link,
             since: 0.0,
-            render: Some(((1, 560, false, 0), pending)),
+            render: Some(((1, 560, false, 0, 7), pending)),
             failed: None,
         };
         // A save of another page leaves it be.

@@ -3,9 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use eframe::egui::Vec2;
+use eframe::egui::{self, Vec2};
 use engine::{Mark, Rect};
 
 use super::{PendingRender, ZoomMode};
@@ -21,7 +21,19 @@ use crate::web_search::Site;
 
 /// One view of a document.
 pub struct View {
+    /// Its own, whatever document it shows; never used again.
+    pub id: u64,
     pub zoom: ZoomMode,
+    /// The scale the pages were last shown at.
+    pub scale: f32,
+    /// A zoom asked for by the toolbar over a split window, for the next time it is painted.
+    pub zoom_request: Option<ZoomMode>,
+    /// Where on screen it was last painted; `None` while a tab in front hides it.
+    pub shown: Option<egui::Rect>,
+    /// The pane it was last painted in, to notice being moved to another.
+    pub pane: Option<egui::Id>,
+    /// The page turns it was last laid out with, to notice one made in the other view.
+    pub turned: Option<HashMap<u32, u8>>,
     /// The scroll area's offset as of the end of the last frame, so a zoom change can anchor
     /// the point under the cursor using where the view actually was.
     pub scroll_offset: Vec2,
@@ -78,12 +90,21 @@ pub struct View {
     pub open_at: Option<(PathBuf, u32)>,
     /// Set from picking another file until it is on screen.
     pub opening: bool,
+    /// Set with `opening` when it was the other view that asked for their file to be read again.
+    pub rereading: bool,
 }
 
 impl View {
     pub fn new() -> Self {
+        static MADE: AtomicU64 = AtomicU64::new(0);
         Self {
+            id: MADE.fetch_add(1, Ordering::Relaxed),
             zoom: ZoomMode::FitWidth,
+            scale: 1.0,
+            zoom_request: None,
+            shown: None,
+            pane: None,
+            turned: None,
             scroll_offset: Vec2::ZERO,
             scroll_to: None,
             height: 0.0,
@@ -112,7 +133,22 @@ impl View {
             drag: None,
             open_at: None,
             opening: false,
+            rereading: false,
         }
+    }
+
+    /// Another view at the same place and zoom, with nothing else of this one.
+    pub fn at_same_place(&self) -> Self {
+        let mut view = Self::new();
+        view.zoom = self.zoom;
+        view.scale = self.scale;
+        view.scroll_offset = self.scroll_offset;
+        view.last_viewport = self.last_viewport;
+        view.height = self.height;
+        view.turned = self.turned.clone();
+        view.current_page = self.current_page;
+        view.restore_page = self.restore_page;
+        view
     }
 
     /// Cancels and drops any pending render request for a tile no longer worth rendering, and

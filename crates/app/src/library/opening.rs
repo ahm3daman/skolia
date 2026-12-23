@@ -40,11 +40,14 @@ pub(super) fn open(
         }
         (handle, info.page_sizes, info.outline)
     });
+    let twins = docs.at(&path);
     if let (Ok((handle, ..)), Some(key)) = (&doc, &key) {
         docs.insert(*handle, &path, key.clone(), &ink);
     }
     Opened {
         path,
+        view: None,
+        twins,
         doc,
         key,
         position,

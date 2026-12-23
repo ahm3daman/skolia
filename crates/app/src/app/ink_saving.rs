@@ -18,9 +18,11 @@ impl State {
         ctx.input(|i| ink.sense(sheet, &i.events, typing, i.time, menu_open));
     }
 
-    /// Ends the stroke being drawn, if any, and keeps it.
+    /// Ends the stroke being drawn, if any, and keeps it. It is always on the side in use.
     pub fn finish_stroke(&mut self) {
-        self.ink.finish(&mut self.doc.ink);
+        if !self.away {
+            self.ink.finish(&mut self.doc.ink);
+        }
     }
 
     /// Sends the database what happened to the ink this frame, and writes the PDF once the pen
@@ -80,7 +82,14 @@ impl State {
         // shortcut: a second pick before the first file is in clears this early; count them if
         // ink is ever lost that way.
         self.view.opening = true;
+        self.view.rereading = false;
         self.view.open_at = None;
-        self.library.open(path);
+        // Read again, it is replaced in both views.
+        let again = matches!(&self.doc.opened, Some(opened) if opened.path == path);
+        if let Some(other) = self.other.as_mut().filter(|o| again && o.doc.is_none()) {
+            other.view.rereading |= !other.view.opening;
+            other.view.opening = true;
+        }
+        self.library.open_in(path, self.view.id);
     }
 }

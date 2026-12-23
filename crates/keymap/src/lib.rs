@@ -61,6 +61,13 @@ pub enum ActionId {
     PaperGrid,
     PaperDotted,
     PaperBlank,
+    /// A second view beside the first, of the same document until another is opened in it;
+    /// again, it closes the one not in use.
+    SplitView,
+    /// Uses the other of two views.
+    OtherView,
+    /// Closes one of two views.
+    CloseView,
     /// The notebook's pane, and how it is laid out beside the document.
     NotebookPane,
     NotebookSide,
@@ -145,6 +152,7 @@ impl ActionId {
             | ActionId::PaperGrid
             | ActionId::PaperDotted
             | ActionId::PaperBlank
+            | ActionId::CloseView
             | ActionId::NotebookPane
             | ActionId::NotebookSide
             | ActionId::NotebookTab
@@ -174,6 +182,8 @@ impl ActionId {
                 .copied()
                 .unwrap_or(""),
             ActionId::Copy => "Ctrl+C",
+            ActionId::SplitView => "Ctrl+\\",
+            ActionId::OtherView => "F6",
             ActionId::NotebookFlip => "Ctrl+Tab",
             ActionId::SaveNote => "Ctrl+Enter",
             ActionId::CancelNote => "Esc",
@@ -243,6 +253,9 @@ impl ActionId {
             ActionId::PaperGrid => "Grid",
             ActionId::PaperDotted => "Dotted",
             ActionId::PaperBlank => "Blank",
+            ActionId::SplitView => "Split view",
+            ActionId::OtherView => "Other view",
+            ActionId::CloseView => "Close view",
             ActionId::NotebookPane => "Notebook",
             ActionId::NotebookSide => "Side by side",
             ActionId::NotebookTab => "As tab",

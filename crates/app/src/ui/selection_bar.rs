@@ -73,8 +73,9 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, doc: DocHandle, lines: &[Rect
     let Some(current) = state.view.selection else {
         return;
     };
-    // Hidden behind the palette, and a focused text field copies its own text.
-    if state.quick_open.is_some() || state.library_view.is_some() {
+    // Hidden behind the palette or on the side not in use, and a focused text field copies its
+    // own text.
+    if state.quick_open.is_some() || state.library_view.is_some() || state.away {
         return;
     }
     if !ctx.wants_keyboard_input() {
@@ -194,13 +195,13 @@ pub(super) fn position(first: Rect, last: Rect, size: Vec2, area: Rect) -> Pos2 
     )
 }
 
-/// Gives up on whatever is waiting for page text, before another file is opened.
+/// Gives up on whatever is waiting for page text, before the view goes or shows another file.
 pub(crate) fn drop_pending(state: &mut State) {
     let dropped = state.view.pending_text.take();
     if matches!(dropped.map(|p| p.wanted), Some(TextUse::Highlight(_))) {
         annotations::say(
             state,
-            "Highlight not saved: another file was opened before the page text was read.".into(),
+            "Highlight not saved: its page was put away before the text was read.".into(),
         );
     }
 }

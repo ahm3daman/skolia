@@ -38,6 +38,12 @@ fn picture(window: &Driven) -> Option<(egui::Rect, egui::Rect)> {
     })
 }
 
+/// Whether the card's render of `page` is in.
+fn drawn(s: &State, page: u32) -> bool {
+    let doc = s.doc.handle().expect("a document");
+    s.cache.is_fresh((page, 560, false, 0, doc))
+}
+
 fn point_at(window: &mut Driven, at: Pos2) {
     window.frame(vec![Event::PointerMoved(at)]);
     window.rest();
@@ -57,9 +63,7 @@ fn resting_on_a_link_shows_its_target_and_the_page_stays_put() {
 
     window.rest();
     assert!(window.find("Link preview: page 2").is_some());
-    window.until("the card's render", |s| {
-        s.cache.is_fresh((1, 560, false, 0))
-    });
+    window.until("the card's render", |s| drawn(s, 1));
     window.rest();
     let (at, part) = picture(&window).expect("a picture");
     // The equation is 392 points down a page of 792.
@@ -72,7 +76,7 @@ fn resting_on_a_link_shows_its_target_and_the_page_stays_put() {
     let figure = on_screen(&window, FIGURE);
     point_at(&mut window, figure);
     assert!(window.find("Link preview: page 3").is_some());
-    window.until("the figure", |s| s.cache.is_fresh((2, 560, false, 0)));
+    window.until("the figure", |s| drawn(s, 2));
     window.rest();
     let (_, part) = picture(&window).expect("a picture");
     assert!(part.top() < 192.0 / 612.0 && 192.0 / 612.0 < part.center().y);
@@ -80,7 +84,7 @@ fn resting_on_a_link_shows_its_target_and_the_page_stays_put() {
     // A link to a page alone shows its top.
     let appendix = on_screen(&window, APPENDIX);
     point_at(&mut window, appendix);
-    window.until("the appendix", |s| s.cache.is_fresh((4, 560, false, 0)));
+    window.until("the appendix", |s| drawn(s, 4));
     window.rest();
     assert_eq!(picture(&window).expect("a picture").1.top(), 0.0);
 
@@ -98,9 +102,7 @@ fn a_right_click_shows_the_card_beside_the_menu() {
     let before = window.app.state.view.scroll_offset;
     let equation = on_screen(&window, EQUATION);
     window.secondary_click(equation);
-    window.until("the card's render", |s| {
-        s.cache.is_fresh((1, 560, false, 0))
-    });
+    window.until("the card's render", |s| drawn(s, 1));
 
     // It stays while the pointer is in the menu, clear of it.
     let row = window.find("Rotate page right").expect("the menu");
@@ -124,9 +126,7 @@ fn the_card_takes_no_click_and_is_not_there_for_the_pen() {
     let (_dir, mut window) = window();
     let equation = on_screen(&window, EQUATION);
     point_at(&mut window, equation);
-    window.until("the card's render", |s| {
-        s.cache.is_fresh((1, 560, false, 0))
-    });
+    window.until("the card's render", |s| drawn(s, 1));
     window.rest();
     let (at, _) = picture(&window).expect("a picture");
     assert_eq!(

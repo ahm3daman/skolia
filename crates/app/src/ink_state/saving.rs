@@ -100,6 +100,12 @@ impl Sheet {
         !self.unsaved.gone.is_empty() || drawn.any(|(_, s)| s.iter().any(|d| !d.in_file))
     }
 
+    /// Whether the file has all of it and no save is under way.
+    #[cfg(test)]
+    pub fn settled(&self) -> bool {
+        self.unsaved.batches.is_empty() && !self.waiting()
+    }
+
     /// Seconds from `now` until the file should be written; `None` if nothing is due.
     pub fn due_in(&self, now: f64) -> Option<f64> {
         let changed = self.unsaved.changed?;

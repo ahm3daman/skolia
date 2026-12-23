@@ -20,7 +20,7 @@
 
 ### F5.4 · Split view
 - Done when: Two places in one PDF (or two PDFs) side by side, each with its own position.
-- Status: planned
+- Status: done
 
 ### F5.5 · Reading ruler
 - Done when: A band follows the current line and dims the rest; keyboard and pen friendly.
@@ -81,6 +81,10 @@
 - F5.2: `M` and `'` work on your own keyboard layouts, the Arabic one too if you use it; `Shift+M` takes up the marker.
 - F5.3: select a few words, right-click them and try each of the three searches: your default browser opens the right page with the right words. (No test opens a real browser, so this is the only check that one opens.)
 - F5.3: the same with a word split by a hyphen at the end of a line, and with accents or symbols such as `&` in the selection.
+- F5.4: open a book, press `Ctrl+\`, go to another chapter on the right: each side keeps its place. Is the outline of the side in use easy to see, in each page colour? On your keyboard layouts, does `Ctrl+\` work (the toolbar's "Split view" does the same)?
+- F5.4: with the right side in use, open a second PDF from Ctrl+P: it opens there. Write with the pen on one side and then straight on the other: the first stroke is never lost, and each is in its own file in Acrobat.
+- F5.4: with one PDF on both sides, draw on one: the stroke shows on the other as you draw, with no added lag. Scroll and pinch each side with the touchpad.
+- F5.4: with both sides and the notebook open, is there room enough on your screen, and does dragging the dividers and tabs feel right?
 
 Not planned: OCR of handwriting, languages other than English, choosing your own search sites.
 

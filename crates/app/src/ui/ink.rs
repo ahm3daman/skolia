@@ -19,7 +19,8 @@ pub(super) fn on_page(
     background: &egui::Response,
 ) {
     // Another file is about to take this one's place: ink drawn or rubbed off now would be lost.
-    if state.view.opening {
+    // Nor is the pen on the side not in use: it is taken there first, before any page is painted.
+    if state.view.opening || state.away {
         paint(ui, state, page, geom);
         return;
     }
@@ -84,7 +85,11 @@ fn paint(ui: &Ui, state: &State, page: u32, geom: &PageGeom) {
     let mut draws: Vec<Draw> = drawn
         .map(|d| draw(&d.stroke.brush, d.mesh.clone()))
         .collect();
-    let live = state.ink.live.as_ref().filter(|live| live.page == page);
+    // The stroke being drawn is on the side in use, and shows on the other only if both show the
+    // same document.
+    let here = !state.away || state.shared();
+    let live = state.ink.live.as_ref();
+    let live = live.filter(|live| here && live.page == page);
     if let Some(stroke) = live.map(|live| &live.stroke) {
         if stroke.brush.kind != Kind::Eraser {
             let line = ink::centerline(&stroke.brush, &stroke.samples);

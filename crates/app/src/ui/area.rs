@@ -18,9 +18,11 @@ pub(super) fn on_page(ui: &Ui, state: &State, page: u32, geom: &PageGeom) -> Opt
     let shown = screen_rect(geom, rect);
     preview(ui, shown);
     // The box can be carried into the notebook.
-    let held = ui.interact(shown, Id::new("area_drag"), Sense::drag());
+    let id = Id::new(("area_drag", state.view.id));
+    let held = ui.interact(shown, id, Sense::drag());
     if held.drag_started() {
-        held.dnd_set_drag_payload(Dragged::Area { page, rect });
+        let doc = state.doc.handle();
+        held.dnd_set_drag_payload(Dragged::Area { doc, page, rect });
     }
     if held.hovered() || held.dragged() {
         ui.ctx().set_cursor_icon(CursorIcon::Grab);
@@ -34,7 +36,9 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, shown: Option<Rect>, view: Re
     if state.view.selection.is_some() {
         state.view.area = None;
     }
-    if state.view.area.is_none() || state.quick_open.is_some() || state.library_view.is_some() {
+    let covered = state.quick_open.is_some() || state.library_view.is_some();
+    // Its keys and buttons are for the side in use.
+    if state.view.area.is_none() || covered || state.away {
         return;
     }
     // Scrolled or jumped away from, the keys do nothing: nothing is written out of sight.

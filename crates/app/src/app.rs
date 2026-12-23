@@ -20,10 +20,12 @@ use theme::PageMode;
 
 mod document;
 mod ink_saving;
+mod sides;
 mod tiles;
 mod view;
 
 pub use document::{DocContents, Document};
+pub use sides::{Other, SideAsk};
 pub use view::View;
 
 /// A render request in flight: its result arrives on `rx`, and setting `cancel` tells the
@@ -74,10 +76,17 @@ impl ZoomMode {
 pub struct State {
     pub engine: EngineHandle,
     pub library: Library,
-    /// The document on screen.
+    /// The document on screen; of two, the one of the side in use.
     pub doc: Document,
     /// The view of it.
     pub view: View,
+    /// The other side while the window is split.
+    pub other: Option<Other>,
+    /// Whether `doc` and `view` are just now the side not in use, taken in hand by
+    /// [`State::with_other`]: keys and the pen are not for it.
+    pub away: bool,
+    pub side_ask: Option<SideAsk>,
+    /// The pages of every document, under one cap.
     pub cache: TileCache,
     /// Applies to every document.
     pub page_mode: PageMode,
@@ -110,13 +119,17 @@ pub struct SkoliaApp {
 impl SkoliaApp {
     pub fn new(engine: EngineHandle, library: Library) -> Self {
         library.request_palette();
+        let view = View::new();
         Self {
-            panes: crate::ui::dock::closed(),
+            panes: crate::ui::dock::only(view.id),
             state: State {
                 engine,
                 library,
                 doc: Document::default(),
-                view: View::new(),
+                view,
+                other: None,
+                away: false,
+                side_ask: None,
                 cache: TileCache::new(crate::cache::DEFAULT_CAP_BYTES),
                 page_mode: PageMode::default(),
                 palette: crate::ui::palette::default_palette(),
@@ -146,8 +159,10 @@ impl eframe::App for SkoliaApp {
 
     fn on_exit(&mut self) {
         // The worker writes it before the program ends.
-        self.state.flush_ink();
-        self.state.commit_note();
+        self.state.each_document(|state| {
+            state.flush_ink();
+            state.commit_note();
+        });
     }
 }
 
@@ -163,6 +178,8 @@ impl SkoliaApp {
         // Before the notebook and the pages, which both take the pen.
         let typing = ctx.wants_keyboard_input() || self.state.library_view.is_some();
         self.state.sense_pen(ctx, typing);
+        // From here on this frame's keys and pointer are for the side in use.
+        crate::ui::dock::choose_side(ctx, &mut self.panes, &mut self.state);
         // Before the comment popup and the pages, so a note being typed takes Esc and
         // Ctrl+Enter first.
         crate::ui::notes_panel::show(ctx, &mut self.state);
@@ -194,8 +211,11 @@ impl SkoliaApp {
         // Likewise a stroke, which is kept as far as it got.
         crate::ui::notebook_window::release(ctx, &mut self.state, false);
         crate::ui::notebook_window::show(ctx, &mut self.state);
-        self.state.keep_ink(ctx);
-        self.state.save_position();
+        // Two views of one document keep the place of the one in use.
+        self.state.each_document(|state| {
+            state.keep_ink(ctx);
+            state.save_position();
+        });
     }
 }
 

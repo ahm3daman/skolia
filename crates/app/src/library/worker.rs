@@ -10,7 +10,7 @@ use notes::Store;
 
 use super::change::{write_change, Written};
 use super::open_docs::OpenDocs;
-use super::{clips, ink, opening, Job, Reply};
+use super::{clips, ink, opening, Job, Opened, Reply};
 use crate::notes_state::NoteChange;
 
 pub(super) fn run(
@@ -34,9 +34,9 @@ pub(super) fn run(
     while let Some(job) = waiting.pop_front().or_else(|| jobs.recv().ok()) {
         let known = |doc| store.as_ref().zip(docs.key(doc));
         let reply = match job {
-            Job::Open(path) => {
+            Job::Open(path, view) => {
                 let opened = opening::open(&engine, store.as_ref(), &mut docs, path);
-                Reply::Opened(Box::new(opened))
+                Reply::Opened(Box::new(Opened { view, ..opened }))
             }
             Job::Close(doc) => {
                 engine.close(doc);

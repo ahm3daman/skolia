@@ -3,7 +3,7 @@
 use eframe::egui::{self, Context, Key, Modifiers, Ui};
 use engine::{DocHandle, MarkKind};
 
-use crate::app::{State, ZoomMode};
+use crate::app::{SideAsk, State, ZoomMode};
 
 use super::brush_panel;
 use super::layout::{zoomed_in, zoomed_out};
@@ -70,6 +70,12 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, scale: f32) -> Option<ZoomMod
         if ui.button(keymap::ActionId::Library.label()).clicked() {
             super::library::toggle(state);
         }
+        let split = keymap::ActionId::SplitView;
+        let button = ui.selectable_label(state.other.is_some(), split.label());
+        if button.on_hover_text(split.default_shortcut()).clicked() {
+            state.side_ask = Some(SideAsk::Split);
+            ui.ctx().request_repaint();
+        }
         requested
     })
     .inner
@@ -103,23 +109,19 @@ fn side_panel_button(ui: &mut Ui, open: &mut bool) {
 
 /// Takes the find keys, and paints the find bar while it is open.
 pub(super) fn find(ui: &mut Ui, ctx: &Context, state: &mut State, doc: DocHandle) {
-    let (find_next, find_prev) = ctx.input_mut(|i| {
-        (
-            i.consume_key(Modifiers::NONE, Key::F3),
-            i.consume_key(Modifiers::SHIFT, Key::F3),
-        )
-    });
-    if find_next {
+    // For the side in use only.
+    let pressed = |modifiers, key| !state.away && ctx.input_mut(|i| i.consume_key(modifiers, key));
+    if pressed(Modifiers::NONE, Key::F3) {
         state.view.search.go_next();
     }
-    if find_prev {
+    if pressed(Modifiers::SHIFT, Key::F3) {
         state.view.search.go_previous();
     }
-    if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::F)) {
+    if pressed(Modifiers::CTRL, Key::F) {
         state.view.search.open = true;
         state.view.search.request_focus = true;
     }
-    if state.view.search.open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+    if state.view.search.open && pressed(Modifiers::NONE, Key::Escape) {
         state.view.search.close();
     }
     if !state.view.search.open {

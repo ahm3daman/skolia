@@ -53,6 +53,13 @@ impl OpenDocs {
         self.0.remove(&doc);
     }
 
+    /// The handles the file at `path` is open under.
+    pub fn at(&self, path: &Path) -> Vec<DocHandle> {
+        let path = one_path(path);
+        let open = self.0.iter().filter(|(_, open)| open.path == path);
+        open.map(|(doc, _)| *doc).collect()
+    }
+
     /// Records that the strokes in `notes` are `doc`'s to write into its file.
     pub fn claim(&mut self, doc: DocHandle, notes: &[Note]) {
         for note in notes {

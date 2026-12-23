@@ -18,6 +18,7 @@ mod notebook_clips;
 pub(crate) mod notebook_window;
 pub mod notes_panel;
 mod overlays;
+mod page;
 pub mod palette;
 pub mod place_marks;
 pub mod quick_open;

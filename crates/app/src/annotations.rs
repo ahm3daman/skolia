@@ -1,11 +1,13 @@
 //! Changing a document's annotations: from what was selected, pointed at or typed to a save
 //! request, and what follows the reply.
 
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 
 use engine::{Change, DocHandle, Highlight, Mark, Rect};
 
-use crate::app::State;
+use crate::app::{PendingRender, State};
+use crate::cache::TileKey;
 use crate::ink_state::Batch;
 use crate::library::{Edit, Origin, Saving, Written};
 use crate::selection::{self, Selection};
@@ -147,13 +149,35 @@ fn send(state: &mut State, doc: DocHandle, edit: Edit, origin: Origin) -> bool {
     true
 }
 
-/// A save has finished: what it wrote, or why it wrote nothing.
+/// A save of `doc` has finished: what it wrote, or why it wrote nothing.
 pub fn finished(
     state: &mut State,
     doc: DocHandle,
     origin: Origin,
     pages: &[u32],
     written: Result<Written, String>,
+) {
+    // Said even if no side shows the file by now.
+    match &written {
+        Err(e) => say(state, e.clone()),
+        // A save that worked takes no message down: an earlier one may have lost something else.
+        Ok(written) => {
+            if let Some(reopen) = &written.reopen {
+                say(state, reopen.clone());
+            }
+        }
+    }
+    state.on_document(doc, |state| settle(state, doc, origin, pages, written.ok()));
+}
+
+/// Brings `doc`, which is in hand, and its views up to date with a save; `written` is `None` if
+/// it failed.
+fn settle(
+    state: &mut State,
+    doc: DocHandle,
+    origin: Origin,
+    pages: &[u32],
+    written: Option<Written>,
 ) {
     match origin {
         Origin::Highlight(selection) if state.doc.saving == Some(selection) => {
@@ -162,75 +186,63 @@ pub fn finished(
         Origin::Page | Origin::Area(..) => state.doc.changing = false,
         _ => {}
     }
-    let shown = state.doc.handle() == Some(doc);
     // Ink only added leaves every annotation before it where it was.
     let mut places_kept = false;
-    if origin == Origin::Ink && shown {
-        places_kept = !state.doc.ink.save_ended(written.is_ok());
+    if origin == Origin::Ink {
+        places_kept = !state.doc.ink.save_ended(written.is_some());
         if !places_kept {
             state.doc.changing = false;
         }
     }
-    let written = match written {
-        Ok(written) => written,
-        // Said even if another file is on screen by now. The selection and the editor's text
-        // stay, to try again.
-        Err(e) => {
-            say(state, e);
-            if let Some(editor) = state
-                .doc
-                .editor
-                .as_mut()
-                .filter(|_| origin == Origin::Editor)
-            {
-                editor.saving = false;
-            }
-            return;
+    let editor = state.doc.editor.as_mut();
+    let Some(written) = written else {
+        // The selection and the editor's text stay, to try again.
+        if let Some(editor) = editor.filter(|_| origin == Origin::Editor) {
+            editor.saving = false;
         }
-    };
-    // A save that worked takes no message down: an earlier one may have lost something else.
-    if let Some(reopen) = written.reopen {
-        say(state, reopen);
-    }
-    if !shown {
         return;
-    }
+    };
     if let Some(key) = written.key {
         state.doc.key = Some(key);
     }
-    match origin {
-        Origin::Highlight(selection) if state.view.selection == Some(selection) => {
-            state.view.selection = None
-        }
-        // Not one drawn since.
-        Origin::Area(page, rect) if state.view.area == Some((page, rect)) => state.view.area = None,
-        Origin::Editor => {
-            note_editor::close(state);
-        }
-        _ => {}
+    if origin == Origin::Editor {
+        note_editor::close(state);
     }
-    // Renders already under way show the old file.
-    for renders in [&mut state.view.pending, &mut state.doc.thumb_pending] {
-        renders.retain(|tile, pending| {
-            let old = pages.contains(&tile.0);
-            if old {
-                pending.cancel.store(true, Ordering::Relaxed);
+    drop_old(&mut state.doc.thumb_pending, pages);
+    for view in state.views() {
+        match origin {
+            Origin::Highlight(selection) if view.selection == Some(selection) => {
+                view.selection = None
             }
-            !old
-        });
-    }
-    if let Some(card) = &mut state.view.link_card {
-        card.forget_render(pages);
+            // Not one drawn since.
+            Origin::Area(page, rect) if view.area == Some((page, rect)) => view.area = None,
+            _ => {}
+        }
+        drop_old(&mut view.pending, pages);
+        if let Some(card) = &mut view.link_card {
+            card.forget_render(pages);
+        }
+        // Nor may a menu opened meanwhile act on a place from before.
+        if matches!(&view.menu_mark, Some((page, _)) if pages.contains(page) && !places_kept) {
+            view.menu_mark = None;
+        }
     }
     for &page in pages {
-        state.cache.mark_stale(page);
+        state.cache.mark_stale(doc, page);
         // Out of date until the new render lists them again.
         if !places_kept {
             state.doc.marks.remove(&page);
         }
     }
-    // Nor may a menu opened meanwhile act on a place from before.
-    if matches!(&state.view.menu_mark, Some((page, _)) if pages.contains(page) && !places_kept) {
-        state.view.menu_mark = None;
-    }
+}
+
+/// Drops the renders of `pages` already under way, which show the old file.
+fn drop_old(renders: &mut HashMap<TileKey, PendingRender>, pages: &[u32]) {
+    renders.retain(|tile, pending| {
+        let old = pages.contains(&tile.0);
+        if old {
+            pending.cancel.store(true, Ordering::Relaxed);
+        }
+        !old
+    });
 }

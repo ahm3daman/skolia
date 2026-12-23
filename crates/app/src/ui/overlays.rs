@@ -181,7 +181,7 @@ pub(super) fn show_back_button(
     let Some(page) = state.view.back_to else {
         return;
     };
-    let clicked = egui::Area::new(egui::Id::new("back_to_page"))
+    let clicked = egui::Area::new(egui::Id::new(("back_to_page", state.view.id)))
         .pivot(egui::Align2::LEFT_BOTTOM)
         .fixed_pos(area.left_bottom() + egui::vec2(12.0, -12.0))
         .show(ctx, |ui| {

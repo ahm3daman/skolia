@@ -20,6 +20,8 @@ impl State {
             render_width,
             self.page_mode.inverted_levels().is_some(),
             self.turns(page),
+            // None is ever drawn without a document.
+            self.doc.handle().unwrap_or_default(),
         )
     }
 
@@ -28,10 +30,10 @@ impl State {
         self.doc.rotations.get(&page).copied().unwrap_or(0)
     }
 
-    /// Applies and remembers a pending page rotation; returns whether there was one.
-    pub fn apply_rotation(&mut self) -> bool {
+    /// Applies and remembers a pending page rotation.
+    pub fn apply_rotation(&mut self) {
         let Some((page, more)) = self.view.rotate_request.take() else {
-            return false;
+            return;
         };
         let turns = (self.turns(page) + more) % 4;
         if turns == 0 {
@@ -42,7 +44,6 @@ impl State {
         if let Some(doc) = self.doc.kept() {
             self.library.save_rotation(doc, page, turns);
         }
-        true
     }
 
     /// Keeps a finished render: its picture, and what the page holds. The pages and the

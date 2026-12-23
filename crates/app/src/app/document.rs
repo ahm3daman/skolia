@@ -10,12 +10,12 @@ use notes::{PlaceMark, Position};
 
 use super::{PendingRender, State, View, ZoomMode};
 use crate::annotations;
-use crate::cache::{TileCache, TileKey};
+use crate::cache::TileKey;
 use crate::ink_state::Sheet;
 use crate::library::{Opened, Reply};
 use crate::notes_state::{NoteChange, NotesState};
 use crate::selection::Selection;
-use crate::ui::note_editor::Editor;
+use crate::ui::note_editor::{self, Editor};
 
 /// A successfully opened document: its handle, each page's size in PDF points, and its
 /// bookmark tree (empty if it has none).
@@ -113,22 +113,41 @@ impl Document {
     }
 }
 
+/// Closes the second handle to a file that is open already.
+fn close_again(state: &State, opened: &Opened) {
+    if let Ok((doc, ..)) = &opened.doc {
+        state.library.close(*doc);
+    }
+}
+
 impl State {
-    /// Replaces the document on screen, dropping everything that belonged to the old one.
-    fn show_document(&mut self, opened: Opened) {
-        // One typed between two quick picks, while `doc.key` is still its document's.
-        self.commit_note();
-        if let Some(old) = self.doc.handle() {
-            self.library.close(old);
+    /// Shows an opened file in the view that asked for it, whichever is in use by now.
+    pub(super) fn show_opened(&mut self, opened: Opened) {
+        let asked = opened.view.unwrap_or(self.view.id);
+        let there = self.other.as_ref().is_some_and(|o| o.view.id == asked);
+        let current = self.doc.handle();
+        // Its view may be closed by now, and the other one wait for the same file read again.
+        let waits = self.view.opening && current.is_some_and(|doc| opened.twins.contains(&doc));
+        if self.view.id == asked || (!there && waits) {
+            self.show_document(opened);
+        } else if there {
+            self.with_other(|state| state.show_document(opened));
+        } else if let Ok((doc, ..)) = opened.doc {
+            self.library.close(doc);
         }
-        self.doc.cancel_thumbnails();
-        self.cache = TileCache::new(crate::cache::DEFAULT_CAP_BYTES);
-        self.tool = None;
-        self.ink.live = None;
-        self.place_keys = Default::default();
-        // `save_error` stays: a save that failed must be seen, whatever is opened next.
-        crate::ui::note_editor::close(self);
+    }
+
+    /// Puts `opened` in place of the document in hand, dropping everything that belonged to the
+    /// old one. A file is never open twice: if the other side has it already, both show that.
+    fn show_document(&mut self, opened: Opened) {
         crate::ui::selection_bar::drop_pending(self);
+        // The rest of the pointer's work is the other side's.
+        if !self.away {
+            self.tool = None;
+            self.ink.live = None;
+            self.place_keys = Default::default();
+        }
+        // `save_error` stays: a save that failed must be seen, whatever is opened next.
 
         // Kept while a file picked earlier is still coming in.
         let asked = self
@@ -138,12 +157,57 @@ impl State {
             .map(|(_, page)| page);
         let left = opened.position.map_or(0, |p| p.page);
         let mut view = View::new();
+        view.id = self.view.id;
         view.open_at = self.view.open_at.take();
         view.zoom = opened
             .position
             .map_or(ZoomMode::FitWidth, |p| ZoomMode::from_stored(p.zoom));
         view.restore_page = Some(asked.unwrap_or(left));
         self.view = view;
+
+        let shared = self.shared();
+        let is_twin = |doc: Option<DocHandle>| {
+            opened.doc.is_ok() && doc.is_some_and(|doc| opened.twins.contains(&doc))
+        };
+        let current = self.doc.handle();
+        let beside = self.other.as_ref().and_then(|other| other.doc.as_ref());
+        if is_twin(beside.and_then(Document::handle)) {
+            close_again(self, &opened);
+            self.close_document();
+            if let Some(doc) = self.other.as_mut().and_then(|other| other.doc.take()) {
+                self.doc = doc;
+            }
+            return;
+        }
+        if shared && is_twin(current) {
+            // Read again for both views, if neither has been drawn on since it was asked for.
+            let other = self.other.as_mut().filter(|other| other.view.opening);
+            let Some(other) = other else {
+                close_again(self, &opened);
+                return;
+            };
+            let mut view = other.view.at_same_place();
+            view.id = other.view.id;
+            // It may have picked another file itself, which is still to come.
+            view.opening = !other.view.rereading;
+            view.open_at = other.view.open_at.take();
+            other.view = view;
+            self.close_document();
+        } else if shared {
+            // The old one stays with the other view.
+            let its_own = |e: &Editor| e.view == self.view.id;
+            if self.doc.editor.as_ref().is_some_and(its_own) {
+                note_editor::close(self);
+            }
+            let old = std::mem::take(&mut self.doc);
+            if let Some(other) = &mut self.other {
+                // The file read again for both did not open; one it picked itself is still to come.
+                other.view.opening &= !std::mem::take(&mut other.view.rereading);
+                other.doc = Some(old);
+            }
+        } else {
+            self.close_document();
+        }
         self.doc = Document::new(opened);
     }
 
@@ -151,7 +215,7 @@ impl State {
     pub(super) fn poll_library(&mut self) {
         while let Some(reply) = self.library.poll() {
             match reply {
-                Reply::Opened(opened) => self.show_document(*opened),
+                Reply::Opened(opened) => self.show_opened(*opened),
                 Reply::Recent(files) => {
                     if let Some(palette) = &mut self.quick_open {
                         palette.files = Some(files);
@@ -177,9 +241,7 @@ impl State {
                 Reply::Clipped { doc, picture } => match picture {
                     // Kept for its document even if another is on screen by now.
                     Ok(picture) => {
-                        if self.doc.handle() == Some(doc) {
-                            self.doc.notes.pictures.push(*picture);
-                        }
+                        self.on_document(doc, |state| state.doc.notes.pictures.push(*picture));
                     }
                     Err(why) => annotations::say(self, why),
                 },

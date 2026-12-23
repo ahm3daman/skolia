@@ -3,6 +3,7 @@
 
 use ::ink::NOTEBOOK;
 use eframe::egui::{self, pos2, vec2, Color32, CursorIcon, Id, Pos2, Rect, Sense, Ui, Vec2};
+use engine::DocHandle;
 use keymap::ActionId;
 
 use super::layout::{turn_rect, turned, PageGeom};
@@ -16,6 +17,7 @@ use crate::library::Cut;
 pub(super) enum Dragged {
     /// A box on a document page, in the engine's page points.
     Area {
+        doc: Option<DocHandle>,
         page: u32,
         rect: (f32, f32, f32, f32),
     },
@@ -218,7 +220,11 @@ pub(super) fn interact(
         return;
     };
     match &*dropped {
-        &Dragged::Area { page, rect } => send(state, page, rect, Some((number, at_page(at)))),
+        // F6 during the drag may have put another document's notebook under it.
+        &Dragged::Area { doc, page, rect } if doc == state.doc.handle() => {
+            send(state, page, rect, Some((number, at_page(at))));
+        }
+        Dragged::Area { .. } => {}
         Dragged::Picture { id, grab } => {
             let mut pictures = state.doc.notes.pictures.iter_mut();
             let Some(picture) = pictures.find(|p| p.clip.id == *id) else {

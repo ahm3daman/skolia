@@ -30,6 +30,10 @@ pub use clips::Cut;
 /// A document the worker has finished opening, or failed to.
 pub struct Opened {
     pub path: PathBuf,
+    /// The view that asked for it; `None` for whichever is in use.
+    pub view: Option<u64>,
+    /// The handles this same file was open under already.
+    pub twins: Vec<DocHandle>,
     pub doc: Result<DocContents, EngineError>,
     /// `None` if the file could not be read to identify it.
     pub key: Option<String>,
@@ -81,7 +85,7 @@ pub enum Reply {
 /// Jobs on an open document name it by its handle, never by its key: a save changes the key, and
 /// two identical files have the same one.
 enum Job {
-    Open(PathBuf),
+    Open(PathBuf, Option<u64>),
     Close(DocHandle),
     Save(DocHandle, PathBuf, Position),
     Recent,
@@ -133,7 +137,12 @@ impl Library {
     }
 
     pub fn open(&self, path: PathBuf) {
-        self.send(Job::Open(path));
+        self.send(Job::Open(path, None));
+    }
+
+    /// Opens the file for the view with this id.
+    pub fn open_in(&self, path: PathBuf, view: u64) {
+        self.send(Job::Open(path, Some(view)));
     }
 
     /// Closes the document, once everything asked for it before has been done.

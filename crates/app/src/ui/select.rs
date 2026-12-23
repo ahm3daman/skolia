@@ -202,8 +202,9 @@ fn paint(ui: &Ui, state: &mut State, page: u32, geom: &PageGeom, lines: &mut Vec
     } else {
         egui::Sense::drag()
     };
+    let id = egui::Id::new(("selection_handle", state.view.id));
     let handle = ui
-        .interact(area, egui::Id::new("selection_handle"), sense)
+        .interact(area, id, sense)
         .on_hover_cursor(egui::CursorIcon::Grab);
     if handle.drag_started_by(PointerButton::Primary) {
         state.view.selection = Some(Selection {

@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 5 — Reading tools (plan approved, in `docs/phases/phase-5.md`)
-- Next task: F5.4 (split view)
+- Next task: F5.5 (reading ruler)
 - Blocked on: nothing
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: F5.4 done: split view (`Ctrl+\`, F6) of one PDF or two, each with its own place (ADR-0019); writing into the right file tested, owner yet to try it.
 - 2026-12-23: F5.3 done: right-clicking selected words offers arXiv, Google Scholar and Wikipedia in the default browser; addresses tested, no real browser opened yet.
 - 2026-12-23: F5.2 done: `M` + letter marks the exact place, `'` + letter goes back to it; marks follow the file like notes; marker brush on Shift+M; tested, owner yet to try it.
 - 2026-12-23: F5.1 done: resting on or right-clicking a link shows its exact target in a card; a click lands on that place; tested, owner yet to try it.

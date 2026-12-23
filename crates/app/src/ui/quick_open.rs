@@ -125,11 +125,16 @@ pub fn show(ctx: &Context, state: &mut State) {
         });
 
     if let Some(path) = chosen {
+        // The other side may have come into use since Ctrl+P, with something typed there.
+        if note_editor::hold(state) {
+            state.quick_open = None;
+            return;
+        }
         // Stop a running search, or the new document queues behind it.
         state.view.search.close();
         selection_bar::drop_pending(state);
         state.open_file(path);
-        // Unchanged, or Ctrl+P would not have opened; nothing typed into it now would survive.
+        // Unchanged, or it would have been held; nothing typed into it now would survive.
         note_editor::close(state);
         state.quick_open = None;
     } else if escape {

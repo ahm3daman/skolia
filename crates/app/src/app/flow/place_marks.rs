@@ -11,7 +11,7 @@ const WAITING: &str = "Set mark: press a letter";
 
 impl Driven {
     /// Presses `key` and lets it go, as a keyboard does.
-    fn tap(&mut self, key: Key) {
+    pub(super) fn tap(&mut self, key: Key) {
         self.key(key, Modifiers::NONE);
         self.frame(vec![Event::Key {
             key,
@@ -37,7 +37,7 @@ impl Driven {
 }
 
 /// A copy of a file of five pages, the third turned, and the place for a database beside it.
-fn book() -> (tempfile::TempDir, PathBuf, PathBuf) {
+pub(super) fn book() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let dir = tempfile::tempdir().expect("temp dir");
     let (path, db) = (dir.path().join("links.pdf"), dir.path().join("test.db"));
     let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/links.pdf");
