@@ -84,7 +84,7 @@ mod tests {
 
         let mut hits = Vec::new();
         while let SearchUpdate::Hit(hit) = rx
-            .recv_timeout(Duration::from_secs(5))
+            .recv_timeout(Duration::from_secs(60))
             .expect("should receive a search update")
         {
             hits.push(hit);
@@ -126,7 +126,7 @@ mod tests {
             let rx = handle.request_search(doc, "world".to_string(), cancel);
             let mut hits = Vec::new();
             while let SearchUpdate::Hit(hit) = rx
-                .recv_timeout(Duration::from_secs(5))
+                .recv_timeout(Duration::from_secs(60))
                 .expect("should receive a search update")
             {
                 hits.push(hit);
@@ -155,7 +155,7 @@ mod tests {
         let cancel = Arc::new(AtomicBool::new(false));
         let rx = handle.request_search(999, "anything".to_string(), cancel); // never opened
         let update = rx
-            .recv_timeout(Duration::from_secs(5))
+            .recv_timeout(Duration::from_secs(60))
             .expect("should reply");
         assert!(matches!(update, SearchUpdate::Done));
     }

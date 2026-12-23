@@ -248,7 +248,7 @@ mod tests {
         let cancel = Arc::new(AtomicBool::new(false));
         let rx = handle.request_render(doc, 0, 400, None, 0, cancel);
         let page = rx
-            .recv_timeout(Duration::from_secs(5))
+            .recv_timeout(Duration::from_secs(60))
             .expect("should receive a render result")
             .expect("render should succeed");
 
@@ -270,7 +270,7 @@ mod tests {
         let cancel = Arc::new(AtomicBool::new(false));
         let rx = handle.request_render(doc, 0, 520, None, 0, cancel);
         let page = rx
-            .recv_timeout(Duration::from_secs(5))
+            .recv_timeout(Duration::from_secs(60))
             .expect("should receive a render result")
             .expect("render should succeed");
 
@@ -295,7 +295,7 @@ mod tests {
         let cancel = Arc::new(AtomicBool::new(false));
         let rx = handle.request_render(doc, 0, 800, None, 0, cancel);
         let _page = rx
-            .recv_timeout(Duration::from_secs(5))
+            .recv_timeout(Duration::from_secs(60))
             .expect("should receive a render result")
             .expect("render should succeed");
         let elapsed = start.elapsed();

@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use crate::EngineHandle;
 
-/// The one engine every test shares: Pdfium can only be initialised once per process.
+/// The one engine every test shares: Pdfium can only be initialised once per process. Allow its
+/// replies a long time: the timing tests hold it for several seconds each.
 pub(crate) fn engine() -> EngineHandle {
     try_engine().expect("engine thread should start")
 }
