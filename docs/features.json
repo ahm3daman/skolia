@@ -232,7 +232,7 @@
    "phase": 3,
    "done_when": "Ink appears in other readers; raw points and pressure kept for re-editing.",
    "status": "done",
-   "note": "Strokes go to SQLite on pen-up and into the PDF as Ink annotations after a 2 s pause (ADR-0010). Round-trip tests on turned, cropped and scanned pages, crash and new-key tests, and Poppler pass; the owner's Acrobat check of real handwriting is still to do."
+   "note": "Strokes go to SQLite on pen-up and into the PDF as Ink annotations after a 2 s pause (ADR-0010). Round-trip tests on turned, cropped and scanned pages, crash and new-key tests, and Poppler pass; the owner confirmed their handwriting looks right in Acrobat."
   },
   {
    "id": "F4.1",

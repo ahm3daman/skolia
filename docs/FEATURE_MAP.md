@@ -118,7 +118,7 @@ _Gate: Strokes follow pressure with no visible lag, the barrel button erases, an
 
 - [x] **F3.1** Brushes: pen, pencil, marker, eraser; colour, size, opacity — `done` · Pen and ink — Card over the page with pressure response too; own GPU pipeline multiplies the marker (ADR-0011), seen with a mouse on paper and dark pages; window test and replay of the HS64 recording. The owner confirmed lag, pressure feel and marker look in the release build.
 - [x] **F3.2** Pen/mouse auto-switch and barrel-button eraser — `done` · Pen and ink — The pen draws with no brush picked up, the mouse selects, and a pen button set to X erases whole strokes while held. Window tests with simulated events pass; the owner confirmed it with the pen in the release build.
-- [x] **F3.3** Ink saving (PDF ink + raw strokes in SQLite) — `done` · Pen and ink — Strokes go to SQLite on pen-up and into the PDF as Ink annotations after a 2 s pause (ADR-0010). Round-trip tests on turned, cropped and scanned pages, crash and new-key tests, and Poppler pass; the owner's Acrobat check of real handwriting is still to do.
+- [x] **F3.3** Ink saving (PDF ink + raw strokes in SQLite) — `done` · Pen and ink — Strokes go to SQLite on pen-up and into the PDF as Ink annotations after a 2 s pause (ADR-0010). Round-trip tests on turned, cropped and scanned pages, crash and new-key tests, and Poppler pass; the owner confirmed their handwriting looks right in Acrobat.
 
 ### Phase 4 — Notes and library
 _Gate: Moving or renaming a PDF keeps its notes; the notebook works as panel, tab and side by side._

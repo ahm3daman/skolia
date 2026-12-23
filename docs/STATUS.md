@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 3 — Pen
-- Next task: end of Phase 3, `phase-review`, after the owner's Acrobat check of F3.3 (`docs/phases/phase-3.md`)
+- Next task: end of Phase 3, `phase-review` (`docs/phases/phase-3.md`)
 - Blocked on: nothing
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: Owner confirmed handwriting saved by F3.3 looks right in Acrobat.
 - 2026-12-23: F3.3 done: ink saved as PDF Ink and raw strokes in SQLite (ADR-0010); Poppler checked, owner's Acrobat check of handwriting still to do.
 - 2026-12-22: F3.2 done: pen draws, mouse selects, a pen button set to X erases while held. Owner confirmed it with the pen.
 - 2026-12-22: F3.1 brushes done, ink in memory only (ADR-0011). Owner confirmed lag, pressure feel and marker look in the release build.
