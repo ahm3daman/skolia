@@ -36,6 +36,9 @@ pub const MARKERS: [[u8; 3]; 5] = [
     [255, 150, 40],
 ];
 
+/// The outline round the words of the side note last clicked.
+pub const NOTE_MARK: [u8; 3] = [122, 78, 214];
+
 /// The pencil's starting colour.
 pub const GRAPHITE: [u8; 3] = [92, 92, 100];
 

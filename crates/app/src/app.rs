@@ -15,6 +15,7 @@ use crate::cache::{TileCache, TileKey};
 use crate::history::History;
 use crate::ink_state::InkState;
 use crate::library::Library;
+use crate::notes_state::NotesState;
 use crate::search_state::SearchState;
 use crate::selection::Selection;
 use crate::ui::note_boxes::Drag;
@@ -132,6 +133,8 @@ pub struct State {
     pub area: Option<(u32, engine::Rect)>,
     /// The open comment or text box editor.
     pub editor: Option<Editor>,
+    /// The side notes and the panel they show in.
+    pub notes: NotesState,
     /// The comment or text box being dragged.
     pub drag: Option<Drag>,
     /// Why the last change was not written, until dismissed.
@@ -219,6 +222,7 @@ impl SkoliaApp {
                 ink: InkState::new(),
                 area: None,
                 editor: None,
+                notes: NotesState::default(),
                 drag: None,
                 save_error: None,
                 view_height: 0.0,
@@ -242,6 +246,7 @@ impl eframe::App for SkoliaApp {
     fn on_exit(&mut self) {
         // The worker writes it before the program ends.
         self.state.flush_ink();
+        self.state.commit_note();
     }
 }
 
@@ -250,6 +255,9 @@ impl SkoliaApp {
     fn frame(&mut self, ctx: &eframe::egui::Context) {
         self.state.poll_library();
         crate::ui::quick_open::show(ctx, &mut self.state);
+        // Before the comment popup and the pages, so a note being typed takes Esc and
+        // Ctrl+Enter first.
+        crate::ui::notes_panel::show(ctx, &mut self.state);
         crate::ui::note_editor::show(ctx, &mut self.state);
         crate::ui::bring_notes::show(ctx, &mut self.state);
         let doc = match self.state.opened.as_ref().map(|o| &o.doc) {

@@ -219,8 +219,10 @@ impl Store {
                 both,
             )?;
             tx.execute(
-                "INSERT OR REPLACE INTO notes (doc_hash, id, page, body)
-                 SELECT ?2, id, page, body FROM notes WHERE doc_hash = ?1",
+                r#"INSERT OR REPLACE INTO notes
+                   (doc_hash, id, page, body, quote, "left", bottom, "right", top)
+                 SELECT ?2, id, page, body, quote, "left", bottom, "right", top
+                 FROM notes WHERE doc_hash = ?1 ORDER BY rowid"#,
                 both,
             )?;
             // In the order drawn, which is the order they are read back in.

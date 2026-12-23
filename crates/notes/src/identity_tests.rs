@@ -5,6 +5,16 @@ use ink::{Brush, Kind, Sample, Stroke};
 use super::*;
 use crate::{Position, SideNote, Status};
 
+fn side_note() -> SideNote {
+    SideNote {
+        id: "n".into(),
+        page: 1,
+        rect: Some((1.0, 2.0, 3.0, 4.0)),
+        quote: "these words".into(),
+        body: "why?".into(),
+    }
+}
+
 struct Folder {
     dir: tempfile::TempDir,
     store: Store,
@@ -42,12 +52,7 @@ impl Folder {
     }
 
     fn annotate(&self, key: &str) {
-        let note = SideNote {
-            id: "n".into(),
-            page: 1,
-            body: "why?".into(),
-        };
-        self.store.keep_note(key, &note).unwrap();
+        self.store.keep_note(key, &side_note()).unwrap();
         self.draw(key, "a");
         self.store.ink_saved(key, ["a"], []).unwrap();
         self.store.set_rotation(key, 0, 1).unwrap();
@@ -60,7 +65,7 @@ impl Folder {
 
     /// Notes, saved stroke and turned page, as [`annotate`] left them.
     fn has_all(&self, key: &str) -> bool {
-        self.store.notes(key).unwrap().len() == 1
+        self.store.notes(key).unwrap() == [side_note()]
             && self.ink(key).contains(&("a".into(), Status::Saved))
             && self.store.rotations(key).unwrap() == [(0, 1)]
     }

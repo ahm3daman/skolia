@@ -47,7 +47,7 @@ fn hover(at: Pos2) -> Vec<Event> {
 }
 
 /// The two ends of a line of the page that a mouse drag selects words on.
-fn a_line_of_text(window: &mut Driven) -> (Pos2, Pos2) {
+pub(super) fn a_line_of_text(window: &mut Driven) -> (Pos2, Pos2) {
     (0..40)
         .map(|row| 80.0 + 8.0 * row as f32)
         .map(|y| (pos2(250.0, y), pos2(650.0, y)))

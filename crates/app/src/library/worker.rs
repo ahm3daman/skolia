@@ -10,6 +10,7 @@ use notes::Store;
 
 use super::change::{write_change, Written};
 use super::{ink, Job, Opened, Reply};
+use crate::notes_state::NoteChange;
 
 pub(super) fn run(
     engine: EngineHandle,
@@ -58,6 +59,13 @@ pub(super) fn run(
                     }),
                     _ => Vec::new(),
                 };
+                let notes = match (&store, &key) {
+                    (Some(store), Some(key)) => store
+                        .notes(key)
+                        .map_err(|e| eprintln!("could not read the side notes: {e}"))
+                        .ok(),
+                    _ => None,
+                };
                 let doc = engine
                     .open(path.clone())
                     .map(|(handle, info)| (handle, info.page_sizes, info.outline));
@@ -69,7 +77,15 @@ pub(super) fn run(
                     rotations,
                     ink,
                     changed_from,
+                    notes,
                 }))
+            }
+            Job::SideNote(key, change) => {
+                let key = current(&renamed, &key);
+                match write_note(store.as_ref(), key, change) {
+                    Ok(()) => continue,
+                    Err(e) => Reply::NoteFailed(e),
+                }
             }
             Job::Bring(key, path, from) => {
                 if let Some(store) = &store {
@@ -120,7 +136,7 @@ pub(super) fn run(
                 let path = job.path.clone();
                 let db = store.as_ref().and(db.as_deref());
                 let meanwhile =
-                    || keep_ink_meanwhile(&jobs, &mut waiting, store.as_ref(), &renamed);
+                    || keep_meanwhile(&jobs, &mut waiting, &replies, store.as_ref(), &renamed);
                 let written = write_change(&engine, &old, *job, &mut font, db, meanwhile);
                 if let Ok(Written { key: new, .. }) = &written {
                     // A file that was written but cannot be read back keeps its old key.
@@ -172,11 +188,21 @@ fn identify(store: Option<&Store>, path: &Path) -> (Option<String>, Option<Strin
     (notes::doc_key(path).ok(), None)
 }
 
-/// Keeps the ink that has come in while a save holds the worker, so that a crash during it loses
-/// none; every other job is put in `waiting`.
-fn keep_ink_meanwhile(
+fn write_note(store: Option<&Store>, key: &str, change: NoteChange) -> Result<(), String> {
+    let store = store.ok_or("Note not saved: there is no database.")?;
+    match change {
+        NoteChange::Keep(note) => store.keep_note(key, &note),
+        NoteChange::Delete(id) => store.delete_note(key, &id),
+    }
+    .map_err(|e| format!("Note not saved: {e}"))
+}
+
+/// Keeps the ink and side notes that have come in while a save holds the worker, so that a crash
+/// during it loses none; every other job is put in `waiting`.
+fn keep_meanwhile(
     jobs: &Receiver<Job>,
     waiting: &mut VecDeque<Job>,
+    replies: &Sender<Reply>,
     store: Option<&Store>,
     renamed: &HashMap<String, String>,
 ) {
@@ -185,6 +211,12 @@ fn keep_ink_meanwhile(
             Job::Ink(key, notes) => {
                 if let Some(store) = store {
                     ink::keep(store, current(renamed, &key), notes);
+                }
+            }
+            Job::SideNote(key, change) => {
+                if let Err(e) = write_note(store, current(renamed, &key), change) {
+                    // The save's own reply, sent next, wakes the window.
+                    let _ = replies.send(Reply::NoteFailed(e));
                 }
             }
             other => waiting.push_back(other),
@@ -251,7 +283,8 @@ mod tests {
         let renamed = HashMap::from([("old".to_owned(), "new".to_owned())]);
         let mut waiting = VecDeque::new();
 
-        keep_ink_meanwhile(&jobs, &mut waiting, Some(&store), &renamed);
+        let (replies, _) = mpsc::channel();
+        keep_meanwhile(&jobs, &mut waiting, &replies, Some(&store), &renamed);
 
         assert_eq!(store.strokes("new").unwrap().len(), 2);
         assert!(matches!(waiting.make_contiguous(), [Job::Recent]));

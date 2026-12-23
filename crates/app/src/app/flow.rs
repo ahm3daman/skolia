@@ -18,6 +18,7 @@ mod faults;
 mod identity;
 /// Ink through to the database and the PDF.
 mod saved_ink;
+mod side_notes;
 
 struct Driven {
     ctx: egui::Context,

@@ -10,6 +10,8 @@ use crate::history::Anchor;
 use crate::search_state::SearchState;
 
 pub(super) const PAGE_GAP: f32 = 8.0;
+/// Room kept beside what a jump goes to.
+const MARGIN: f32 = 8.0;
 /// Render-width tiles are cached at, rounded to this many logical points, so a sub-pixel
 /// resize doesn't spuriously invalidate (and re-render) every visible tile.
 pub(super) const WIDTH_BUCKET: f32 = 20.0;
@@ -204,10 +206,33 @@ pub(super) fn jump_to_hit_offset(
     viewport: Vec2,
 ) -> Option<Vec2> {
     let hit = search.hits.get(search.current?)?;
-    let page = hit.page_index as usize;
+    jump_to_rect_offset(
+        layout,
+        hit.page_index,
+        *hit.rects.first()?,
+        page_sizes,
+        rotations,
+        current_offset,
+        viewport,
+    )
+}
+
+/// The scroll offset that brings `rect` on a page into view, likewise.
+///
+/// Sideways it moves only if some of `rect` is out of view.
+pub(super) fn jump_to_rect_offset(
+    layout: &Layout,
+    page_index: u32,
+    rect: (f32, f32, f32, f32),
+    page_sizes: &[(f32, f32)],
+    rotations: &HashMap<u32, u8>,
+    current_offset: Vec2,
+    viewport: Vec2,
+) -> Option<Vec2> {
+    let page = page_index as usize;
     let size = *page_sizes.get(page)?;
-    let turns = rotations.get(&hit.page_index).copied().unwrap_or(0);
-    let (left_pt, _, right_pt, top_pt) = turn_rect(*hit.rects.first()?, size, turns);
+    let turns = rotations.get(&page_index).copied().unwrap_or(0);
+    let (left_pt, _, right_pt, top_pt) = turn_rect(rect, size, turns);
     let page_h = turned(size, turns).1;
     let y = layout.offsets_y.get(page)? + (page_h - top_pt).max(0.0) * layout.scale;
     let target_y = (y - viewport.y * 0.3).clamp(0.0, (layout.total_height - viewport.y).max(0.0));
@@ -218,7 +243,10 @@ pub(super) fn jump_to_hit_offset(
     let target_x = if visible.contains(&left) && visible.contains(&right) {
         current_offset.x
     } else {
-        (left - viewport.x * 0.3).max(0.0)
+        // Further along if its end would be cut off, but never past its start. The margin
+        // keeps an outline round it in view.
+        let whole = (right + MARGIN - viewport.x).min(left - MARGIN);
+        (left - viewport.x * 0.3).max(whole).max(0.0)
     };
     Some(Vec2::new(target_x, target_y))
 }

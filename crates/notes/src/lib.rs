@@ -35,6 +35,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0004_palette.sql"),
     include_str!("../migrations/0005_ink.sql"),
     include_str!("../migrations/0006_identity.sql"),
+    include_str!("../migrations/0007_note_anchors.sql"),
 ];
 
 /// The open database.

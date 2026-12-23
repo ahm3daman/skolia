@@ -14,8 +14,8 @@ use crate::app::{State, ZoomMode};
 
 use super::layout::bucketed_render_width;
 use super::layout::{
-    anchor_at, anchored_offset, centred_x, compute_layout, jump_to_hit_offset, resized_offset,
-    zoomed_by, zoomed_in, zoomed_out, PageGeom, ACTUAL_SIZE_SCALE,
+    anchor_at, anchored_offset, centred_x, compute_layout, jump_to_hit_offset, jump_to_rect_offset,
+    resized_offset, screen_rect, zoomed_by, zoomed_in, zoomed_out, PageGeom, ACTUAL_SIZE_SCALE,
 };
 use super::overlays::{
     draw_search_highlights, handle_links, page_menu, show_back_button, show_save_error,
@@ -143,6 +143,28 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
             Vec2::new(viewport_w, state.view_height),
         );
         from_search = jump.is_some();
+    }
+
+    // A click on a side note: to its words, or to the top of its page.
+    if let Some((page, rect)) = state.notes.jump.take() {
+        let to = match rect {
+            Some(rect) => jump_to_rect_offset(
+                &layout,
+                page,
+                rect,
+                &page_sizes,
+                &state.rotations,
+                state.scroll_offset,
+                Vec2::new(viewport_w, state.view_height),
+            ),
+            None => layout.offsets_y.get(page as usize).map(|&top| {
+                // Clamped as the scroll area will, so a second click records nothing.
+                let max_y = (layout.total_height - state.view_height).max(0.0);
+                Vec2::new(state.scroll_offset.x, top.min(max_y))
+            }),
+        };
+        jump = to.or(jump);
+        from_search &= to.is_none();
     }
 
     let from_link = std::mem::take(&mut state.jump_from_link);
@@ -334,6 +356,12 @@ fn show_page(
     }
     ink::on_page(ui, state, page, &geom, &background);
     draw_search_highlights(ui, &state.search, page, &geom);
+    if let Some(words) = state.notes.outlined(page) {
+        let [r, g, b] = theme::NOTE_MARK;
+        let around = screen_rect(&geom, words).expand(3.0);
+        let line = (2.0, egui::Color32::from_rgb(r, g, b));
+        ui.painter().rect_stroke(around, 3.0, line);
+    }
     note_boxes::on_comments(ui, state, page, &geom);
     handle_links(ui, state, page, &geom);
     if !drawing {

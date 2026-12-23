@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 4 — Notes and library (plan approved, in `docs/phases/phase-4.md`)
-- Next task: F4.2 (side-notes panel)
-- Blocked on: nothing (owner to try the pen in S4's second window before F4.7)
+- Next task: F4.3 (handwritten notes)
+- Blocked on: nothing (owner to try side notes by hand, and the pen in S4's second window before F4.7)
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: F4.2 done: side notes on a page or selection, click to jump back; tested, owner's check by hand still to do.
 - 2026-12-23: F4.1 done: notes and ink follow renames, moves and saves; copies keep their own; a file changed elsewhere asks once (ADR-0012).
 - 2026-12-23: Spikes S4 (split and second window work; pen there untried) and S5 (go with RaTeX) done; large files split, `equations.pdf` added.
 - 2026-12-23: Phase 4 kicked off: plan approved with three owner decisions (copies, outside edits, dragged equations).

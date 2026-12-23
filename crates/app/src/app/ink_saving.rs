@@ -61,6 +61,8 @@ impl State {
     /// Opens another file, after writing this one's ink.
     pub fn open_file(&mut self, path: PathBuf) {
         self.flush_ink();
+        // Now, so the worker writes it before it reads the notes of the next file.
+        self.commit_note();
         // shortcut: a second pick before the first file is in clears this early; count them if
         // ink is ever lost that way.
         self.opening = true;

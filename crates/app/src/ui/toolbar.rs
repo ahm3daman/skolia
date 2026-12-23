@@ -53,6 +53,15 @@ pub(super) fn show(ui: &mut Ui, state: &mut State, scale: f32) -> Option<ZoomMod
         if pen.clicked() {
             brush_panel::hold(state, held.is_none().then_some(state.ink.last));
         }
+        ui.separator();
+        let open = state.notes.open;
+        if ui
+            .selectable_label(open, keymap::ActionId::SideNotes.label())
+            .clicked()
+        {
+            state.commit_note();
+            state.notes.open = !open;
+        }
         requested
     })
     .inner

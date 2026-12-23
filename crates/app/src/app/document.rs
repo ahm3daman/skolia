@@ -8,11 +8,14 @@ use crate::annotations;
 use crate::cache::TileCache;
 use crate::history::History;
 use crate::library::{Opened, Reply};
+use crate::notes_state::NoteChange;
 use crate::search_state::SearchState;
 
 impl State {
     /// Replaces the document on screen, dropping everything that belonged to the old one.
     fn show_document(&mut self, opened: Opened) {
+        // One typed between two quick picks, while `doc_key` is still its document's.
+        self.commit_note();
         if let Some(Ok((old, ..))) = self.opened.as_ref().map(|o| &o.doc) {
             self.engine.close(*old);
         }
@@ -34,6 +37,7 @@ impl State {
         self.tool = None;
         self.ink.clear();
         self.ink.load(opened.ink);
+        self.notes.load(opened.notes);
         self.area = None;
         crate::ui::note_editor::close(self);
         self.drag = None;
@@ -88,8 +92,26 @@ impl State {
                     pages,
                     written,
                 } => annotations::finished(self, doc, origin, &pages, written),
+                Reply::NoteFailed(why) => annotations::say(self, why),
             }
         }
+    }
+
+    /// Writes a change to the side notes.
+    pub fn write_note(&mut self, change: Option<NoteChange>) {
+        let Some(change) = change else {
+            return;
+        };
+        match self.doc_key.clone() {
+            Some(key) => self.library.side_note(key, change),
+            None => annotations::say(self, "Note not saved: the file could not be read.".into()),
+        }
+    }
+
+    /// Saves the side note being typed: the document or the panel is about to go.
+    pub fn commit_note(&mut self) {
+        let change = self.notes.commit();
+        self.write_note(change);
     }
 
     /// Sends the current page and zoom to be saved, if either has changed.

@@ -30,6 +30,10 @@ pub enum ActionId {
     AddTextBox,
     /// Highlight a rectangle dragged out on a page.
     AddAreaHighlight,
+    /// Shows or hides the side notes.
+    SideNotes,
+    /// A typed side note on the page or the selection.
+    AddSideNote,
     SaveNote,
     CancelNote,
     EditNote,
@@ -75,6 +79,8 @@ impl ActionId {
             | ActionId::Comment
             | ActionId::AddTextBox
             | ActionId::AddAreaHighlight
+            | ActionId::SideNotes
+            | ActionId::AddSideNote
             | ActionId::EditNote
             | ActionId::DeleteNote
             | ActionId::RemoveComment
@@ -134,6 +140,8 @@ impl ActionId {
             ActionId::Comment => "Comment",
             ActionId::AddTextBox => "Text box",
             ActionId::AddAreaHighlight => "Area highlight",
+            ActionId::SideNotes => "Notes",
+            ActionId::AddSideNote => "Note",
             ActionId::SaveNote => "Save",
             ActionId::CancelNote => "Cancel",
             ActionId::EditNote => "Edit",

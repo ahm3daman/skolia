@@ -13,7 +13,7 @@ use crate::annotations;
 use crate::app::State;
 use crate::selection::{self, Selection};
 
-use super::{note_editor, palette};
+use super::{note_editor, notes_panel, palette};
 
 const NUMBER_KEYS: [Key; 9] = [
     Key::Num1,
@@ -40,6 +40,8 @@ pub enum TextUse {
     Highlight(usize),
     /// A comment on its words.
     Comment,
+    /// A side note about them.
+    Note,
 }
 
 /// Selected text still waiting for pages that were never rendered.
@@ -149,6 +151,9 @@ fn buttons(ui: &mut Ui, colors: &mut Vec<PaletteColor>) -> (Option<TextUse>, boo
     let mut wanted = swatches.used.map(TextUse::Highlight);
     if ui.button(ActionId::Comment.label()).clicked() {
         wanted = Some(TextUse::Comment);
+    }
+    if ui.button(ActionId::AddSideNote.label()).clicked() {
+        wanted = Some(TextUse::Note);
     }
     let copy = ui
         .button(ActionId::Copy.label())
@@ -260,6 +265,20 @@ fn finish(ctx: &Context, state: &mut State, doc: DocHandle, selection: Selection
         }
         TextUse::Highlight(slot) => annotations::highlight(state, doc, selection, slot),
         TextUse::Comment => note_editor::comment_on(ctx, state, selection),
+        TextUse::Note => {
+            // Tied to where the selection begins; the box covers its lines on that page.
+            let page = selection.start().0;
+            let rect = state.text.get(&page).and_then(|chars| {
+                let selected = &chars[selection.range_on(page, chars.len())];
+                selection::line_rects(selected)
+                    .into_iter()
+                    .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
+            });
+            notes_panel::start(state, page, rect, selection::search_query(&text));
+            // Or the number keys would still highlight it while the note is typed.
+            state.selection = None;
+            ctx.request_repaint();
+        }
     }
 }
 

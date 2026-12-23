@@ -249,7 +249,8 @@
    "group": "notes",
    "phase": 4,
    "done_when": "Typed notes tied to page/selection; click a note to jump to its place.",
-   "status": "planned"
+   "status": "done",
+   "note": "A window test goes from a selection to a note and back, also on a turned page and after reopening. Notes live in the database, not the PDF; the owner has not yet tried the feel by hand."
   },
   {
    "id": "F4.3",

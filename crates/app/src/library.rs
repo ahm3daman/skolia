@@ -8,10 +8,11 @@ use std::thread::{self, JoinHandle};
 
 use eframe::egui::Context;
 use engine::{DocHandle, EngineError, EngineHandle};
-use notes::{PaletteColor, Position, StoredStroke};
+use notes::{PaletteColor, Position, SideNote, StoredStroke};
 
 use crate::app::DocContents;
 use crate::ink_state::Note;
+use crate::notes_state::NoteChange;
 
 mod change;
 mod ink;
@@ -33,6 +34,8 @@ pub struct Opened {
     /// The key this path had before another program changed it, if its notes are to be asked
     /// about.
     pub changed_from: Option<String>,
+    /// Its side notes; `None` if there is no database to keep any in.
+    pub notes: Option<Vec<SideNote>>,
 }
 
 /// What the worker sends back.
@@ -42,6 +45,8 @@ pub enum Reply {
     Recent(Vec<PathBuf>),
     /// The highlight colours the reader chose before.
     Palette(Vec<PaletteColor>),
+    /// A side note could not be written, and why.
+    NoteFailed(String),
     Saved {
         doc: DocHandle,
         origin: Origin,
@@ -58,6 +63,7 @@ enum Job {
     Rotate(String, u32, u8),
     Change(Box<Saving>),
     Ink(String, Vec<Note>),
+    SideNote(String, NoteChange),
     Palette,
     SetPalette(Vec<PaletteColor>),
     /// The answer to whether a changed file gets the notes of its old content.
@@ -115,6 +121,11 @@ impl Library {
     /// Keeps what happened to the ink of the document with this key.
     pub fn note_ink(&self, key: String, notes: Vec<Note>) {
         self.send(Job::Ink(key, notes));
+    }
+
+    /// Writes a change to the side notes of the document with this key.
+    pub fn side_note(&self, key: String, change: NoteChange) {
+        self.send(Job::SideNote(key, change));
     }
 
     /// Answers for the changed file at `path`: with `from`, it takes that key's notes; without,
