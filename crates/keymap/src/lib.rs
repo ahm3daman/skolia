@@ -16,6 +16,10 @@ pub enum ActionId {
     FindClose,
     Back,
     Forward,
+    /// The next letter pressed stands for the place on screen.
+    SetMark,
+    /// The next letter pressed goes to its place.
+    GoToMark,
     /// Shows where a link goes, on hover or right-click, without going there.
     PreviewLink,
     QuickOpen,
@@ -172,11 +176,13 @@ impl ActionId {
             ActionId::FindClose => "Esc",
             ActionId::Back => "Alt+Left",
             ActionId::Forward => "Alt+Right",
+            ActionId::SetMark => "M",
+            ActionId::GoToMark => "'",
             ActionId::QuickOpen => "Ctrl+P",
             ActionId::Library => "Ctrl+L",
             ActionId::BrushPen => "P",
             ActionId::BrushPencil => "Shift+P",
-            ActionId::BrushMarker => "M",
+            ActionId::BrushMarker => "Shift+M",
             ActionId::BrushEraser => "E",
             ActionId::PenErase => "X",
         }
@@ -197,6 +203,8 @@ impl ActionId {
             ActionId::FindClose => "Close find",
             ActionId::Back => "Back",
             ActionId::Forward => "Forward",
+            ActionId::SetMark => "Set mark",
+            ActionId::GoToMark => "Go to mark",
             ActionId::PreviewLink => "Link preview",
             ActionId::QuickOpen => "Quick open",
             ActionId::Library => "Library",

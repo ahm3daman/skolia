@@ -8,7 +8,9 @@ use std::thread::{self, JoinHandle};
 
 use eframe::egui::Context;
 use engine::{DocHandle, EngineError, EngineHandle};
-use notes::{Listing, NoteFilter, PaletteColor, Paper, Position, Query, SideNote, StoredStroke};
+use notes::{
+    Listing, NoteFilter, PaletteColor, Paper, PlaceMark, Position, Query, SideNote, StoredStroke,
+};
 
 use crate::app::DocContents;
 use crate::clips::Picture;
@@ -45,6 +47,8 @@ pub struct Opened {
     pub filter: NoteFilter,
     /// The pictures on its notebook pages.
     pub pictures: Vec<Picture>,
+    /// The places the reader has given a letter.
+    pub marks: Vec<PlaceMark>,
 }
 
 /// What the worker sends back.
@@ -163,7 +167,7 @@ impl Library {
         self.send(Job::Ink(key, notes));
     }
 
-    /// Writes a change to the side notes of the document with this key.
+    /// Writes a change to the side notes or marks of the document with this key.
     pub fn side_note(&self, key: String, change: NoteChange) {
         self.send(Job::SideNote(key, change));
     }

@@ -20,6 +20,7 @@ mod library;
 mod links;
 mod notebook;
 mod panes;
+mod place_marks;
 /// Ink through to the database and the PDF.
 mod saved_ink;
 mod side_notes;

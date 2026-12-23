@@ -11,6 +11,7 @@ mod filter;
 mod identity;
 mod ink;
 mod library;
+mod marks;
 mod notebook;
 mod palette;
 mod positions;
@@ -21,6 +22,7 @@ pub use crate::filter::NoteFilter;
 pub use crate::identity::{doc_key, Identity};
 pub use crate::ink::{Status, StoredStroke};
 pub use crate::library::{Entry, Hit, Listing, Query};
+pub use crate::marks::PlaceMark;
 pub use crate::notebook::Paper;
 pub use crate::palette::PaletteColor;
 pub use crate::positions::Position;
@@ -48,6 +50,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0009_note_filters.sql"),
     include_str!("../migrations/0010_library.sql"),
     include_str!("../migrations/0011_clips.sql"),
+    include_str!("../migrations/0012_marks.sql"),
 ];
 
 /// The open database.

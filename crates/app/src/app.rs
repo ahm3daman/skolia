@@ -22,6 +22,7 @@ use crate::ui::library::LibraryView;
 use crate::ui::link_card::{LinkCard, LinkHover};
 use crate::ui::note_boxes::Drag;
 use crate::ui::note_editor::Editor;
+use crate::ui::place_marks::PlaceMarks;
 use crate::ui::quick_open::QuickOpen;
 use crate::ui::selection_bar::PendingText;
 use notes::{PaletteColor, Position};
@@ -102,8 +103,10 @@ pub struct State {
     pub jump_to_page: Option<u32>,
     /// Set with `jump_to_page` when the jump came from clicking a link in a page.
     pub jump_from_link: bool,
-    /// Set with `jump_to_page` when a link names a point on that page.
+    /// Set with `jump_to_page` when a link or a lettered mark names a point on that page.
     pub jump_place: Option<(f32, f32)>,
+    /// The lettered marks, and the key that waits for a letter.
+    pub place_marks: PlaceMarks,
     /// Set by the page list each frame for the card that shows a link's target.
     pub link_hover: Option<LinkHover>,
     pub link_card: Option<LinkCard>,
@@ -226,6 +229,7 @@ impl SkoliaApp {
                 jump_to_page: None,
                 jump_from_link: false,
                 jump_place: None,
+                place_marks: PlaceMarks::default(),
                 link_hover: None,
                 link_card: None,
                 history: History::default(),
@@ -279,6 +283,8 @@ impl SkoliaApp {
     fn frame(&mut self, ctx: &eframe::egui::Context) {
         self.state.poll_library();
         crate::ui::dock::keep_focus(ctx);
+        // Before everything else that takes keys: an awaited letter is for the mark alone.
+        crate::ui::place_marks::show(ctx, &mut self.state);
         crate::ui::quick_open::show(ctx, &mut self.state);
         crate::ui::library::show(ctx, &mut self.state);
         // Before the notebook and the pages, which both take the pen.

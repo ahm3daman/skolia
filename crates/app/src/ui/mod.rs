@@ -19,6 +19,7 @@ pub(crate) mod notebook_window;
 pub mod notes_panel;
 mod overlays;
 pub mod palette;
+pub mod place_marks;
 pub mod quick_open;
 mod scroll;
 mod select;

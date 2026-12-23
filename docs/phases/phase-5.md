@@ -12,7 +12,7 @@
 
 ### F5.2 · Marks (M + letter, ' + letter)
 - Done when: Set and jump to lettered marks across the document.
-- Status: planned
+- Status: done
 
 ### F5.3 · Right-click search (arXiv, Scholar, Wikipedia)
 - Done when: Selection context menu opens the search in the default browser.
@@ -77,6 +77,8 @@
 - F5.1: right-click a link: the card and the menu show side by side. Repeat in Sepia, Dim and Dark.
 - F5.1: bring the pen near a link: no card, and it draws over the link as before.
 - F5.1: click a link: it lands on the exact place, a third of the way down, and Back returns.
+- F5.2: press `M` then a letter, scroll far away, press `'` then the letter: you are back where you were, and Alt+Left returns. Is the message at the bottom easy to see, and does it stay long enough (2.5 s)?
+- F5.2: `M` and `'` work on your own keyboard layouts, the Arabic one too if you use it; `Shift+M` takes up the marker.
 
 Not planned: OCR of handwriting, languages other than English, choosing your own search sites.
 

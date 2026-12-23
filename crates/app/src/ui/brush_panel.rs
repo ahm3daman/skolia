@@ -39,7 +39,7 @@ pub(crate) fn keys(ctx: &Context, state: &mut State) {
     let pressed = [
         (Modifiers::SHIFT, Key::P, Kind::Pencil),
         (Modifiers::NONE, Key::P, Kind::Pen),
-        (Modifiers::NONE, Key::M, Kind::Marker),
+        (Modifiers::SHIFT, Key::M, Kind::Marker),
         (Modifiers::NONE, Key::E, Kind::Eraser),
     ]
     .into_iter()

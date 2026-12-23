@@ -84,6 +84,13 @@ pub(super) fn run(
                     (Some(store), Some(key)) => clips::load(store, key),
                     _ => Vec::new(),
                 };
+                let marks = match (&store, &key) {
+                    (Some(store), Some(key)) => store.marks(key).unwrap_or_else(|e| {
+                        eprintln!("could not read the marks: {e}");
+                        Vec::new()
+                    }),
+                    _ => Vec::new(),
+                };
                 let doc = engine.open(path.clone()).map(|(handle, info)| {
                     if let (Some(store), Some(key)) = (&store, &key) {
                         let title = info.title.as_deref().unwrap_or_default();
@@ -105,6 +112,7 @@ pub(super) fn run(
                     paper,
                     filter,
                     pictures,
+                    marks,
                 }))
             }
             Job::Cut(job) => {
@@ -289,13 +297,15 @@ fn identify(store: Option<&Store>, path: &Path) -> (Option<String>, Option<Strin
 }
 
 fn write_note(store: Option<&Store>, key: &str, change: NoteChange) -> Result<(), String> {
-    let store = store.ok_or("Note not saved: there is no database.")?;
+    let what = change.name();
+    let store = store.ok_or_else(|| format!("{what} not saved: there is no database."))?;
     match change {
         NoteChange::Keep(note) => store.keep_note(key, &note),
         NoteChange::Delete(id) => store.delete_note(key, &id),
         NoteChange::Filter(filter) => store.set_note_filter(key, &filter),
+        NoteChange::Mark(mark) => store.set_mark(key, mark),
     }
-    .map_err(|e| format!("Note not saved: {e}"))
+    .map_err(|e| format!("{what} not saved: {e}"))
 }
 
 /// Keeps the ink and side notes that have come in while a save holds the worker, so that a crash

@@ -21,7 +21,7 @@ pub fn show(ctx: &egui::Context, state: &mut State) {
         .anchor(Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .show(ctx, |ui| {
             ui.label(
-                "Bring along the notes, drawings, turned pages, folder and tags it had before?",
+                "Bring along the notes, drawings, marks, turned pages, folder and tags it had before?",
             );
             ui.horizontal(|ui| {
                 if ui.button(BRING).clicked() {

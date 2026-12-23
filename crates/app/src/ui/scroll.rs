@@ -12,6 +12,8 @@ use super::layout::{turn_rect, turned, Layout};
 
 /// Room kept beside what a jump goes to.
 const MARGIN: f32 = 8.0;
+/// How far across and down the view a jump puts its place.
+pub(super) const LANDS_AT: f32 = 0.3;
 
 /// Which page, and how far across and down it, a content-space point falls on.
 pub(super) fn anchor_at(layout: &Layout, content: Vec2) -> Anchor {
@@ -105,7 +107,8 @@ pub(super) fn jump_to_rect_offset(
     let (left_pt, _, right_pt, top_pt) = turn_rect(rect, size, turns);
     let page_h = turned(size, turns).1;
     let y = layout.offsets_y.get(page)? + (page_h - top_pt).max(0.0) * layout.scale;
-    let target_y = (y - viewport.y * 0.3).clamp(0.0, (layout.total_height - viewport.y).max(0.0));
+    let max_y = (layout.total_height - viewport.y).max(0.0);
+    let target_y = (y - viewport.y * LANDS_AT).clamp(0.0, max_y);
     // Only move sideways if the hit would be out of view (a turned page can be wider).
     let left = layout.x_offsets[page] + left_pt * layout.scale;
     let right = layout.x_offsets[page] + right_pt * layout.scale;
@@ -116,7 +119,7 @@ pub(super) fn jump_to_rect_offset(
         // Further along if its end would be cut off, but never past its start. The margin
         // keeps an outline round it in view.
         let whole = (right + MARGIN - viewport.x).min(left - MARGIN);
-        (left - viewport.x * 0.3).max(whole).max(0.0)
+        (left - viewport.x * LANDS_AT).max(whole).max(0.0)
     };
     Some(Vec2::new(target_x, target_y))
 }

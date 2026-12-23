@@ -3,7 +3,13 @@ use std::path::{Path, PathBuf};
 use ink::{Brush, Kind, Sample, Stroke};
 
 use super::*;
-use crate::{Position, SideNote, Status};
+use crate::{PlaceMark, Position, SideNote, Status};
+
+const MARK: PlaceMark = PlaceMark {
+    letter: 'A',
+    page: 4,
+    at: (72.0, 500.5),
+};
 
 fn side_note() -> SideNote {
     SideNote {
@@ -58,6 +64,7 @@ impl Folder {
         self.draw(key, "a");
         self.store.ink_saved(key, ["a"], []).unwrap();
         self.store.set_rotation(key, 0, 1).unwrap();
+        self.store.set_mark(key, MARK).unwrap();
     }
 
     fn ink(&self, key: &str) -> Vec<(String, Status)> {
@@ -65,9 +72,10 @@ impl Folder {
         strokes.into_iter().map(|s| (s.id, s.status)).collect()
     }
 
-    /// Notes, saved stroke and turned page, as [`annotate`] left them.
+    /// Notes, mark, saved stroke and turned page, as [`annotate`] left them.
     fn has_all(&self, key: &str) -> bool {
         self.store.notes(key).unwrap() == [side_note()]
+            && self.store.marks(key).unwrap() == [MARK]
             && self.ink(key).contains(&("a".into(), Status::Saved))
             && self.store.rotations(key).unwrap() == [(0, 1)]
     }
@@ -249,6 +257,29 @@ fn a_file_another_program_changed_is_asked_about_until_answered() {
         assert!(folder.store.rotations(&now).unwrap().contains(&(5, 2)));
         assert_eq!(folder.has_all(&old), !bring);
     }
+}
+
+#[test]
+fn marks_alone_are_asked_about_and_a_brought_one_wins_over_a_new_one() {
+    let folder = Folder::new();
+    let path = folder.write("a.pdf", b"one");
+    let old = folder.open(&path).key;
+    folder.store.set_mark(&old, MARK).unwrap();
+    std::fs::write(&path, b"changed elsewhere").unwrap();
+    let asked = folder.open(&path);
+    assert_eq!(asked.changed_from.as_deref(), Some(old.as_str()));
+    let early = |letter| PlaceMark {
+        letter,
+        page: 0,
+        at: (1.0, 2.0),
+    };
+    for letter in ['A', 'B'] {
+        folder.store.set_mark(&asked.key, early(letter)).unwrap();
+    }
+    // Marks of its own do not withdraw the question.
+    assert_eq!(folder.open(&path), asked);
+    folder.store.answer(&asked.key, &path, Some(&old)).unwrap();
+    assert_eq!(folder.store.marks(&asked.key).unwrap(), [MARK, early('B')]);
 }
 
 #[test]

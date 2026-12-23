@@ -2,7 +2,7 @@
 //! send to the database; nothing here touches it.
 
 use eframe::egui::Id;
-use notes::{NoteFilter, Paper, SideNote};
+use notes::{NoteFilter, Paper, PlaceMark, SideNote};
 
 use crate::clips::Picture;
 use crate::maths::Maths;
@@ -14,6 +14,17 @@ pub enum NoteChange {
     Keep(SideNote),
     Delete(String),
     Filter(NoteFilter),
+    Mark(PlaceMark),
+}
+
+impl NoteChange {
+    /// What to call it if it cannot be written.
+    pub fn name(&self) -> &'static str {
+        match self {
+            NoteChange::Mark(_) => "Mark",
+            _ => "Note",
+        }
+    }
 }
 
 /// The note being typed: new if `list` has none of its id.

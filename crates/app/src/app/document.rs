@@ -10,6 +10,7 @@ use crate::history::History;
 use crate::library::{Opened, Reply};
 use crate::notes_state::NoteChange;
 use crate::search_state::SearchState;
+use crate::ui::place_marks::PlaceMarks;
 
 impl State {
     /// Replaces the document on screen, dropping everything that belonged to the old one.
@@ -39,6 +40,7 @@ impl State {
         self.ink.load(opened.ink);
         self.notes.load(opened.notes, opened.paper, opened.filter);
         self.notes.pictures = opened.pictures;
+        self.place_marks = PlaceMarks::new(opened.marks);
         self.area = None;
         crate::ui::note_editor::close(self);
         self.drag = None;
@@ -118,14 +120,20 @@ impl State {
         }
     }
 
-    /// Writes a change to the side notes.
+    /// Writes a change to the side notes or the marks.
     pub fn write_note(&mut self, change: Option<NoteChange>) {
         let Some(change) = change else {
             return;
         };
         match self.doc_key.clone() {
             Some(key) => self.library.side_note(key, change),
-            None => annotations::say(self, "Note not saved: the file could not be read.".into()),
+            None => {
+                let what = change.name();
+                annotations::say(
+                    self,
+                    format!("{what} not saved: the file could not be read."),
+                );
+            }
         }
     }
 

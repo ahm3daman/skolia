@@ -312,7 +312,8 @@
    "group": "tools",
    "phase": 5,
    "done_when": "Set and jump to lettered marks across the document.",
-   "status": "planned"
+   "status": "done",
+   "note": "26 marks per document, capital or small letter alike, kept in SQLite with the exact place and carried along like notes (ADR-0012); the marker brush is now on Shift+M. Storage, key and window tests cover zoomed and turned pages, saving, renaming and reopening; the owner has yet to try it by hand."
   },
   {
    "id": "F5.3",

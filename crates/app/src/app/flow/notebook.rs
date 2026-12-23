@@ -42,7 +42,7 @@ fn handwriting_comes_back_with_every_sample_and_never_reaches_the_pdf() {
     window.rest();
     let middle = paper(&window);
     window.pen_stroke(middle - vec2(100.0, 40.0), middle + vec2(80.0, -20.0));
-    window.key(Key::M, Modifiers::NONE);
+    window.key(Key::M, Modifiers::SHIFT);
     window.drag(middle - vec2(100.0, -40.0), middle + vec2(80.0, 40.0));
     window.rest();
     let written = strokes(&window, NOTEBOOK);
