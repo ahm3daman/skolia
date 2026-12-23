@@ -124,7 +124,7 @@ _Gate: Strokes follow pressure with no visible lag, the barrel button erases, an
 _Gate: Moving or renaming a PDF keeps its notes; the notebook works as panel, tab and side by side._
 
 - [x] **F4.1** Notes database linked by file hash — `done` · Notes and library — Tests cover rename, move, our saves, a crash mid-save, identical copies, large look-alikes, another program's edit and a version-5 database (ADR-0012). A copy made outside Skolia and never opened in it is unknown to the database.
-- [x] **F4.2** Side-notes panel — `done` · Notes and library — A window test goes from a selection to a note and back, also on a turned page and after reopening. Notes live in the database, not the PDF; the owner has not yet tried the feel by hand.
+- [x] **F4.2** Side-notes panel — `done` · Notes and library — A window test goes from a selection to a note and back, also on a turned page and after reopening. Notes live in the database, not the PDF; the owner tried it by hand (2026-12-23).
 - [ ] **F4.3** Handwritten notes — `planned` · Notes and library
 - [ ] **F4.4** LaTeX in notes — `planned` · Notes and library
 - [ ] **F4.5** Notes filters — `planned` · Notes and library
