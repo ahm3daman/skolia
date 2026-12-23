@@ -12,6 +12,7 @@ use notes::PaletteColor;
 use crate::annotations;
 use crate::app::State;
 use crate::selection::{self, Selection};
+use crate::web_search::Site;
 
 use super::{note_editor, notes_panel, palette};
 
@@ -36,6 +37,8 @@ const GAP_BELOW: f32 = 18.0;
 pub enum TextUse {
     Copy,
     Search,
+    /// Look it up on this website, in the system browser.
+    Web(Site),
     /// Highlight in this palette colour, counted from 0.
     Highlight(usize),
     /// A comment on its words.
@@ -63,6 +66,9 @@ impl Drop for PendingText {
 pub(super) fn show(ui: &mut Ui, state: &mut State, doc: DocHandle, lines: &[Rect], area: Rect) {
     let ctx = &ui.ctx().clone();
     poll(ctx, state, doc);
+    if let Some((selection, site)) = state.web_request.take() {
+        start(ctx, state, doc, selection, TextUse::Web(site));
+    }
 
     let Some(current) = state.selection else {
         return;
@@ -263,6 +269,11 @@ fn finish(ctx: &Context, state: &mut State, doc: DocHandle, selection: Selection
             // The find bar is drawn above the pages, so it shows from the next frame.
             ctx.request_repaint();
         }
+        TextUse::Web(site) => match site.url(&text) {
+            // egui hands it to the default browser; the app itself stays off the network.
+            Some(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
+            None => state.place_marks.say(ctx, "No words to search for".into()),
+        },
         TextUse::Highlight(slot) => annotations::highlight(state, doc, selection, slot),
         TextUse::Comment => note_editor::comment_on(ctx, state, selection),
         TextUse::Note => {

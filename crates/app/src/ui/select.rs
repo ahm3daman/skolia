@@ -120,6 +120,27 @@ fn char_at(state: &State, page: u32, geom: &PageGeom, pos: Pos2) -> Option<TextP
     selection::hit(state.text.get(&page)?, x, y).map(|index| (page, index))
 }
 
+/// The selection, if `pos` is on its part of `page`.
+pub(super) fn selection_under(
+    state: &State,
+    page: u32,
+    geom: &PageGeom,
+    pos: Pos2,
+) -> Option<Selection> {
+    let current = state.selection?;
+    let chars = state.text.get(&page)?;
+    let selected = &chars[current.range_on(page, chars.len())];
+    let (x, y) = page_point(geom, pos);
+    selection::line_rects(selected)
+        .into_iter()
+        .any(|(left, bottom, right, top)| {
+            // Padded to close the gap between lines.
+            let pad = (top - bottom) * 0.25;
+            (left..=right).contains(&x) && (bottom - pad..=top + pad).contains(&y)
+        })
+        .then_some(current)
+}
+
 /// The word under `pos`, as a selection.
 pub(super) fn word_under(
     state: &State,

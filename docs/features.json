@@ -321,7 +321,8 @@
    "group": "tools",
    "phase": 5,
    "done_when": "Selection context menu opens the search in the default browser.",
-   "status": "planned"
+   "status": "done",
+   "note": "Right-clicking the selected words offers arXiv, Google Scholar and Wikipedia; the app only hands the address to the system browser, on that click. Unit and window tests check the exact addresses, odd characters, split words and selections over links and highlights; the owner has yet to see a real browser open."
   },
   {
    "id": "F5.4",

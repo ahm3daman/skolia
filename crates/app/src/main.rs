@@ -14,6 +14,7 @@ mod search_state;
 mod selection;
 mod touchpad;
 mod ui;
+mod web_search;
 
 use std::path::{Path, PathBuf};
 

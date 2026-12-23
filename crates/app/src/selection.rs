@@ -53,11 +53,16 @@ pub fn selected_text(selection: Selection, text: &HashMap<u32, Vec<TextChar>>) -
         .filter_map(|page| {
             let chars = text.get(&page)?;
             let selected = &chars[selection.range_on(page, chars.len())];
-            // Pdfium puts U+0002 where it joined a word hyphenated across two lines.
-            let shown = selected
-                .iter()
-                .map(|c| c.ch)
-                .filter(|&ch| matches!(ch, '\n' | '\t') || !(ch.is_control() || ch == '\u{FFFE}'));
+            let shown = selected.iter().enumerate().filter_map(|(i, c)| match c.ch {
+                // Pdfium puts U+0002 for the hyphen where it joined a word split across two lines.
+                // Before a capital or a digit it is the word's own ("Navier-Stokes").
+                '\u{2}' => {
+                    let next = selected.get(i + 1)?.ch;
+                    (next.is_uppercase() || next.is_numeric()).then_some('-')
+                }
+                '\n' | '\t' => Some(c.ch),
+                ch => (!ch.is_control() && ch != '\u{FFFE}').then_some(ch),
+            });
             Some(shown.collect())
         })
         .collect();
@@ -288,6 +293,23 @@ mod tests {
         text.insert(1, line("middle", 0.0, 0.0));
         assert_eq!(missing_pages(selection, &text), [0u32; 0]);
         assert_eq!(selected_text(selection, &text), "example\nof\nmiddle\nen");
+    }
+
+    #[test]
+    fn a_word_split_across_lines_keeps_only_a_hyphen_of_its_own() {
+        let shown = |words: &str| {
+            let chars = line(words, 0.0, 0.0);
+            let all = Selection {
+                anchor: (0, 0),
+                head: (0, chars.len() - 1),
+            };
+            selected_text(all, &HashMap::from([(0, chars)]))
+        };
+        assert_eq!(shown("gravi\u{2}tational"), "gravitational");
+        assert_eq!(shown("Navier\u{2}Stokes"), "Navier-Stokes");
+        assert_eq!(shown("COVID\u{2}19"), "COVID-19");
+        // Selected only as far as the end of the line.
+        assert_eq!(shown("gravi\u{2}"), "gravi");
     }
 
     #[test]

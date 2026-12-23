@@ -3,11 +3,11 @@
 use super::*;
 
 /// The links of the first page of `links.pdf`, in its points.
-const EQUATION: (f32, f32) = (210.0, 683.0);
+pub(super) const EQUATION: (f32, f32) = (210.0, 683.0);
 const FIGURE: (f32, f32) = (215.0, 653.0);
 const APPENDIX: (f32, f32) = (170.0, 593.0);
 
-fn window() -> (tempfile::TempDir, Driven) {
+pub(super) fn window() -> (tempfile::TempDir, Driven) {
     let (dir, _path, mut window) = open("links.pdf");
     // Until the page list has stopped moving into place.
     window.until("the renders", |s| {
@@ -18,7 +18,7 @@ fn window() -> (tempfile::TempDir, Driven) {
 }
 
 /// Where a point of the first page is on screen. It is centred, as the turned page is wider.
-fn on_screen(window: &Driven, (x, y): (f32, f32)) -> Pos2 {
+pub(super) fn on_screen(window: &Driven, (x, y): (f32, f32)) -> Pos2 {
     let state = &window.app.state;
     let view = state.brush_area.expect("the page list");
     let scale = state.last_viewport.expect("a viewport").x / 612.0;

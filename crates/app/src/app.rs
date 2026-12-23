@@ -25,6 +25,7 @@ use crate::ui::note_editor::Editor;
 use crate::ui::place_marks::PlaceMarks;
 use crate::ui::quick_open::QuickOpen;
 use crate::ui::selection_bar::PendingText;
+use crate::web_search::Site;
 use notes::{PaletteColor, Position};
 use theme::PageMode;
 
@@ -135,6 +136,10 @@ pub struct State {
     pub marks: HashMap<u32, Vec<Mark>>,
     /// The annotation that was under the last right-click, with its page.
     pub menu_mark: Option<(u32, Mark)>,
+    /// The selection, if it was under the last right-click.
+    pub menu_selection: Option<Selection>,
+    /// Words to look up on a website, set by that menu and taken up in the same frame.
+    pub web_request: Option<(Selection, Site)>,
     /// What the next click or drag on a page makes: a text box or an area highlight.
     pub tool: Option<MarkKind>,
     /// The brush in hand and the ink drawn so far.
@@ -244,6 +249,8 @@ impl SkoliaApp {
                 changing: false,
                 marks: HashMap::new(),
                 menu_mark: None,
+                menu_selection: None,
+                web_request: None,
                 tool: None,
                 ink: InkState::new(),
                 area: None,

@@ -34,6 +34,7 @@ impl State {
         self.links.clear();
         self.marks.clear();
         self.menu_mark = None;
+        self.menu_selection = None;
         self.changing = false;
         self.tool = None;
         self.ink.clear();

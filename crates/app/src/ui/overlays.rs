@@ -8,11 +8,13 @@ use theme::PageMode;
 use crate::annotations;
 use crate::app::State;
 use crate::search_state::SearchState;
+use crate::web_search::Site;
 
 use super::layout::{screen_rect, Layout, PageGeom};
 use super::link_card::LinkHover;
 use super::note_editor;
 use super::scroll::{anchor_at, anchored_offset};
+use super::select::selection_under;
 
 /// Highlight fill for a search hit that isn't the current one.
 fn hit_fill() -> egui::Color32 {
@@ -58,8 +60,8 @@ fn mark_under<'a>(marks: &'a [Mark], geom: &PageGeom, pos: Pos2) -> Option<&'a M
     })
 }
 
-/// The right-click menu of a page: editing or removing what was clicked, and rotating. Returns
-/// where it is on screen while open.
+/// The right-click menu of a page: looking up the selection or editing or removing the annotation
+/// that was clicked, and rotating. Returns where it is on screen while open.
 pub(super) fn page_menu(
     response: &egui::Response,
     state: &mut State,
@@ -67,14 +69,26 @@ pub(super) fn page_menu(
     geom: &PageGeom,
 ) -> Option<egui::Rect> {
     if response.secondary_clicked() {
-        state.menu_mark = response.interact_pointer_pos().and_then(|pos| {
+        let at = response.interact_pointer_pos();
+        state.menu_mark = at.and_then(|pos| {
             let mark = mark_under(state.marks.get(&page)?, geom, pos)?;
             Some((page, mark.clone()))
         });
+        state.menu_selection = at.and_then(|pos| selection_under(state, page, geom, pos));
     }
     // Taken from inside: egui only returns the menu on the frame it closes.
     let mut shown = None;
     response.context_menu(|ui| {
+        if let Some(selection) = state.menu_selection {
+            for site in Site::ALL {
+                if ui.button(site.action().label()).clicked() {
+                    state.web_request = Some((selection, site));
+                    ui.close_menu();
+                    ui.ctx().request_repaint();
+                }
+            }
+            ui.separator();
+        }
         let here = state.menu_mark.as_ref().filter(|(p, _)| *p == page);
         if let Some((_, mark)) = here {
             let action = match mark.kind {

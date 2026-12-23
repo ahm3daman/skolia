@@ -40,6 +40,10 @@ pub enum ActionId {
     RotateLeft,
     Copy,
     SearchSelection,
+    /// Looks the selected words up on a website, in the system browser.
+    SearchArxiv,
+    SearchScholar,
+    SearchWikipedia,
     /// Comment on the selected or highlighted words.
     Comment,
     AddTextBox,
@@ -127,6 +131,9 @@ impl ActionId {
             | ActionId::RotateRight
             | ActionId::RotateLeft
             | ActionId::SearchSelection
+            | ActionId::SearchArxiv
+            | ActionId::SearchScholar
+            | ActionId::SearchWikipedia
             | ActionId::Comment
             | ActionId::AddTextBox
             | ActionId::AddAreaHighlight
@@ -222,6 +229,9 @@ impl ActionId {
             ActionId::RotateLeft => "Rotate page left",
             ActionId::Copy => "Copy",
             ActionId::SearchSelection => "Search",
+            ActionId::SearchArxiv => "Search arXiv",
+            ActionId::SearchScholar => "Search Google Scholar",
+            ActionId::SearchWikipedia => "Search Wikipedia",
             ActionId::Comment => "Comment",
             ActionId::AddTextBox => "Text box",
             ActionId::AddAreaHighlight => "Area highlight",

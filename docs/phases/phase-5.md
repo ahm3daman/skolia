@@ -16,7 +16,7 @@
 
 ### F5.3 · Right-click search (arXiv, Scholar, Wikipedia)
 - Done when: Selection context menu opens the search in the default browser.
-- Status: planned
+- Status: done
 
 ### F5.4 · Split view
 - Done when: Two places in one PDF (or two PDFs) side by side, each with its own position.
@@ -79,6 +79,8 @@
 - F5.1: click a link: it lands on the exact place, a third of the way down, and Back returns.
 - F5.2: press `M` then a letter, scroll far away, press `'` then the letter: you are back where you were, and Alt+Left returns. Is the message at the bottom easy to see, and does it stay long enough (2.5 s)?
 - F5.2: `M` and `'` work on your own keyboard layouts, the Arabic one too if you use it; `Shift+M` takes up the marker.
+- F5.3: select a few words, right-click them and try each of the three searches: your default browser opens the right page with the right words. (No test opens a real browser, so this is the only check that one opens.)
+- F5.3: the same with a word split by a hyphen at the end of a line, and with accents or symbols such as `&` in the selection.
 
 Not planned: OCR of handwriting, languages other than English, choosing your own search sites.
 

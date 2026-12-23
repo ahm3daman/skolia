@@ -25,6 +25,7 @@ mod place_marks;
 mod saved_ink;
 mod side_notes;
 mod sidebar;
+mod web_search;
 
 struct Driven {
     ctx: egui::Context,
@@ -34,6 +35,8 @@ struct Driven {
     size: egui::Vec2,
     /// What the last frame painted.
     painted: Vec<egui::epaint::ClippedShape>,
+    /// Every address the app has asked the system browser to open. Nothing here opens them.
+    opened_urls: Vec<String>,
 }
 
 /// Where `text` is painted in `shape`.
@@ -62,7 +65,10 @@ impl Driven {
             events,
             ..Default::default()
         };
-        self.painted = self.ctx.run(input, |ctx| self.app.frame(ctx)).shapes;
+        let output = self.ctx.run(input, |ctx| self.app.frame(ctx));
+        self.painted = output.shapes;
+        let url = output.platform_output.open_url.map(|open| open.url);
+        self.opened_urls.extend(url);
     }
 
     /// Long enough for the next click not to count as a double click.
@@ -179,6 +185,7 @@ fn open_at(path: &std::path::Path, db: Option<PathBuf>) -> Driven {
         frames: 0,
         size: vec2(800.0, 640.0),
         painted: Vec::new(),
+        opened_urls: Vec::new(),
     };
     window.until("the page", rendered);
     window

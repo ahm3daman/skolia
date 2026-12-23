@@ -46,6 +46,12 @@ impl PlaceMarks {
             ..Self::default()
         }
     }
+
+    /// Shows `text` for a moment at the bottom of the window, from the next frame.
+    pub fn say(&mut self, ctx: &Context, text: String) {
+        self.said = Some((text, ctx.input(|i| i.time) + SAID_FOR));
+        ctx.request_repaint();
+    }
 }
 
 #[derive(Default)]
