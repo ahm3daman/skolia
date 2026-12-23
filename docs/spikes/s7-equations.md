@@ -45,8 +45,8 @@ The 12 corpus pictures (clean and scanned): median 354 ms, worst 644 ms.
 system reports.
 
 - The decoder is the cost, and it grows faster than the length: the exported model has no cache,
-  so each token reads all the earlier ones again. Exporting it with a cache would need PyTorch and
-  was not tried.
+  so each token reads all the earlier ones again. (Since then the exported file was given one, without
+  PyTorch: ADR-0018.)
 - Loading: 1.3 to 1.8 s, of which about 1 s is the DLL and its environment, once a session. The
   first equation after it takes no longer than the next. Load on the worker, at the first box drawn.
 - Memory: 165 MB after loading, 230 MB at the peak, 275 MB with the very long one.

@@ -43,3 +43,7 @@ foreach ($name in $files.Keys) {
     Get-Checked "$from/$name" (Join-Path $model $name) $files[$name]
 }
 Write-Host "ONNX Runtime and the equation model are in $vendor"
+# The program reads a converted decoder, not decoder_model.onnx itself.
+if (-not (Test-Path (Join-Path $model "decoder_cross.onnx")) -or -not (Test-Path (Join-Path $model "decoder_step.onnx"))) {
+    Write-Warning "Now make decoder_cross.onnx and decoder_step.onnx with scripts/add-decoder-cache.py (docs/adr/0018-equation-model-and-runtime.md)"
+}

@@ -358,7 +358,7 @@
    "phase": 5,
    "done_when": "Box an equation, Ctrl Shift L, LaTeX on the clipboard from a local ONNX model; works on scans.",
    "status": "done",
-   "note": "A box or selected text plus Ctrl+Shift+L (or the LaTeX button) copies the LaTeX and shows it typeset beside its picture, with progress and cancel (ADR-0018). All 18 corpus boxes, scans and a turned page included, came out right in 0.35 to 0.8 s from key to clipboard; the first one after a start takes 2 s, and long equations 1 to 3 s and more, with mistakes. Real papers and scans are the owner's to try."
+   "note": "A box or selected text plus Ctrl+Shift+L (or the LaTeX button) copies the LaTeX and shows it typeset beside its picture, with progress and cancel (ADR-0018). All 18 corpus boxes, scans and a turned page included, came out right in 0.24 to 0.35 s from key to clipboard; the first one after a start takes 2 s, and long equations 0.3 to 1.2 s, very wide ones with mistakes. Real papers and scans are the owner's to try."
   },
   {
    "id": "F6.1",

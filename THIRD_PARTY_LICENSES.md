@@ -37,8 +37,9 @@ with it (`vendor/onnxruntime/`), which has to go wherever the DLL goes.
 ## Pix2Text MFR 1.5 (`pix2text-mfr-1.5`, the equation model)
 
 <https://huggingface.co/breezedeus/pix2text-mfr-1.5> — MIT, the same terms as printed under RaTeX
-above. By Breezedeus, unchanged; its model card carries no copyright line. It was trained starting
-from Microsoft's TrOCR.
+above. By Breezedeus; its model card carries no copyright line. It was trained starting from
+Microsoft's TrOCR. The encoder is unchanged; the decoder was converted to keep a cache, with the same
+weights (`scripts/add-decoder-cache.py`).
 
 ## KaTeX fonts (`KaTeX_*.ttf`, built into the program)
 

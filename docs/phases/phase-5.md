@@ -80,7 +80,7 @@
 3. Search (F5.3): select words, right-click, try all three sites: your browser opens with the right words. Try accents, `&` and a word split by a hyphen too. (No test opens a real browser.)
 4. Ruler (F5.5): `F7`, then read down with the Down key. Each formula and heading is one band and the page scrolls comfortably. `F7` works without Fn. With the pen: the band follows it, stays while you write, and adds no lag.
 5. Equation (F5.7): press Ctrl+Shift+L, drag a box round an equation, press it again, and paste into your LaTeX editor. Is it right, and is the wait bearable: 2 s the first time, then under 1 s? Try selected text and the "LaTeX" buttons as well.
-6. Long equation (F5.7): box one of several lines. The count moves, Cancel stops it, and you can scroll meanwhile. Comparing the picture with the typeset result, do you notice its mistakes?
+6. Long equation (F5.7): box one of several lines. It should now take about 1 s at most, too short to need Cancel. Comparing the picture with the typeset result, do you notice its mistakes?
 7. Page colours: look at the link card, the ruler's dimming and the equation card in Paper, Sepia, Dim and Dark.
 
 *A book, and a second PDF*
@@ -95,7 +95,7 @@
 12. After (F5.6): select, search, highlight and use the ruler. They follow the printed lines, also in columns, tables, footnotes and crooked pages. How many words are wrong?
 13. Acrobat (F5.6): that file opens without an error, looks the same, and its search and selection find the words. (Untried so far.)
 
-**Owner's decision still open:** a faster decoder for long equations, which take over 1 s (not accepted, ADR-0018).
+**Decided by the owner (2026-12-23):** a faster decoder for long equations. Done: 100 tokens in 0.3 s, 296 in 0.7 s, 502 in 1.1 s (ADR-0018).
 
 Not planned: OCR of handwriting, languages other than English, choosing your own search sites.
 

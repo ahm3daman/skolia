@@ -6,6 +6,7 @@
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: F5.7 faster: the decoder keeps a cache (ADR-0018), same tokens on 21 pictures; 100 take 0.3 s (was 1.2), 296 0.7 s (was 5.5), 502 1.1 s (was 14.7).
 - 2026-12-23: F5.7 done: Ctrl+Shift+L copies a boxed equation's LaTeX (ADR-0018); 18 of 18 corpus boxes right in 0.35 to 0.8 s, first use 2 s, long ones 1 to 3 s; owner yet to try it.
 - 2026-12-23: F5.6 done: "Make searchable" writes a scan's words into the PDF by Windows OCR (ADR-0017); 240 pages took 15 s to read, 7 s to write; Acrobat untried.
 - 2026-12-23: F5.5 done: reading ruler (`F7`, Down and Up) keeps one line clear and dims the rest, in columns and on turned pages; tested, owner yet to try it.
@@ -66,7 +67,7 @@
 - Owner to decide: may the empty font `pdf.ttf` go into the program? Without it, letters outside Windows Latin (`ő`, Greek) in a scan are written as `?` (ADR-0017).
 - F5.6 leaves out a page with any real text on it, even a stamped line; words of a page scanned upside down select in the wrong order, and Poppler mixes up the lines of a leaning page.
 - F5.6: a page that cannot be drawn or read stops the whole job, named in the message, and nothing is written.
-- Owner to decide for F5.7: a faster decoder as a task of its own. Long equations (over about 100 tokens) take 1 to 3 s and more, which the owner did not accept; the first after a start takes 2 s (ADR-0018).
+- F5.7: `scripts/get-models.ps1` does not make the converted decoder; that takes Python and `onnx` (ADR-0018).
 - No script makes the release zip yet; what it has to hold, the model and the Visual C++ runtime included, is listed in ADR-0018.
 - F5.7: LaTeX that is ready replaces whatever another program put on the clipboard while it was being read.
 - F4.7 minor: a box cannot be dragged into the notebook's own window (send it); quick double sends stack; dark mode inverts photos in pictures.

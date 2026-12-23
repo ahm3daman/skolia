@@ -7,8 +7,8 @@ use std::sync::{Mutex, PoisonError};
 
 use engine::{Progress, Scan};
 use ort::environment::Environment;
-use ort::session::Session;
-use ort::value::Tensor;
+use ort::session::{Session, SessionOutputs};
+use ort::value::{DynValue, Tensor};
 
 use super::tidy::tidy;
 use super::{LatexError, Model};
@@ -16,28 +16,34 @@ use super::{LatexError, Model};
 /// The model sees every picture as a square of this many pixels a side.
 const SIDE: usize = 384;
 /// The token that ends an equation. Those up to `LAST_MARK` stand for no text.
-const END: i64 = 2;
+pub(super) const END: i64 = 2;
 const LAST_MARK: i64 = 4;
-/// Tokens; about 12 s on the laptop of the spike.
+/// Tokens.
 const LONGEST: usize = 512;
+/// Of the decoder's attention.
+const HEADS: i64 = 8;
+const HEAD_SIZE: i64 = 32;
 /// Between the darkest and lightest grey of anything printed, however faint.
 const CONTRAST: u8 = 40;
 
 /// The model, loaded.
 pub struct Pix2Text {
     encoder: Session,
-    decoder: Session,
+    /// Turns the encoded picture into what every step of the decoder looks at.
+    cross: Session,
+    /// The decoder, one token at a time.
+    step: Session,
     /// The text of each token.
     vocabulary: Vec<Vec<u8>>,
     /// The token every equation starts from.
-    start: i64,
+    pub(super) start: i64,
     /// The most tokens it writes before giving up.
     pub(super) longest: usize,
 }
 
 /// ONNX Runtime, started from the DLL at `runtime` the first time. A process can start it only
 /// once, so it is kept for the next load, even if this one fails.
-fn environment(runtime: &Path) -> Result<Environment, String> {
+pub(super) fn environment(runtime: &Path) -> Result<Environment, String> {
     static STARTED: Mutex<Option<Environment>> = Mutex::new(None);
     let mut started = STARTED.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(environment) = &*started {
@@ -59,7 +65,8 @@ impl Pix2Text {
         let needed = [
             runtime.to_owned(),
             file("encoder_model.onnx"),
-            file("decoder_model.onnx"),
+            file("decoder_cross.onnx"),
+            file("decoder_step.onnx"),
             file("tokenizer.json"),
             file("generation_config.json"),
         ];
@@ -90,7 +97,8 @@ impl Pix2Text {
         let odd = |name: &str| unavailable(format!("{name} is not what this model has"));
         Ok(Self {
             encoder: open("encoder_model.onnx")?,
-            decoder: open("decoder_model.onnx")?,
+            cross: open("decoder_cross.onnx")?,
+            step: open("decoder_step.onnx")?,
             vocabulary: vocabulary(&json("tokenizer.json")?)
                 .ok_or_else(|| odd("tokenizer.json"))?,
             start: json("generation_config.json")?["decoder_start_token_id"]
@@ -100,41 +108,97 @@ impl Pix2Text {
         })
     }
 
-    /// The tokens of the equation: the likeliest one each time. The model keeps nothing between
-    /// tokens, so each step reads all the earlier ones again.
-    fn tokens(&mut self, pixels: Vec<f32>, progress: &Progress) -> ort::Result<Written> {
+    /// What the encoder makes of a picture that went through `preprocess`.
+    pub(super) fn encode(&mut self, pixels: Vec<f32>) -> ort::Result<DynValue> {
         let side = SIDE as i64;
         let input = Tensor::from_array(([1, 3, side, side], pixels))?;
-        let encoded = {
-            let out = self.encoder.run(ort::inputs!["pixel_values" => input])?;
-            let (shape, data) = out[0].try_extract_tensor::<f32>()?;
-            Tensor::from_array((shape.to_vec(), data.to_vec()))?
+        let out = self.encoder.run(ort::inputs!["pixel_values" => input])?;
+        first(out)
+    }
+
+    /// Ready to write the equation in an encoded picture.
+    pub(super) fn writer(&mut self, encoded: DynValue) -> ort::Result<Writer<'_>> {
+        let inputs = ort::inputs!["encoder_hidden_states" => encoded];
+        let out = self.cross.run(inputs)?.into_iter();
+        let picture: Vec<_> = out.map(|(name, v)| (name.to_owned(), v)).collect();
+        // Before the first token there is nothing to remember, but it has to be given.
+        let nothing = |(name, _): &(String, DynValue)| {
+            let none = Tensor::from_array(([HEADS, 0, HEAD_SIZE], Vec::<f32>::new()))?;
+            Ok((name.replacen("cross", "past", 1), none.into_dyn()))
         };
-        let mut ids = vec![self.start];
-        while ids.len() <= self.longest {
+        Ok(Writer {
+            past: picture.iter().map(nothing).collect::<ort::Result<_>>()?,
+            picture,
+            step: &mut self.step,
+        })
+    }
+
+    /// The tokens of the equation: the likeliest one each time.
+    pub(super) fn tokens(&mut self, pixels: Vec<f32>, progress: &Progress) -> ort::Result<Written> {
+        let (mut token, longest) = (self.start, self.longest);
+        let encoded = self.encode(pixels)?;
+        let mut writer = self.writer(encoded)?;
+        let mut ids = Vec::new();
+        while ids.len() < longest {
             if progress.cancelled() {
                 return Ok(Written::Cancelled);
             }
-            let so_far = Tensor::from_array(([1, ids.len() as i64], ids.clone()))?;
-            let out = self.decoder.run(ort::inputs![
-                "input_ids" => so_far,
-                "encoder_hidden_states" => &encoded
-            ])?;
-            let (shape, scores) = out[0].try_extract_tensor::<f32>()?;
-            let words = shape.last().map_or(0, |&words| words as usize);
-            let last = &scores[scores.len().saturating_sub(words)..];
-            let best = (0..last.len()).max_by(|&a, &b| last[a].total_cmp(&last[b]));
-            match best.map_or(END, |best| best as i64) {
-                END => return Ok(Written::Whole(ids.split_off(1))),
-                next => ids.push(next),
+            token = likeliest(&writer.scores_after(token)?);
+            if token == END {
+                return Ok(Written::Whole(ids));
             }
+            ids.push(token);
             progress.done.fetch_add(1, Ordering::Relaxed);
         }
         Ok(Written::TooLong)
     }
 }
 
-enum Written {
+/// The decoder at work on one picture. It remembers the tokens it was given, so that each step
+/// reads only the new one (`scripts/add-decoder-cache.py`).
+pub(super) struct Writer<'a> {
+    step: &'a mut Session,
+    /// Keys and values of the picture, the same at every step.
+    picture: Vec<(String, DynValue)>,
+    /// Those of the tokens so far.
+    past: Vec<(String, DynValue)>,
+}
+
+impl Writer<'_> {
+    /// How likely each token is to follow `token`, which itself follows all those given before.
+    pub(super) fn scores_after(&mut self, token: i64) -> ort::Result<Vec<f32>> {
+        let token = Tensor::from_array(([1, 1], vec![token]))?;
+        let mut inputs = ort::inputs!["input_ids" => token];
+        for (name, value) in self.picture.iter().chain(&self.past) {
+            inputs.push((name.into(), value.into()));
+        }
+        let mut scores = Vec::new();
+        let mut past = Vec::with_capacity(self.past.len());
+        for (name, value) in self.step.run(inputs)? {
+            if name == "logits" {
+                scores = value.try_extract_tensor::<f32>()?.1.to_vec();
+            } else {
+                past.push((name.replacen("present", "past", 1), value));
+            }
+        }
+        self.past = past;
+        Ok(scores)
+    }
+}
+
+/// The only output of a model that has one.
+fn first(out: SessionOutputs<'_>) -> ort::Result<DynValue> {
+    let first = out.into_iter().next().map(|(_, value)| value);
+    first.ok_or_else(|| ort::Error::new("the model gave nothing back"))
+}
+
+pub(super) fn likeliest(scores: &[f32]) -> i64 {
+    let best = (0..scores.len()).max_by(|&a, &b| scores[a].total_cmp(&scores[b]));
+    best.map_or(END, |best| best as i64)
+}
+
+#[derive(Debug, PartialEq)]
+pub(super) enum Written {
     Whole(Vec<i64>),
     Cancelled,
     TooLong,
@@ -184,7 +248,7 @@ fn vocabulary(tokenizer: &serde_json::Value) -> Option<Vec<Vec<u8>>> {
 
 /// The picture as the model takes it: squashed to a square whatever its shape, from -1 for black
 /// to 1 for white, three times over for red, green and blue. `None` if it is empty.
-fn preprocess(picture: &Scan) -> Option<Vec<f32>> {
+pub(super) fn preprocess(picture: &Scan) -> Option<Vec<f32>> {
     if picture.width == 0 || picture.grey.len() != picture.width * picture.height {
         return None;
     }
