@@ -1,11 +1,12 @@
 # Status
 
-- Current phase: 3 — Pen
-- Next task: end of Phase 3, `phase-review` (`docs/phases/phase-3.md`)
+- Current phase: 3 — Pen (reviewed, gate passed: `docs/reviews/phase-3.md`)
+- Next task: kick off Phase 4 with `phase-kickoff` (`docs/phases/phase-4.md`), once the owner agrees to the tag `phase-3-done`
 - Blocked on: nothing
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: Phase 3 review: gate passed on a real 529-page book in Acrobat and Poppler; five minor bugs found, none fixed yet. The owner's pen checks stand.
 - 2026-12-23: Owner confirmed handwriting saved by F3.3 looks right in Acrobat.
 - 2026-12-23: F3.3 done: ink saved as PDF Ink and raw strokes in SQLite (ADR-0010); Poppler checked, owner's Acrobat check of handwriting still to do.
 - 2026-12-22: F3.2 done: pen draws, mouse selects, a pen button set to X erases while held. Owner confirmed it with the pen.
@@ -38,7 +39,10 @@
 - 2026-12-20: F1.4 search, F1.3 zoom.
 - 2026-12-19: F1.2 rendering and cache, F1.1 workspace; phase 0 done (ADR-0002 pen, ADR-0003 Pdfium annotations).
 
-## Open before Phase 3
+## Open before Phase 4
+- A stroke still under the pen when another file appears is lost; four more minor ink bugs in `docs/reviews/phase-3.md`.
+- Two identical files share their ink; drawing in one takes it from the other. F4.1's notes would do the same.
+- `ink-and-pen.md` still asks for Windows pointer messages, the barrel flag and tilt; the owner decides the new wording.
 - On a touchscreen a finger counts as the pen and draws (this laptop has none; `crates/app/src/pen.rs`).
 - A right-click menu whose page is scrolled out of view stays open unseen; one pen stroke near it can be lost or select text.
 - A save that draws a page (e.g. a new highlight) gives another program's ink that has no appearance one of Pdfium's (`docs/spikes/s3-ink-appearance.md`).
