@@ -59,8 +59,14 @@ fn ink_from_a_page_the_new_version_lacks_does_not_stop_saving() {
     window.until("the answer", |s| {
         s.bring.is_none() && !s.opening && rendered(s)
     });
+    // The brought stroke has no page here, but its save still rewrites the file: draw during it.
+    window.until("that save to start", |s| s.ink.due_in(0.0).is_none());
     draw(&mut window, 300.0);
     until_written(&mut window);
+    if annotations(&path) == 0 {
+        // That was the brought stroke's save; the drawn one is in the next.
+        until_written(&mut window);
+    }
     assert_eq!(annotations(&path), 1);
     assert_eq!(window.app.state.save_error, None);
 }
