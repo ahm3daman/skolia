@@ -1,0 +1,12 @@
+[package]
+name = "s6-ocr"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+pdfium-render = "=0.9.7"
+windows = { version = "0.101", features = ["Foundation", "Foundation_Collections", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "Win32_System_WinRT"] }
+
+# Its own workspace: the root one holds `crates/*` only.
+[workspace]
