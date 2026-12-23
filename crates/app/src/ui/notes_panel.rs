@@ -5,8 +5,9 @@ use eframe::egui::{self, Context, Key, Modifiers, Ui};
 use keymap::ActionId;
 use notes::SideNote;
 
-use super::notebook;
+use super::{note_body, notebook};
 use crate::app::State;
+use crate::maths::Maths;
 
 const WIDTH: f32 = 260.0;
 /// The notebook needs room to write in; it keeps its own width.
@@ -171,7 +172,7 @@ fn contents(ui: &mut Ui, state: &mut State) -> Option<Asked> {
                     Some(draft) => asked = editor(ui, draft, true).or(asked.take()),
                     None => {
                         let shown = notes.shown.as_ref() == Some(&note.id);
-                        asked = card(ui, note, shown).or(asked.take());
+                        asked = card(ui, note, shown, &mut notes.maths).or(asked.take());
                     }
                 }
             }
@@ -190,7 +191,7 @@ fn heading(ui: &mut Ui, note: &SideNote) {
 }
 
 /// A note; a click anywhere but Edit goes to its place.
-fn card(ui: &mut Ui, note: &SideNote, shown: bool) -> Option<Asked> {
+fn card(ui: &mut Ui, note: &SideNote, shown: bool, maths: &mut Maths) -> Option<Asked> {
     let mut edit = false;
     let mut frame = egui::Frame::group(ui.style());
     if shown {
@@ -206,7 +207,7 @@ fn card(ui: &mut Ui, note: &SideNote, shown: bool) -> Option<Asked> {
                 // Not selectable, so that a click on the words reaches the card.
                 ui.style_mut().interaction.selectable_labels = false;
                 heading(ui, note);
-                ui.label(&note.body);
+                note_body::show(ui, &note.body, maths);
                 edit = ui.small_button(ActionId::EditNote.label()).clicked();
             });
         },

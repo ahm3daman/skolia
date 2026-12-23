@@ -20,7 +20,7 @@
 
 ### F4.4 · LaTeX in notes
 - Done when: $...$ renders inline in notes; source stays editable.
-- Status: planned
+- Status: done
 
 ### F4.5 · Notes filters
 - Done when: Filter notes by colour/tag/page; filters persist per file.

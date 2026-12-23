@@ -6,6 +6,7 @@ mod cache;
 mod history;
 mod ink_state;
 mod library;
+mod maths;
 mod notes_state;
 mod pen;
 mod search_state;

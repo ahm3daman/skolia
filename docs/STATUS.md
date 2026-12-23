@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 4 — Notes and library (plan approved, in `docs/phases/phase-4.md`)
-- Next task: F4.4 (LaTeX in notes)
+- Next task: F4.5 (notes filters)
 - Blocked on: nothing (owner to try the pen in S4's second window before F4.7)
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: F4.4 done: `$...$` in side notes typeset by RaTeX off the UI thread (ADR-0014); tested and seen in the release build, owner yet to try it.
 - 2026-12-23: Owner asked: sidebar thumbnails now follow its width, and one toolbar icon hides or shows it.
 - 2026-12-23: F4.3 done: handwriting notebook per PDF, never written into it (ADR-0013); owner confirmed with the pen.
 - 2026-12-23: F4.2 done: side notes on a page or selection, click to jump back; tested, and tried by hand by the owner.
@@ -58,7 +59,7 @@
 - Search does not match a word hyphenated across two lines (Pdfium's find).
 - A selected page whose text cannot be read is left out of a highlight without a word.
 - Removing a highlight leaves Acrobat's formatted copy of its note (`/RC`) and replies in the file; needs our own FFI.
-- `THIRD_PARTY_LICENSES.md` is missing; `cargo-about` is not installed.
+- `THIRD_PARTY_LICENSES.md` lists only RaTeX and the KaTeX fonts; the rest needs `cargo-about`, which is not installed.
 - Sticky note icons sit 20 pt off in Acrobat and Poppler on turned pages (the app no longer makes them).
 - No phase plans a button for underline or strike-out; their lines do not follow sideways text.
 - Editing a comment made in Acrobat leaves its formatted copy (`/RC`), which Acrobat may still show.

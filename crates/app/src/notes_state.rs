@@ -3,6 +3,8 @@
 
 use notes::{Paper, SideNote};
 
+use crate::maths::Maths;
+
 /// A change to write to the database.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NoteChange {
@@ -40,6 +42,8 @@ pub struct NotesState {
     pub shown: Option<String>,
     /// Set by a click on a note, for the viewer to scroll there on the next frame.
     pub jump: Option<Place>,
+    /// The formulas in this document's notes.
+    pub maths: Maths,
 }
 
 impl NotesState {

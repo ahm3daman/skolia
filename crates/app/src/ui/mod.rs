@@ -6,6 +6,7 @@ mod brush_panel;
 mod ink;
 pub(crate) mod ink_gpu;
 pub(crate) mod layout;
+mod note_body;
 pub mod note_boxes;
 pub mod note_editor;
 mod notebook;

@@ -267,7 +267,8 @@
    "group": "notes",
    "phase": 4,
    "done_when": "$...$ renders inline in notes; source stays editable.",
-   "status": "planned"
+   "status": "done",
+   "note": "Tests typeset a set of formulas, refuse bad and hostile ones, and paint them among the words; a bad one shows its source and why (ADR-0014). Seen in the release build in the dark theme, where editing shows the source; the owner has yet to try it."
   },
   {
    "id": "F4.5",
