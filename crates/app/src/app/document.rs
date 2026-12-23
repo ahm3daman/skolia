@@ -60,6 +60,7 @@ impl State {
         self.rotations = opened.rotations.into_iter().collect();
         self.rotate_request = None;
         self.doc_key = opened.key;
+        self.bring = opened.changed_from;
         self.opened = Some(OpenedFile {
             path: opened.path,
             doc: opened.doc,

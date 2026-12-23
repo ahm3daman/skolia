@@ -1,11 +1,14 @@
 # Status
 
-- Current phase: 3 — Pen (reviewed, gate passed: `docs/reviews/phase-3.md`)
-- Next task: kick off Phase 4 with `phase-kickoff` (`docs/phases/phase-4.md`)
-- Blocked on: nothing
+- Current phase: 4 — Notes and library (plan approved, in `docs/phases/phase-4.md`)
+- Next task: F4.2 (side-notes panel)
+- Blocked on: nothing (owner to try the pen in S4's second window before F4.7)
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: F4.1 done: notes and ink follow renames, moves and saves; copies keep their own; a file changed elsewhere asks once (ADR-0012).
+- 2026-12-23: Spikes S4 (split and second window work; pen there untried) and S5 (go with RaTeX) done; large files split, `equations.pdf` added.
+- 2026-12-23: Phase 4 kicked off: plan approved with three owner decisions (copies, outside edits, dragged equations).
 - 2026-12-23: Phase 3 review: gate passed on a real 529-page book in Acrobat and Poppler; five minor bugs found, four fixed, identical copies left. The owner's pen checks stand.
 - 2026-12-23: Owner confirmed handwriting saved by F3.3 looks right in Acrobat.
 - 2026-12-23: F3.3 done: ink saved as PDF Ink and raw strokes in SQLite (ADR-0010); Poppler checked, owner's Acrobat check of handwriting still to do.
@@ -40,7 +43,7 @@
 - 2026-12-19: F1.2 rendering and cache, F1.1 workspace; phase 0 done (ADR-0002 pen, ADR-0003 Pdfium annotations).
 
 ## Open before Phase 4
-- Two identical files share their ink; drawing in one takes it from the other. F4.1's notes would do the same.
+- A copy made outside Skolia and never opened in it gets no notes or editable ink once the original is changed here (ADR-0012).
 - `ink-and-pen.md` still asks for Windows pointer messages, the barrel flag and tilt; the owner decides the new wording.
 - On a touchscreen a finger counts as the pen and draws (this laptop has none; `crates/app/src/pen.rs`).
 - A right-click menu whose page is scrolled out of view stays open unseen; one pen stroke near it can be lost or select text.

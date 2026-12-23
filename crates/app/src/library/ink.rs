@@ -10,11 +10,8 @@ use notes::{Store, StoredStroke};
 use super::Edit;
 use crate::ink_state::{Batch, Note};
 
-/// The strokes of the document with this key, first finishing a move that was cut short.
+/// The strokes of the document with this key.
 pub fn load(store: &Store, key: &str) -> Vec<StoredStroke> {
-    if let Err(e) = store.recover_move(key) {
-        eprintln!("could not recover the ink of a save cut short: {e}");
-    }
     store.strokes(key).unwrap_or_else(|e| {
         eprintln!("could not read the ink: {e}");
         Vec::new()
@@ -25,7 +22,7 @@ pub fn keep(store: &Store, key: &str, notes: Vec<Note>) {
     for note in notes {
         let kept = match note {
             Note::Drew { page, id, stroke } => store.keep_stroke(key, &id, page, &stroke),
-            Note::Erased { id, in_file } => store.erase_stroke(&id, in_file),
+            Note::Erased { id, in_file } => store.erase_stroke(key, &id, in_file),
         };
         if let Err(e) = kept {
             eprintln!("could not keep the ink: {e}");
@@ -41,11 +38,18 @@ pub fn names(edit: &Edit) -> Option<Batch> {
     }
 }
 
-/// Records that `batch` is in the file.
-pub fn saved(store: &Store, batch: &Batch) {
-    let added = batch.add.iter().map(|(_, id, _)| id.as_str());
-    let removed = batch.remove.iter().map(|(_, id)| id.as_str());
-    if let Err(e) = store.ink_saved(added, removed) {
+/// After a save has turned the file at `path` from `old` into `new`: brings the database along,
+/// and records that `batch`, if the save was ink's, is in the file.
+pub fn follow(store: &Store, old: &str, new: &str, path: &Path, batch: Option<&Batch>) {
+    let add = batch.into_iter().flat_map(|b| &b.add);
+    let added: Vec<&str> = add.map(|(_, id, _)| id.as_str()).collect();
+    if let Err(e) = store.carry(old, new, path, &added) {
+        eprintln!("could not move what is kept for the file: {e}");
+        return;
+    }
+    let remove = batch.into_iter().flat_map(|b| &b.remove);
+    let removed = remove.map(|(_, id)| id.as_str());
+    if let Err(e) = store.ink_saved(new, added, removed) {
         eprintln!("could not record that the ink is saved: {e}");
     }
 }
@@ -131,7 +135,7 @@ mod tests {
         let new = written.unwrap().key.expect("a new file");
         assert!(waited > 0, "no chance to keep strokes drawn meanwhile");
         assert!(store.strokes(&new).unwrap().is_empty());
-        store.recover_move(&new).unwrap();
+        store.recover_move(&new, &path).unwrap();
         assert_eq!(store.strokes(&new).unwrap().len(), 1);
         engine.close(doc);
     }

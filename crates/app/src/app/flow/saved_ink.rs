@@ -7,7 +7,7 @@ use notes::{Status, Store};
 use super::*;
 
 /// A copy of the plain corpus file and the place for a database beside it.
-fn copy() -> (tempfile::TempDir, PathBuf, PathBuf) {
+pub(super) fn copy() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let dir = tempfile::tempdir().expect("temp dir");
     let (path, db) = (dir.path().join("plain.pdf"), dir.path().join("test.db"));
     let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/plain.pdf");
@@ -33,19 +33,19 @@ fn annotations(path: &Path) -> usize {
         .count()
 }
 
-fn draw(window: &mut Driven, from_top: f32) {
+pub(super) fn draw(window: &mut Driven, from_top: f32) {
     let from = pos2(300.0, from_top);
     window.pen_stroke(from, from + vec2(200.0, 20.0));
 }
 
 /// Draws nothing until the file on screen has been written again.
 #[track_caller]
-fn until_written(window: &mut Driven) {
+pub(super) fn until_written(window: &mut Driven) {
     let was = window.app.state.doc_key.clone();
     window.until("the ink to be saved", |s| s.doc_key != was && rendered(s));
 }
 
-fn on_screen(window: &Driven) -> usize {
+pub(super) fn on_screen(window: &Driven) -> usize {
     window.app.state.ink.pages.get(&0).map_or(0, Vec::len)
 }
 

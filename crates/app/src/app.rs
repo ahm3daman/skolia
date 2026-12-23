@@ -1,6 +1,6 @@
 //! App state and the eframe::App impl. Holds state; panes in `ui/` read it and paint.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
@@ -26,6 +26,7 @@ use theme::PageMode;
 
 mod document;
 mod ink_saving;
+mod tiles;
 
 /// A render request in flight: its result arrives on `rx`, and setting `cancel` tells the
 /// engine thread to drop the result (or skip the work) if the page scrolls out of view.
@@ -144,6 +145,8 @@ pub struct State {
     pub library: Library,
     /// The open document's identity in the database.
     pub doc_key: Option<String>,
+    /// The open file's old identity, while the reader is asked whether to bring its notes.
+    pub bring: Option<String>,
     /// The page to show first in a newly opened document (not a jump: no history).
     pub restore_page: Option<u32>,
     /// The position last sent to be saved.
@@ -168,106 +171,6 @@ pub struct OpenedFile {
     pub doc: Result<DocContents, EngineError>,
 }
 
-impl State {
-    /// The cache key for `page` at `render_width` in the current page mode.
-    pub fn tile_key(&self, page: u32, render_width: u32) -> TileKey {
-        (
-            page,
-            render_width,
-            self.page_mode.inverted_levels().is_some(),
-            self.turns(page),
-        )
-    }
-
-    /// How far the reader has turned `page`, in quarter turns clockwise.
-    pub fn turns(&self, page: u32) -> u8 {
-        self.rotations.get(&page).copied().unwrap_or(0)
-    }
-
-    /// Applies and remembers a pending page rotation; returns whether there was one.
-    pub fn apply_rotation(&mut self) -> bool {
-        let Some((page, more)) = self.rotate_request.take() else {
-            return false;
-        };
-        let turns = (self.turns(page) + more) % 4;
-        if turns == 0 {
-            self.rotations.remove(&page);
-        } else {
-            self.rotations.insert(page, turns);
-        }
-        if let Some(key) = &self.doc_key {
-            self.library.save_rotation(key.clone(), page, turns);
-        }
-        true
-    }
-
-    /// Asks the engine for `key`'s tile, coloured for the current page mode, without the pen
-    /// strokes named in `hide`.
-    // shortcut: tiles with and without them share a cache, so a thumbnail standing in for a page
-    // shows a marker twice until the page's own tile arrives; key the cache on it if that shows.
-    pub fn request_tile(
-        &self,
-        doc: DocHandle,
-        key: TileKey,
-        hide: Arc<HashSet<String>>,
-    ) -> PendingRender {
-        let invert = self
-            .page_mode
-            .inverted_levels()
-            .map(|(background, foreground)| engine::Inversion {
-                background,
-                foreground,
-            });
-        let cancel = Arc::new(AtomicBool::new(false));
-        let rx = self.engine.request_render_without(
-            doc,
-            key.0,
-            key.1,
-            invert,
-            key.3,
-            hide,
-            cancel.clone(),
-        );
-        PendingRender { rx, cancel }
-    }
-
-    /// `key`'s page as an image tinted for the current mode, if any version of it is cached.
-    /// While the right one is still rendering, another width or darkness stands in, so zooming,
-    /// resizing or switching mode never blanks the page or flashes it white.
-    pub fn page_image(&mut self, key: TileKey) -> Option<eframe::egui::Image<'static>> {
-        let found = self.cache.stand_in(key)?;
-        let texture = self.cache.get(found)?;
-        // A light tile standing in for a dark one is dimmed, to avoid a bright flash.
-        let tint = if key.2 && !found.2 {
-            PageMode::Dim.tint()
-        } else {
-            self.page_mode.tint()
-        };
-        let [r, g, b] = tint;
-        Some(
-            eframe::egui::Image::new(eframe::egui::load::SizedTexture::from_handle(texture))
-                .tint(eframe::egui::Color32::from_rgb(r, g, b)),
-        )
-    }
-
-    /// Cancels and drops any pending render request for a tile no longer worth rendering, and
-    /// forgets any recorded failure for it, as judged by `is_still_wanted`: its page may have
-    /// scrolled out of the visible range, or the width it was requested at may be stale (the
-    /// viewport resized, the zoom changed, or the display's DPI changed).
-    pub fn retain_tiles(&mut self, is_still_wanted: impl Fn(TileKey) -> bool) {
-        self.pending.retain(|&key, pending| {
-            let keep = is_still_wanted(key);
-            if !keep {
-                pending
-                    .cancel
-                    .store(true, std::sync::atomic::Ordering::Relaxed);
-            }
-            keep
-        });
-        self.failed.retain(|&key| is_still_wanted(key));
-    }
-}
-
 pub struct SkoliaApp {
     state: State,
 }
@@ -281,6 +184,7 @@ impl SkoliaApp {
                 opened: None,
                 library,
                 doc_key: None,
+                bring: None,
                 restore_page: None,
                 saved: None,
                 quick_open: None,
@@ -347,6 +251,7 @@ impl SkoliaApp {
         self.state.poll_library();
         crate::ui::quick_open::show(ctx, &mut self.state);
         crate::ui::note_editor::show(ctx, &mut self.state);
+        crate::ui::bring_notes::show(ctx, &mut self.state);
         let doc = match self.state.opened.as_ref().map(|o| &o.doc) {
             Some(Ok((doc, ..))) => Some(*doc),
             _ => None,

@@ -240,7 +240,8 @@
    "group": "notes",
    "phase": 4,
    "done_when": "Notes follow a PDF across rename/move; one SQLite file in the app data folder.",
-   "status": "planned"
+   "status": "done",
+   "note": "Tests cover rename, move, our saves, a crash mid-save, identical copies, large look-alikes, another program's edit and a version-5 database (ADR-0012). A copy made outside Skolia and never opened in it is unknown to the database."
   },
   {
    "id": "F4.2",

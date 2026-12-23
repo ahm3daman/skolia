@@ -1,5 +1,7 @@
 //! The raw ink: every sample of every stroke, and how far each has got into its PDF.
 
+use std::path::Path;
+
 use ink::{Brush, Kind, Sample, Stroke};
 use rusqlite::{params, OptionalExtension};
 
@@ -97,19 +99,21 @@ impl Store {
 
     /// Records that a stroke was erased; `in_file` if the PDF has it or may be getting it, in
     /// which case it is remembered until taken out.
-    pub fn erase_stroke(&self, id: &str, in_file: bool) -> Result<(), NotesError> {
+    pub fn erase_stroke(&self, doc: &str, id: &str, in_file: bool) -> Result<(), NotesError> {
         let sql = if in_file {
-            "UPDATE ink SET status = 2 WHERE id = ?1"
+            "UPDATE ink SET status = 2 WHERE doc_hash = ?1 AND id = ?2"
         } else {
-            "DELETE FROM ink WHERE id = ?1"
+            "DELETE FROM ink WHERE doc_hash = ?1 AND id = ?2"
         };
-        self.conn.execute(sql, [id])?;
+        self.conn.execute(sql, [doc, id])?;
         Ok(())
     }
 
-    /// A save has put the strokes `added` in the file and taken `removed` out of it.
+    /// A save has put the strokes `added` in the file, now known as `doc`, and taken `removed`
+    /// out of it.
     pub fn ink_saved<'a>(
         &self,
+        doc: &str,
         added: impl IntoIterator<Item = &'a str>,
         removed: impl IntoIterator<Item = &'a str>,
     ) -> Result<(), NotesError> {
@@ -117,14 +121,14 @@ impl Store {
         for id in added {
             // One erased while the save ran stays to be taken out.
             tx.execute(
-                "UPDATE ink SET status = 1 WHERE id = ?1 AND status = 0",
-                [id],
+                "UPDATE ink SET status = 1 WHERE doc_hash = ?1 AND id = ?2 AND status = 0",
+                [doc, id],
             )?;
         }
         for id in removed {
             // Whatever its status says: if recording the erasing failed, the stroke must not
             // come back. Names are never used again.
-            tx.execute("DELETE FROM ink WHERE id = ?1", [id])?;
+            tx.execute("DELETE FROM ink WHERE doc_hash = ?1 AND id = ?2", [doc, id])?;
         }
         tx.commit()?;
         Ok(())
@@ -185,7 +189,7 @@ impl Store {
     }
 
     /// Notes that the file with key `old` is about to be replaced by one with key `new`.
-    /// [`rekey`](Store::rekey) forgets it.
+    /// [`carry`](Store::carry) forgets it.
     pub fn note_move(&self, old: &str, new: &str) -> Result<(), NotesError> {
         self.conn.execute(
             "INSERT OR REPLACE INTO moves (old_hash, new_hash) VALUES (?1, ?2)",
@@ -194,9 +198,9 @@ impl Store {
         Ok(())
     }
 
-    /// Finishes a move that was noted but never made, as after a crash, for the file now
-    /// found to have `key`.
-    pub fn recover_move(&self, key: &str) -> Result<(), NotesError> {
+    /// Finishes a move that was noted but never made, as after a crash, for the file at `path`
+    /// now found to have `key`.
+    pub fn recover_move(&self, key: &str, path: &Path) -> Result<(), NotesError> {
         let old: Option<String> = self
             .conn
             .query_row(
@@ -206,7 +210,7 @@ impl Store {
             )
             .optional()?;
         match old {
-            Some(old) => self.rekey(&old, key),
+            Some(old) => self.carry(&old, key, path, &[]),
             None => Ok(()),
         }
     }
@@ -266,14 +270,14 @@ mod tests {
             store.keep_stroke("doc", id, 0, &stroke()).unwrap();
         }
         // Never in the file: nothing to remember.
-        store.erase_stroke("a", false).unwrap();
+        store.erase_stroke("doc", "a", false).unwrap();
         // Erased while the save that adds it runs.
-        store.erase_stroke("c", true).unwrap();
-        store.ink_saved(["b", "c"], []).unwrap();
+        store.erase_stroke("doc", "c", true).unwrap();
+        store.ink_saved("doc", ["b", "c"], []).unwrap();
         let expected = [("b".into(), Status::Saved), ("c".into(), Status::Erased)];
         assert_eq!(statuses(&store, "doc"), expected);
-        store.erase_stroke("b", true).unwrap();
-        store.ink_saved([], ["b", "c"]).unwrap();
+        store.erase_stroke("doc", "b", true).unwrap();
+        store.ink_saved("doc", [], ["b", "c"]).unwrap();
         assert_eq!(statuses(&store, "doc"), []);
     }
 
@@ -284,14 +288,15 @@ mod tests {
         store.keep_stroke("old", "a", 0, &stroke()).unwrap();
         store.note_move("old", "new").unwrap();
         // A file that is not the one written leaves the ink alone.
-        store.recover_move("other").unwrap();
+        let path = dir.path().join("a.pdf");
+        store.recover_move("other", &path).unwrap();
         assert_eq!(statuses(&store, "old").len(), 1);
-        store.recover_move("new").unwrap();
+        store.recover_move("new", &path).unwrap();
         assert_eq!(statuses(&store, "new").len(), 1);
         assert_eq!(statuses(&store, "old"), []);
         // Forgotten once made.
         store.keep_stroke("old", "b", 0, &stroke()).unwrap();
-        store.recover_move("new").unwrap();
+        store.recover_move("new", &path).unwrap();
         assert_eq!(statuses(&store, "old").len(), 1);
     }
 

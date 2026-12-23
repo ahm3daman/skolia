@@ -1,0 +1,279 @@
+//! Which document a file is, and keeping what is known of it with it (ADR-0012).
+
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+use rusqlite::{params, OptionalExtension};
+use sha2::{Digest, Sha256};
+
+use crate::{NotesError, Store};
+
+/// How much of each end of a small file goes into its key.
+const KEY_CHUNK: u64 = 1024 * 1024;
+/// Up to this size the two ends are the whole file.
+const ENDS_COVER: u64 = 2 * KEY_CHUNK;
+
+/// What a file is, on opening it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Identity {
+    pub key: String,
+    /// This path held other content before, with notes of its own, and the reader has not yet
+    /// said whether they belong to this one. Answer with [`Store::answer`].
+    pub changed_from: Option<String>,
+}
+
+fn hex(hasher: Sha256) -> String {
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// A document's identity across renames and moves: SHA-256 of its size and content.
+pub fn doc_key(path: &Path) -> io::Result<String> {
+    let mut file = File::open(path)?;
+    let len = file.metadata()?.len();
+    if len <= ENDS_COVER {
+        return ends_key(path);
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(len.to_le_bytes());
+    let mut chunk = vec![0; KEY_CHUNK as usize];
+    loop {
+        match file.read(&mut chunk)? {
+            0 => return Ok(hex(hasher)),
+            read => hasher.update(&chunk[..read]),
+        }
+    }
+}
+
+/// The key from the size and both ends only: every small file's, and what large ones had before.
+fn ends_key(path: &Path) -> io::Result<String> {
+    let mut file = File::open(path)?;
+    let len = file.metadata()?.len();
+    let mut hasher = Sha256::new();
+    hasher.update(len.to_le_bytes());
+
+    let mut chunk = Vec::new();
+    (&mut file).take(KEY_CHUNK).read_to_end(&mut chunk)?;
+    hasher.update(&chunk);
+
+    file.seek(SeekFrom::Start(len.saturating_sub(KEY_CHUNK)))?;
+    chunk.clear();
+    file.take(KEY_CHUNK).read_to_end(&mut chunk)?;
+    hasher.update(&chunk);
+
+    Ok(hex(hasher))
+}
+
+/// As stored: full, so that it means the same from any working folder.
+fn full_path(path: &Path) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_owned())
+}
+
+impl Store {
+    /// Identifies the file at `path`, first finishing whatever was left unfinished for it.
+    pub fn open_document(&self, path: &Path) -> Result<Identity, NotesError> {
+        let key = doc_key(path)?;
+        if std::fs::metadata(path)?.len() > ENDS_COVER {
+            // A database from before large files were hashed whole.
+            let old = ends_key(path)?;
+            self.recover_move(&old, path)?;
+            if self.known(&old)? && !self.known(&key)? {
+                self.carry(&old, &key, path, &[])?;
+            }
+        }
+        self.recover_move(&key, path)?;
+
+        let before: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT doc_hash FROM files WHERE path = ?1",
+                [full_path(path).to_string_lossy()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let stored = full_path(path).to_string_lossy().into_owned();
+        if let Some(old) = before {
+            // Kept apart from `files`, which a save before the answer would bring up to date.
+            if old != key && self.annotated(&old)? && !self.annotated(&key)? {
+                self.conn.execute(
+                    "INSERT OR REPLACE INTO asks (path, old_hash) VALUES (?1, ?2)",
+                    [&stored, &old],
+                )?;
+            }
+        }
+        self.see(&key, path)?;
+        let asked: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT old_hash FROM asks WHERE path = ?1",
+                [&stored],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let changed_from = match asked {
+            Some(old) if old != key && self.annotated(&old)? => Some(old),
+            _ => None,
+        };
+        Ok(Identity { key, changed_from })
+    }
+
+    /// The reader's answer for the changed file at `path`, now `key`: with `from`, it takes what
+    /// that key has; without, it does not.
+    pub fn answer(&self, key: &str, path: &Path, from: Option<&str>) -> Result<(), NotesError> {
+        if let Some(old) = from {
+            self.carry(old, key, path, &[])?;
+        }
+        self.conn.execute(
+            "DELETE FROM asks WHERE path = ?1",
+            [full_path(path).to_string_lossy()],
+        )?;
+        Ok(())
+    }
+
+    /// Records that the file at `path` has the content `key`.
+    pub fn see(&self, key: &str, path: &Path) -> Result<(), NotesError> {
+        let path = full_path(path);
+        self.conn.execute(
+            "INSERT OR REPLACE INTO files (path, doc_hash) VALUES (?1, ?2)",
+            params![path.to_string_lossy(), key],
+        )?;
+        // A path this file was renamed or moved from, so that what turns up there is not taken
+        // for a new version of it. One on a drive that is not there is left.
+        for old in self.paths(key)? {
+            if !old.is_file() && old.parent().is_some_and(Path::is_dir) {
+                self.conn
+                    .execute("DELETE FROM files WHERE path = ?1", [old.to_string_lossy()])?;
+            }
+        }
+        Ok(())
+    }
+
+    fn paths(&self, key: &str) -> Result<Vec<PathBuf>, NotesError> {
+        let mut statement = self
+            .conn
+            .prepare("SELECT path FROM files WHERE doc_hash = ?1")?;
+        let rows = statement.query_map([key], |row| row.get::<_, String>(0))?;
+        let mut paths = Vec::new();
+        for row in rows {
+            paths.push(PathBuf::from(row?));
+        }
+        Ok(paths)
+    }
+
+    /// Whether the reader has put something on the document.
+    fn annotated(&self, key: &str) -> Result<bool, NotesError> {
+        Ok(self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM ink WHERE doc_hash = ?1 AND status != 2)
+                 OR EXISTS (SELECT 1 FROM notes WHERE doc_hash = ?1)
+                 OR EXISTS (SELECT 1 FROM rotations WHERE doc_hash = ?1)",
+            [key],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// Whether there is anything at all under this key.
+    fn known(&self, key: &str) -> Result<bool, NotesError> {
+        Ok(self.annotated(key)? || self.position(key)?.is_some())
+    }
+
+    /// The file at `path` had content `old` and now has `new`: brings what is known along. It is
+    /// copied if another file still has the old content, moved otherwise. The strokes named in
+    /// `added`, and any not yet written, were never in the old content and only move.
+    pub fn carry(
+        &self,
+        old: &str,
+        new: &str,
+        path: &Path,
+        added: &[&str],
+    ) -> Result<(), NotesError> {
+        if old == new {
+            return self.see(new, path);
+        }
+        let shared = self.still_held(old, new)?;
+        let tx = self.conn.unchecked_transaction()?;
+        let both = [old, new];
+        // What `old` has wins; a page turned only under `new`, before an answer, stays.
+        tx.execute(
+            "DELETE FROM positions WHERE doc_hash = ?2
+               AND EXISTS (SELECT 1 FROM positions WHERE doc_hash = ?1)",
+            both,
+        )?;
+        tx.execute(
+            "DELETE FROM rotations WHERE doc_hash = ?2
+               AND page IN (SELECT page FROM rotations WHERE doc_hash = ?1)",
+            both,
+        )?;
+        if shared {
+            tx.execute(
+                "INSERT INTO positions (doc_hash, page, zoom, path, updated_at)
+                 SELECT ?2, page, zoom, path, updated_at FROM positions WHERE doc_hash = ?1",
+                both,
+            )?;
+            tx.execute(
+                "INSERT INTO rotations (doc_hash, page, quarter_turns)
+                 SELECT ?2, page, quarter_turns FROM rotations WHERE doc_hash = ?1",
+                both,
+            )?;
+            tx.execute(
+                "INSERT OR REPLACE INTO notes (doc_hash, id, page, body)
+                 SELECT ?2, id, page, body FROM notes WHERE doc_hash = ?1",
+                both,
+            )?;
+            // In the order drawn, which is the order they are read back in.
+            tx.execute(
+                "INSERT OR REPLACE INTO ink
+                   (id, doc_hash, page, kind, color, width, opacity, curve, samples, status)
+                 SELECT id, ?2, page, kind, color, width, opacity, curve, samples, status
+                 FROM ink WHERE doc_hash = ?1 ORDER BY rowid",
+                both,
+            )?;
+            // What the unchanged copies are left with is what their file holds.
+            tx.execute("DELETE FROM ink WHERE doc_hash = ?1 AND status = 0", [old])?;
+            for id in added {
+                tx.execute("DELETE FROM ink WHERE doc_hash = ?1 AND id = ?2", [old, id])?;
+            }
+            tx.execute("UPDATE ink SET status = 1 WHERE doc_hash = ?1", [old])?;
+        } else {
+            for sql in [
+                "UPDATE positions SET doc_hash = ?2 WHERE doc_hash = ?1",
+                "UPDATE rotations SET doc_hash = ?2 WHERE doc_hash = ?1",
+                // Added to whatever the new key has: nothing is thrown away for a key's sake.
+                "UPDATE OR REPLACE ink SET doc_hash = ?2 WHERE doc_hash = ?1",
+                "UPDATE OR REPLACE notes SET doc_hash = ?2 WHERE doc_hash = ?1",
+            ] {
+                tx.execute(sql, both)?;
+            }
+        }
+        tx.execute(
+            "DELETE FROM moves WHERE old_hash = ?1 AND new_hash = ?2",
+            both,
+        )?;
+        tx.commit()?;
+        self.see(new, path)
+    }
+
+    /// Whether another file may still need what is under `old`: one with that content, one that
+    /// a save cut short turned into something not yet recovered, or one that cannot be read and
+    /// is not known to be gone.
+    fn still_held(&self, old: &str, new: &str) -> Result<bool, NotesError> {
+        let mut statement = self
+            .conn
+            .prepare("SELECT new_hash FROM moves WHERE old_hash = ?1 AND new_hash != ?2")?;
+        let rows = statement.query_map([old, new], |row| row.get::<_, String>(0))?;
+        let pending = rows.collect::<Result<Vec<_>, _>>()?;
+        Ok(self.paths(old)?.iter().any(|path| match doc_key(path) {
+            Ok(key) => key == old || pending.contains(&key),
+            Err(e) => {
+                e.kind() != io::ErrorKind::NotFound || !path.parent().is_some_and(Path::is_dir)
+            }
+        }))
+    }
+}
+
+#[cfg(test)]
+#[path = "identity_tests.rs"]
+mod tests;
