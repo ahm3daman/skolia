@@ -37,7 +37,7 @@ impl State {
         self.tool = None;
         self.ink.clear();
         self.ink.load(opened.ink);
-        self.notes.load(opened.notes);
+        self.notes.load(opened.notes, opened.paper);
         self.area = None;
         crate::ui::note_editor::close(self);
         self.drag = None;

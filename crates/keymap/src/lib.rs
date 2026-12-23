@@ -32,6 +32,14 @@ pub enum ActionId {
     AddAreaHighlight,
     /// Shows or hides the side notes.
     SideNotes,
+    /// Turns the notes panel to the typed notes, or to the handwriting notebook.
+    TypedNotes,
+    Notebook,
+    /// What the notebook's pages are printed with.
+    PaperRuled,
+    PaperGrid,
+    PaperDotted,
+    PaperBlank,
     /// A typed side note on the page or the selection.
     AddSideNote,
     SaveNote,
@@ -80,6 +88,12 @@ impl ActionId {
             | ActionId::AddTextBox
             | ActionId::AddAreaHighlight
             | ActionId::SideNotes
+            | ActionId::TypedNotes
+            | ActionId::Notebook
+            | ActionId::PaperRuled
+            | ActionId::PaperGrid
+            | ActionId::PaperDotted
+            | ActionId::PaperBlank
             | ActionId::AddSideNote
             | ActionId::EditNote
             | ActionId::DeleteNote
@@ -141,6 +155,12 @@ impl ActionId {
             ActionId::AddTextBox => "Text box",
             ActionId::AddAreaHighlight => "Area highlight",
             ActionId::SideNotes => "Notes",
+            ActionId::TypedNotes => "Typed",
+            ActionId::Notebook => "Handwritten",
+            ActionId::PaperRuled => "Ruled",
+            ActionId::PaperGrid => "Grid",
+            ActionId::PaperDotted => "Dotted",
+            ActionId::PaperBlank => "Blank",
             ActionId::AddSideNote => "Note",
             ActionId::SaveNote => "Save",
             ActionId::CancelNote => "Cancel",

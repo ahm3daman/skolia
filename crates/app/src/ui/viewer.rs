@@ -84,8 +84,6 @@ pub fn show(ui: &mut Ui, ctx: &Context, state: &mut State) {
         }
     });
 
-    let (typing, menu_open) = (ctx.wants_keyboard_input(), ctx.is_context_menu_open());
-    ctx.input(|i| state.ink.sense(&i.events, typing, i.time, menu_open));
     brush_panel::keys(ctx, state);
     new_zoom = toolbar::show(ui, state, old_layout.scale).or(new_zoom);
     toolbar::find(ui, ctx, state, doc);

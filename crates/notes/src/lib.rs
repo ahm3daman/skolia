@@ -8,12 +8,14 @@ use rusqlite::{Connection, TransactionBehavior};
 
 mod identity;
 mod ink;
+mod notebook;
 mod palette;
 mod positions;
 mod side;
 
 pub use crate::identity::{doc_key, Identity};
 pub use crate::ink::{Status, StoredStroke};
+pub use crate::notebook::Paper;
 pub use crate::palette::PaletteColor;
 pub use crate::positions::Position;
 pub use crate::side::SideNote;
@@ -36,6 +38,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0005_ink.sql"),
     include_str!("../migrations/0006_identity.sql"),
     include_str!("../migrations/0007_note_anchors.sql"),
+    include_str!("../migrations/0008_notebook.sql"),
 ];
 
 /// The open database.

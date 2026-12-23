@@ -207,7 +207,17 @@ impl Store {
                AND page IN (SELECT page FROM rotations WHERE doc_hash = ?1)",
             both,
         )?;
+        tx.execute(
+            "DELETE FROM notebook WHERE doc_hash = ?2
+               AND EXISTS (SELECT 1 FROM notebook WHERE doc_hash = ?1)",
+            both,
+        )?;
         if shared {
+            tx.execute(
+                "INSERT INTO notebook (doc_hash, paper)
+                 SELECT ?2, paper FROM notebook WHERE doc_hash = ?1",
+                both,
+            )?;
             tx.execute(
                 "INSERT INTO positions (doc_hash, page, zoom, path, updated_at)
                  SELECT ?2, page, zoom, path, updated_at FROM positions WHERE doc_hash = ?1",
@@ -233,12 +243,19 @@ impl Store {
                  FROM ink WHERE doc_hash = ?1 ORDER BY rowid",
                 both,
             )?;
-            // What the unchanged copies are left with is what their file holds.
-            tx.execute("DELETE FROM ink WHERE doc_hash = ?1 AND status = 0", [old])?;
+            // What the unchanged copies are left with is what their file holds, and their
+            // notebook, which no file ever does.
+            tx.execute(
+                "DELETE FROM ink WHERE doc_hash = ?1 AND status = 0 AND page < ?2",
+                params![old, ::ink::NOTEBOOK],
+            )?;
             for id in added {
                 tx.execute("DELETE FROM ink WHERE doc_hash = ?1 AND id = ?2", [old, id])?;
             }
-            tx.execute("UPDATE ink SET status = 1 WHERE doc_hash = ?1", [old])?;
+            tx.execute(
+                "UPDATE ink SET status = 1 WHERE doc_hash = ?1 AND page < ?2",
+                params![old, ::ink::NOTEBOOK],
+            )?;
         } else {
             for sql in [
                 "UPDATE positions SET doc_hash = ?2 WHERE doc_hash = ?1",
@@ -246,6 +263,7 @@ impl Store {
                 // Added to whatever the new key has: nothing is thrown away for a key's sake.
                 "UPDATE OR REPLACE ink SET doc_hash = ?2 WHERE doc_hash = ?1",
                 "UPDATE OR REPLACE notes SET doc_hash = ?2 WHERE doc_hash = ?1",
+                "UPDATE notebook SET doc_hash = ?2 WHERE doc_hash = ?1",
             ] {
                 tx.execute(sql, both)?;
             }

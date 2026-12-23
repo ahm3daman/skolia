@@ -16,6 +16,7 @@ mod brushes;
 /// What has gone wrong before, and must not again.
 mod faults;
 mod identity;
+mod notebook;
 /// Ink through to the database and the PDF.
 mod saved_ink;
 mod side_notes;

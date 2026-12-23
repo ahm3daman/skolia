@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 
 use eframe::egui::{Event, PointerButton, Pos2, TouchId, TouchPhase};
 use eframe::wgpu;
-use ink::{Brush, Kind, Node, Sample, Stroke};
+use ink::{Brush, Kind, Node, Sample, Stroke, NOTEBOOK};
 
 use crate::pen::Pen;
 
@@ -170,7 +170,9 @@ impl InkState {
         strokes.retain(|d| {
             let hit = ink::touches(&d.line, from, to, radius);
             if hit {
-                let (id, in_file) = (d.id.clone(), d.in_file || d.kept);
+                // No file ever has the notebook's strokes.
+                let in_file = page < NOTEBOOK && (d.in_file || d.kept);
+                let id = d.id.clone();
                 if in_file {
                     unsaved.gone.push((page, id.clone()));
                 }
@@ -305,7 +307,9 @@ impl InkState {
             return;
         }
         let id = ink::new_id();
-        Arc::make_mut(&mut self.unsaved.names).insert(id.clone());
+        if page < NOTEBOOK {
+            Arc::make_mut(&mut self.unsaved.names).insert(id.clone());
+        }
         self.unsaved.notes.push(Note::Drew {
             page,
             id: id.clone(),

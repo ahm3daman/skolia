@@ -39,6 +39,10 @@ pub const MARKERS: [[u8; 3]; 5] = [
 /// The outline round the words of the side note last clicked.
 pub const NOTE_MARK: [u8; 3] = [122, 78, 214];
 
+/// The notebook's paper and what is ruled on it, as on a white page.
+pub const NOTEBOOK_PAPER: [u8; 3] = [255, 253, 246];
+pub const NOTEBOOK_RULE: [u8; 3] = [206, 218, 236];
+
 /// The pencil's starting colour.
 pub const GRAPHITE: [u8; 3] = [92, 92, 100];
 
@@ -75,6 +79,17 @@ impl PageMode {
             PageMode::Paper | PageMode::Dark => [255, 255, 255],
             PageMode::Sepia => [244, 232, 208],
             PageMode::Dim => [170, 170, 170],
+        }
+    }
+
+    /// How something drawn `rgb` on a white page looks in this mode.
+    pub fn shown(self, rgb: [u8; 3]) -> [u8; 3] {
+        match self.inverted_levels() {
+            Some(levels) => inverted(rgb, levels),
+            None => {
+                let tint = self.tint();
+                [0, 1, 2].map(|i| (u16::from(rgb[i]) * u16::from(tint[i]) / 255) as u8)
+            }
         }
     }
 

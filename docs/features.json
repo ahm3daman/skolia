@@ -258,7 +258,8 @@
    "group": "notes",
    "phase": 4,
    "done_when": "Pen notes in the notebook with the same brushes as page ink.",
-   "status": "planned"
+   "status": "done",
+   "note": "A window test writes with pen and mouse, reopens to every sample, erases, and checks the PDF bytes are unchanged (ADR-0013). Paper is ruled, grid, dotted or blank, one per document; the owner wrote in it with the pen and said it feels right (2026-12-23)."
   },
   {
    "id": "F4.4",

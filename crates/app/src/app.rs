@@ -255,6 +255,10 @@ impl SkoliaApp {
     fn frame(&mut self, ctx: &eframe::egui::Context) {
         self.state.poll_library();
         crate::ui::quick_open::show(ctx, &mut self.state);
+        // Before the notebook and the pages, which both take the pen.
+        let (typing, menu_open) = (ctx.wants_keyboard_input(), ctx.is_context_menu_open());
+        let ink = &mut self.state.ink;
+        ctx.input(|i| ink.sense(&i.events, typing, i.time, menu_open));
         // Before the comment popup and the pages, so a note being typed takes Esc and
         // Ctrl+Enter first.
         crate::ui::notes_panel::show(ctx, &mut self.state);

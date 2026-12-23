@@ -8,6 +8,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub use geometry::{centerline, touches, triangles, Node};
 
+/// Notebook page `n` is kept as page `NOTEBOOK + n`, above any page a PDF has (ADR-0013). Ink on
+/// these is never written into the file.
+pub const NOTEBOOK: u32 = 1 << 31;
+
 /// A name for a new stroke that no other stroke has, in this file or any: the time and a count.
 pub fn new_id() -> String {
     static COUNT: AtomicU64 = AtomicU64::new(0);

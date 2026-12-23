@@ -16,7 +16,7 @@
 
 ### F4.3 · Handwritten notes
 - Done when: Pen notes in the notebook with the same brushes as page ink.
-- Status: planned
+- Status: done
 
 ### F4.4 · LaTeX in notes
 - Done when: $...$ renders inline in notes; source stays editable.

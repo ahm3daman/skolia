@@ -3,7 +3,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 
-use ink::Stroke;
+use ink::{Stroke, NOTEBOOK};
 use notes::{Status, StoredStroke};
 
 use super::{Drawn, InkState};
@@ -72,8 +72,10 @@ impl InkState {
     pub fn load(&mut self, strokes: Vec<StoredStroke>) {
         let names = Arc::make_mut(&mut self.unsaved.names);
         for kept in strokes {
-            names.insert(kept.id.clone());
-            self.unsaved.loaded |= kept.status != Status::Saved;
+            if kept.page < NOTEBOOK {
+                names.insert(kept.id.clone());
+                self.unsaved.loaded |= kept.status != Status::Saved;
+            }
             if kept.status == Status::Erased {
                 self.unsaved.gone.push((kept.page, kept.id));
                 continue;
@@ -94,7 +96,8 @@ impl InkState {
     }
 
     fn waiting(&self) -> bool {
-        !self.unsaved.gone.is_empty() || self.pages.values().flatten().any(|d| !d.in_file)
+        let mut drawn = self.pages.iter().filter(|(&page, _)| page < NOTEBOOK);
+        !self.unsaved.gone.is_empty() || drawn.any(|(_, s)| s.iter().any(|d| !d.in_file))
     }
 
     /// Seconds from `now` until the file should be written; `None` if nothing is due.
@@ -113,7 +116,8 @@ impl InkState {
             remove: std::mem::take(&mut self.unsaved.gone),
             ..Batch::default()
         };
-        for (&page, strokes) in &mut self.pages {
+        let in_pdf = self.pages.iter_mut().filter(|(&page, _)| page < NOTEBOOK);
+        for (&page, strokes) in in_pdf {
             for drawn in strokes.iter_mut().filter(|d| !d.in_file) {
                 drawn.in_file = true;
                 let stroke = drawn.stroke.clone();
@@ -242,6 +246,27 @@ mod tests {
         ink.save_ended(true);
         let batch = ink.take_batch().expect("the one that failed");
         assert_eq!(names(&batch), (vec!["first"], vec![]));
+    }
+
+    #[test]
+    fn notebook_strokes_never_go_to_the_file() {
+        let mut ink = InkState::new();
+        let mut old = kept("old", Status::New);
+        old.page = NOTEBOOK;
+        ink.load(vec![old]);
+        assert!(ink.take_notes(0.0).is_empty());
+        assert_eq!(ink.due_in(100.0), None);
+        assert_eq!(ink.take_batch(), None);
+        assert!(ink.unsaved.names.is_empty());
+
+        // Rubbed out, it is forgotten, not remembered for taking out of the file.
+        ink.erase(NOTEBOOK, (0.0, 1.0), (2.0, 1.0), 5.0);
+        let erased = Note::Erased {
+            id: "old".into(),
+            in_file: false,
+        };
+        assert_eq!(ink.take_notes(0.0), [erased]);
+        assert_eq!(ink.take_batch(), None);
     }
 
     #[test]

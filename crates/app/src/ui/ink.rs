@@ -1,7 +1,7 @@
 //! Drawing on a page: takes the pen, and the mouse while a brush is held, and paints the ink.
 
 use eframe::egui::{self, CursorIcon, Ui, Vec2};
-use ink::{Brush, Kind};
+use ink::{Brush, Kind, NOTEBOOK};
 use theme::PageMode;
 
 use super::ink_gpu::{self, Blend, Draw};
@@ -23,11 +23,12 @@ pub(super) fn on_page(
         paint(ui, state, page, geom);
         return;
     }
-    // An armed tool takes the pen too.
-    let may_start =
-        state.tool.is_none() && (background.is_pointer_button_down_on() || background.clicked());
+    // An armed tool takes the pen too, on the document's pages, which are where it works.
+    let may_start = (state.tool.is_none() || page >= NOTEBOOK)
+        && (background.is_pointer_button_down_on() || background.clicked());
     let (events, time, pointer) = ui.input(|i| (i.events.clone(), i.time, i.pointer.latest_pos()));
-    if pointer.is_some_and(|at| geom.rect.contains(at)) {
+    // Not where the page is scrolled or zoomed out of sight, under the notebook.
+    if pointer.is_some_and(|at| geom.rect.contains(at) && ui.clip_rect().contains(at)) {
         state.ink.erase_on(page);
     }
     let kind = state.ink.held.unwrap_or(state.ink.last);

@@ -8,7 +8,7 @@ use std::thread::{self, JoinHandle};
 
 use eframe::egui::Context;
 use engine::{DocHandle, EngineError, EngineHandle};
-use notes::{PaletteColor, Position, SideNote, StoredStroke};
+use notes::{PaletteColor, Paper, Position, SideNote, StoredStroke};
 
 use crate::app::DocContents;
 use crate::ink_state::Note;
@@ -36,6 +36,8 @@ pub struct Opened {
     pub changed_from: Option<String>,
     /// Its side notes; `None` if there is no database to keep any in.
     pub notes: Option<Vec<SideNote>>,
+    /// What its notebook pages are printed with.
+    pub paper: Paper,
 }
 
 /// What the worker sends back.
@@ -64,6 +66,7 @@ enum Job {
     Change(Box<Saving>),
     Ink(String, Vec<Note>),
     SideNote(String, NoteChange),
+    SetPaper(String, Paper),
     Palette,
     SetPalette(Vec<PaletteColor>),
     /// The answer to whether a changed file gets the notes of its old content.
@@ -126,6 +129,11 @@ impl Library {
     /// Writes a change to the side notes of the document with this key.
     pub fn side_note(&self, key: String, change: NoteChange) {
         self.send(Job::SideNote(key, change));
+    }
+
+    /// Keeps the paper chosen for the notebook of the document with this key.
+    pub fn set_paper(&self, key: String, paper: Paper) {
+        self.send(Job::SetPaper(key, paper));
     }
 
     /// Answers for the changed file at `path`: with `from`, it takes that key's notes; without,

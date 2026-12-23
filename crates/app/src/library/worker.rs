@@ -66,6 +66,13 @@ pub(super) fn run(
                         .ok(),
                     _ => None,
                 };
+                let paper = match (&store, &key) {
+                    (Some(store), Some(key)) => store.paper(key).unwrap_or_else(|e| {
+                        eprintln!("could not read the paper style: {e}");
+                        Default::default()
+                    }),
+                    _ => Default::default(),
+                };
                 let doc = engine
                     .open(path.clone())
                     .map(|(handle, info)| (handle, info.page_sizes, info.outline));
@@ -78,6 +85,7 @@ pub(super) fn run(
                     ink,
                     changed_from,
                     notes,
+                    paper,
                 }))
             }
             Job::SideNote(key, change) => {
@@ -123,8 +131,19 @@ pub(super) fn run(
                 Reply::Recent(files)
             }
             Job::Ink(key, notes) => {
+                let Some(store) = &store else {
+                    continue;
+                };
+                match ink::keep(store, current(&renamed, &key), notes) {
+                    Ok(()) => continue,
+                    Err(e) => Reply::NoteFailed(e),
+                }
+            }
+            Job::SetPaper(key, paper) => {
                 if let Some(store) = &store {
-                    ink::keep(store, current(&renamed, &key), notes);
+                    if let Err(e) = store.set_paper(current(&renamed, &key), paper) {
+                        eprintln!("could not save the paper style: {e}");
+                    }
                 }
                 continue;
             }
@@ -210,7 +229,9 @@ fn keep_meanwhile(
         match job {
             Job::Ink(key, notes) => {
                 if let Some(store) = store {
-                    ink::keep(store, current(renamed, &key), notes);
+                    if let Err(e) = ink::keep(store, current(renamed, &key), notes) {
+                        let _ = replies.send(Reply::NoteFailed(e));
+                    }
                 }
             }
             Job::SideNote(key, change) => {

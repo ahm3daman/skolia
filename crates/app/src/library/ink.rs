@@ -1,6 +1,6 @@
 //! The worker's side of the ink: what goes into the database, and when, and what into the file.
-//! A database failure is said and costs only its copy: the strokes are still on screen and go
-//! into the PDF.
+//! A database failure is said. It costs a page stroke only its copy, as that goes into the PDF
+//! too; a notebook stroke stays on screen but is lost on closing.
 
 use std::path::Path;
 
@@ -18,7 +18,9 @@ pub fn load(store: &Store, key: &str) -> Vec<StoredStroke> {
     })
 }
 
-pub fn keep(store: &Store, key: &str, notes: Vec<Note>) {
+/// Returns why something could not be kept: for the notebook this is the only copy.
+pub fn keep(store: &Store, key: &str, notes: Vec<Note>) -> Result<(), String> {
+    let mut failed = Ok(());
     for note in notes {
         let kept = match note {
             Note::Drew { page, id, stroke } => store.keep_stroke(key, &id, page, &stroke),
@@ -26,8 +28,10 @@ pub fn keep(store: &Store, key: &str, notes: Vec<Note>) {
         };
         if let Err(e) = kept {
             eprintln!("could not keep the ink: {e}");
+            failed = Err(format!("Handwriting not kept: {e}"));
         }
     }
+    failed
 }
 
 /// The names a change adds to the file and takes out of it, if it is ink's.

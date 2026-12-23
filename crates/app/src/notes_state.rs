@@ -1,7 +1,7 @@
 //! The open document's side notes and the one being typed. Changes are returned for the caller to
 //! send to the database; nothing here touches it.
 
-use notes::SideNote;
+use notes::{Paper, SideNote};
 
 /// A change to write to the database.
 #[derive(Debug, Clone, PartialEq)]
@@ -26,6 +26,13 @@ pub type Place = (u32, Option<(f32, f32, f32, f32)>);
 pub struct NotesState {
     /// Whether the panel shows.
     pub open: bool,
+    /// The panel shows the handwriting notebook, not the typed notes.
+    pub handwritten: bool,
+    /// What the open document's notebook pages are printed with.
+    pub paper: Paper,
+    /// The most notebook pages shown for this document. Never fewer again while it is open: pages
+    /// going from under a held eraser would put it on another.
+    pub notebook_pages: u32,
     /// By page; `None` if there is no database to keep notes in.
     pub list: Option<Vec<SideNote>>,
     pub draft: Option<Draft>,
@@ -37,9 +44,11 @@ pub struct NotesState {
 
 impl NotesState {
     /// Takes a newly opened document's notes; the panel stays as it was.
-    pub fn load(&mut self, list: Option<Vec<SideNote>>) {
+    pub fn load(&mut self, list: Option<Vec<SideNote>>, paper: Paper) {
         *self = Self {
             open: self.open,
+            handwritten: self.handwritten,
+            paper,
             list,
             ..Self::default()
         };
@@ -140,7 +149,7 @@ mod tests {
     #[test]
     fn notes_are_listed_by_page_edited_in_place_and_deleted() {
         let mut state = NotesState::default();
-        state.load(Some(Vec::new()));
+        state.load(Some(Vec::new()), Paper::default());
         for (id, page) in [("b", 2), ("a", 0), ("c", 2)] {
             let kept = note(id, page, "words  \n");
             let written = NoteChange::Keep(note(id, page, "words"));
@@ -170,12 +179,12 @@ mod tests {
     #[test]
     fn a_discarded_note_and_one_with_no_database_go_nowhere() {
         let mut state = NotesState::default();
-        state.load(Some(Vec::new()));
+        state.load(Some(Vec::new()), Paper::default());
         assert_eq!(state.start(note("a", 0, "typed")), None);
         state.discard();
         assert_eq!(state.commit(), None);
 
-        state.load(None);
+        state.load(None, Paper::default());
         assert_eq!(state.start(note("a", 0, "typed")), None);
         assert!(state.draft.is_none());
     }
@@ -183,13 +192,13 @@ mod tests {
     #[test]
     fn only_the_clicked_notes_page_is_outlined_and_only_while_the_panel_shows() {
         let mut state = NotesState::default();
-        state.load(Some(vec![note("a", 3, "words")]));
+        state.load(Some(vec![note("a", 3, "words")]), Paper::default());
         state.shown = Some("a".into());
         assert_eq!(state.outlined(3), None);
         state.open = true;
         assert!(state.outlined(3).is_some());
         assert_eq!(state.outlined(2), None);
-        state.load(None);
+        state.load(None, Paper::default());
         assert!(state.open && state.shown.is_none());
     }
 }

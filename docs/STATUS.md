@@ -1,11 +1,12 @@
 # Status
 
 - Current phase: 4 — Notes and library (plan approved, in `docs/phases/phase-4.md`)
-- Next task: F4.3 (handwritten notes)
+- Next task: F4.4 (LaTeX in notes)
 - Blocked on: nothing (owner to try the pen in S4's second window before F4.7)
 - Last updated: 2026-12-23
 
 ## Recent log (newest first, one line under 200 characters each; older detail in STATUS-history.md)
+- 2026-12-23: F4.3 done: handwriting notebook per PDF, never written into it (ADR-0013); owner confirmed with the pen.
 - 2026-12-23: F4.2 done: side notes on a page or selection, click to jump back; tested, and tried by hand by the owner.
 - 2026-12-23: F4.1 done: notes and ink follow renames, moves and saves; copies keep their own; a file changed elsewhere asks once (ADR-0012).
 - 2026-12-23: Spikes S4 (split and second window work; pen there untried) and S5 (go with RaTeX) done; large files split, `equations.pdf` added.
@@ -44,6 +45,8 @@
 - 2026-12-19: F1.2 rendering and cache, F1.1 workspace; phase 0 done (ADR-0002 pen, ADR-0003 Pdfium annotations).
 
 ## Open before Phase 4
+- A notebook stroke the database refuses is reported but not retried, so it is lost on closing.
+- Resizing the notebook panel does not keep the same place in view (F4.7).
 - A copy made outside Skolia and never opened in it gets no notes or editable ink once the original is changed here (ADR-0012).
 - `ink-and-pen.md` still asks for Windows pointer messages, the barrel flag and tilt; the owner decides the new wording.
 - On a touchscreen a finger counts as the pen and draws (this laptop has none; `crates/app/src/pen.rs`).

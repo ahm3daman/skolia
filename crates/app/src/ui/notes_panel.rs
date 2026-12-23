@@ -1,12 +1,18 @@
-//! The side-notes panel on the right: the notes of the open document, and the one being typed.
+//! The notes panel on the right: the open document's typed side notes and the one being typed, or
+//! its handwriting notebook.
 
 use eframe::egui::{self, Context, Key, Modifiers, Ui};
 use keymap::ActionId;
 use notes::SideNote;
 
+use super::notebook;
 use crate::app::State;
 
 const WIDTH: f32 = 260.0;
+/// The notebook needs room to write in; it keeps its own width.
+const NOTEBOOK_WIDTH: f32 = 440.0;
+
+const NO_DATABASE: &str = "Notes are off: the database could not be read.";
 
 /// What a click in the panel asked for.
 enum Asked {
@@ -17,6 +23,8 @@ enum Asked {
     Save,
     Cancel,
     Delete,
+    /// The notebook if true, the typed notes if not.
+    Show(bool),
 }
 
 /// Opens the panel with a new note on `page`, about the words in `rect` if given. Nothing is
@@ -31,6 +39,7 @@ pub(super) fn start(
         return;
     }
     state.notes.open = true;
+    state.notes.handwritten = false;
     let note = SideNote {
         id: ink::new_id(),
         page,
@@ -58,8 +67,13 @@ pub fn show(ctx: &Context, state: &mut State) {
         )
     });
     let mut asked = None;
-    egui::SidePanel::right("side_notes")
-        .default_width(WIDTH)
+    let handwritten = state.notes.handwritten;
+    let (id, width) = match handwritten {
+        true => ("notebook", NOTEBOOK_WIDTH),
+        false => ("side_notes", WIDTH),
+    };
+    egui::SidePanel::right(id)
+        .default_width(width)
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.heading(ActionId::SideNotes.label());
@@ -67,7 +81,23 @@ pub fn show(ctx: &Context, state: &mut State) {
                     asked = Some(Asked::Close);
                 }
             });
-            asked = contents(ui, state).or(asked.take());
+            ui.horizontal(|ui| {
+                let typed = ui.selectable_label(!handwritten, ActionId::TypedNotes.label());
+                if typed.clicked() {
+                    asked = Some(Asked::Show(false));
+                }
+                let pen = ui.selectable_label(handwritten, ActionId::Notebook.label());
+                if pen.clicked() {
+                    asked = Some(Asked::Show(true));
+                }
+            });
+            if !handwritten {
+                asked = contents(ui, state).or(asked.take());
+            } else if state.notes.list.is_some() {
+                notebook::show(ui, state);
+            } else {
+                ui.label(NO_DATABASE);
+            }
         });
     if save_key {
         asked = Some(Asked::Save);
@@ -82,6 +112,10 @@ pub fn show(ctx: &Context, state: &mut State) {
         Asked::Close => {
             state.commit_note();
             state.notes.open = false;
+        }
+        Asked::Show(handwritten) => {
+            state.commit_note();
+            state.notes.handwritten = handwritten;
         }
         Asked::Add => start(state, state.current_page, None, String::new()),
         Asked::Go(id) => {
@@ -111,7 +145,7 @@ fn contents(ui: &mut Ui, state: &mut State) -> Option<Asked> {
     let page = state.current_page;
     let notes = &mut state.notes;
     let Some(list) = &notes.list else {
-        ui.label("Notes are off: the database could not be read.");
+        ui.label(NO_DATABASE);
         return None;
     };
     let mut asked = None;
