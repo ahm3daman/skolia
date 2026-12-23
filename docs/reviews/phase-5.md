@@ -5,7 +5,7 @@ a boxed equation returns usable LaTeX in under 1 s on CPU."
 
 **Result: gate met**, on the corpus and on copies of a real scanned book and a real paper of the owner's.
 One thing to know: the first equation after a start takes about 2 s, as the model is loaded then. The nine
-minor findings are fixed. The tag waits for the owner's yes.
+minor findings are fixed. The owner approved the tag, `phase-5-done`, on 2026-12-23.
 
 Scope: `phase-4-done..01af662` (162 files). Evidence is from this session, except where a line says owner.
 
@@ -118,5 +118,5 @@ Not kept, or out of date:
 ## Skipped
 
 - The app was not driven on screen here, and neither Acrobat, the pen nor a real browser was used: the
-  owner's checks stand, `01af662` (a notebook picture's page link) included. The nine fixes are tested, but
-  nobody has tried them by hand yet.
+  owner's checks stand, `01af662` (a notebook picture's page link) included. The owner tried the
+  fixes that show on screen by hand afterwards (five checks), and all work.
